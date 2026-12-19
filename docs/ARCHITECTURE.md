@@ -52,6 +52,7 @@ pure functions in `frontend/src/utils/geometry/`.
 | Free device `position` + `rotation_deg` (+ optional `length_in`/`depth_in`) | Hit bounds, footprint rect |
 | Wire `{from_device_id, to_device_id, control_points}` | Endpoint world positions, Bézier path |
 | Stairs `{origin, rotation_deg, width_in, length_in, direction}` | Corners, treads, direction arrow |
+| Label `{position, text, size_in, rotation_deg}` | Rotated text box corners (`labelCorners`), hit test, selection outline, content bounds |
 | Dimension `{p1, p2, offset_in, anchor1, anchor2}` — each end free, or anchored to a wall vertex, face corner or point along a segment | Where each anchored end is now, extension lines, ticks, live distance text |
 
 Two consequences worth internalizing:

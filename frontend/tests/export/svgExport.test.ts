@@ -430,6 +430,29 @@ describe('buildPlanSvg', () => {
     expect(svg).not.toContain('Réseau')
   })
 
+  it('S7: a rotated label turns about its anchor, a horizontal one carries no transform', () => {
+    const flat = buildPlanSvg(makeDocument({ labels: [makeLabel({ position: { x: 30, y: 40 } })] }))
+    const turned = buildPlanSvg(
+      makeDocument({ labels: [makeLabel({ position: { x: 30, y: 40 }, rotation_deg: 90 })] }),
+    )
+
+    expect(turned).toContain('transform="rotate(90 30 40)"')
+    expect(flat).not.toContain('rotate(0')
+    expect(flat).not.toMatch(/<text x="30" y="40"[^>]*transform/)
+  })
+
+  it('S7: content bounds grow to enclose a rotated label', () => {
+    const wide = buildPlanSvg(makeDocument({ labels: [makeLabel({ text: 'A very long label' })] }))
+    const tall = buildPlanSvg(
+      makeDocument({ labels: [makeLabel({ text: 'A very long label', rotation_deg: 90 })] }),
+    )
+    const viewBox = (svg: string): number[] =>
+      (/viewBox="([^"]+)"/.exec(svg)?.[1] ?? '').split(' ').map(Number)
+
+    expect(viewBox(tall)[3]).toBeGreaterThan(viewBox(wide)[3])
+    expect(viewBox(tall)[2]).toBeLessThan(viewBox(wide)[2])
+  })
+
   it('excludes the annotations group when both labels and dimensions are off', () => {
     const svg = buildPlanSvg(makeRichDocument(), { includeLabels: false, includeDimensions: false })
     expect(svg).not.toContain('<g id="annotations">')

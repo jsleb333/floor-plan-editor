@@ -5,8 +5,10 @@ import {
   dimensionLayout,
   dimensionOffsetFor,
   labelBounds,
+  labelCorners,
   labelFontSizeIn,
 } from '@/utils/geometry'
+import { labelAtPoint } from '@/utils/hitTest'
 import { makeDimension, makeLabel } from '../../helpers/planFactory'
 
 describe('dimensionLayout', () => {
@@ -72,7 +74,44 @@ describe('dimensionHitTest', () => {
   })
 })
 
+describe('labelCorners', () => {
+  it('is the unrotated text box when the label is horizontal', () => {
+    const label = makeLabel({ position: { x: 10, y: 20 }, text: 'Room', size_in: 8 })
+    const bounds = labelBounds(label)
+
+    expect(labelCorners(label)).toEqual([
+      { x: bounds.minX, y: bounds.minY },
+      { x: bounds.maxX, y: bounds.minY },
+      { x: bounds.maxX, y: bounds.maxY },
+      { x: bounds.minX, y: bounds.maxY },
+    ])
+  })
+
+  it('turns the box about the anchor, clockwise on screen like SVG rotate()', () => {
+    const label = makeLabel({ position: { x: 10, y: 20 }, text: 'Room', rotation_deg: 90 })
+    const width = labelBounds(makeLabel({ position: { x: 10, y: 20 }, text: 'Room' })).maxX - 10
+
+    const [topStart, , farEnd] = labelCorners(label)
+
+    // Text now runs downward from the anchor: the baseline end is (10, 20 + width).
+    expect(topStart.x).toBeCloseTo(10 + 8, 10)
+    expect(topStart.y).toBeCloseTo(20, 10)
+    expect(farEnd.y).toBeGreaterThan(20 + width - 1)
+  })
+})
+
 describe('labelBounds', () => {
+  it('encloses the rotated box, so a vertical label is tall rather than wide', () => {
+    const flat = labelBounds(makeLabel({ position: { x: 0, y: 0 }, text: 'Long room name' }))
+    const upright = labelBounds(
+      makeLabel({ position: { x: 0, y: 0 }, text: 'Long room name', rotation_deg: 90 }),
+    )
+
+    expect(upright.maxY - upright.minY).toBeCloseTo(flat.maxX - flat.minX, 8)
+    expect(upright.maxX - upright.minX).toBeCloseTo(flat.maxY - flat.minY, 8)
+    expect(upright.minY).toBeCloseTo(0, 8)
+  })
+
   it('approximates the rendered text box from the baseline anchor', () => {
     const label = makeLabel({ position: { x: 10, y: 20 }, text: 'Room', size_in: 8 })
     const bounds = labelBounds(label)
@@ -82,5 +121,18 @@ describe('labelBounds', () => {
     expect(bounds.minY).toBe(12)
     expect(bounds.maxX).toBeCloseTo(10 + 4 * em * 0.55, 10)
     expect(bounds.maxY).toBeCloseTo(20 + em * 0.25, 10)
+  })
+})
+
+describe('labelAtPoint on a rotated label', () => {
+  it('hits along the turned text and misses where the horizontal box used to be', () => {
+    const label = makeLabel({
+      position: { x: 100, y: 100 },
+      text: 'Long room name',
+      rotation_deg: 90,
+    })
+
+    expect(labelAtPoint({ x: 104, y: 150 }, [label])).toBe(label)
+    expect(labelAtPoint({ x: 150, y: 96 }, [label])).toBeNull()
   })
 })

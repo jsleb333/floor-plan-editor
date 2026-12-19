@@ -297,6 +297,32 @@ describe('plan CLI on a plan file', () => {
     expect(outcome.stdout).toContain('span  (0, 40) free -> (150, 0) on wall-1 vertex 1')
   })
 
+  it('adds and rotates a label, a bare one staying horizontal, and shows the rotation (spec S7)', async () => {
+    const add = await writeBatch('label.json', [
+      { type: 'addLabel', label: { id: 'hall', position: { x: 10, y: 20 }, text: 'Hall' } },
+      {
+        type: 'addLabel',
+        label: { id: 'bed', position: { x: 50, y: 20 }, text: 'Bed', rotation_deg: 90 },
+      },
+    ])
+    const turn = await writeBatch('turn.json', [
+      {
+        type: 'updateLabel',
+        labelId: 'hall',
+        label: { id: 'hall', position: { x: 10, y: 20 }, text: 'Hall', rotation_deg: -30 },
+      },
+    ])
+
+    expect((await runCli(['apply', planFile, add])).status).toBe(0)
+    const afterAdd = await readPlanFileDocument(planFile)
+    expect(afterAdd.labels.map((label) => label.rotation_deg)).toEqual([0, 90])
+
+    expect((await runCli(['apply', planFile, turn])).status).toBe(0)
+    const shown = await runCli(['show', planFile])
+    expect(shown.stdout).toContain('hall  "Hall" at (10, 20) rotated -30 deg')
+    expect(shown.stdout).toContain('bed  "Bed" at (50, 20) rotated 90 deg')
+  })
+
   it('shows the plan as JSON for scripts', async () => {
     const outcome = await runCli(['show', planFile, '--json'])
 

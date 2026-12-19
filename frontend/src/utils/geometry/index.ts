@@ -155,7 +155,9 @@ export {
   dimensionLayout,
   dimensionOffsetFor,
   labelBounds,
+  labelCorners,
   labelFontSizeIn,
+  labelUnrotatedBounds,
   type DimensionLayout,
 } from './annotations'
 export {

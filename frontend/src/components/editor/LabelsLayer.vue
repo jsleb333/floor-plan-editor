@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import { useEditorStore } from '@/stores/editor'
 import { useLayersStore } from '@/stores/layers'
-import { labelBounds, labelFontSizeIn } from '@/utils/geometry'
+import { labelFontSizeIn, labelUnrotatedBounds } from '@/utils/geometry'
 import type { Bounds } from '@/utils/geometry'
 
 defineProps<{
@@ -22,6 +22,7 @@ interface LabelView {
   text: string
   selected: boolean
   bounds: Bounds
+  rotationDeg: number
 }
 
 const labelViews = computed<LabelView[]>(() => {
@@ -33,14 +34,21 @@ const labelViews = computed<LabelView[]>(() => {
     fontSizeIn: labelFontSizeIn(label.size_in),
     text: label.text,
     selected: editorStore.isSelected({ kind: 'label', id: label.id }),
-    bounds: labelBounds(label),
+    bounds: labelUnrotatedBounds(label),
+    rotationDeg: label.rotation_deg,
   }))
 })
 </script>
 
 <template>
   <g v-if="layersStore.annotationsVisible" aria-label="Labels">
-    <g v-for="view in labelViews" :key="view.id">
+    <g
+      v-for="view in labelViews"
+      :key="view.id"
+      :transform="
+        view.rotationDeg === 0 ? undefined : `rotate(${view.rotationDeg} ${view.x} ${view.y})`
+      "
+    >
       <rect
         v-if="view.selected"
         :x="view.bounds.minX"

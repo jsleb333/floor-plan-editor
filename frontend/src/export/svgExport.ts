@@ -284,7 +284,12 @@ function circuitWireGroup(
 }
 
 function renderLabel(label: Label): string {
-  return `<text x="${num(label.position.x)}" y="${num(label.position.y)}" font-size="${num(labelFontSizeIn(label.size_in))}" fill="${EXPORT_INK}" font-family="sans-serif">${escapeXml(label.text)}</text>`
+  const { x, y } = label.position
+  const rotation =
+    label.rotation_deg === 0
+      ? ''
+      : ` transform="rotate(${num(label.rotation_deg)} ${num(x)} ${num(y)})"`
+  return `<text x="${num(x)}" y="${num(y)}" font-size="${num(labelFontSizeIn(label.size_in))}" fill="${EXPORT_INK}" font-family="sans-serif"${rotation}>${escapeXml(label.text)}</text>`
 }
 
 function renderDimension(dimension: Dimension, precisionIn?: number): string[] {

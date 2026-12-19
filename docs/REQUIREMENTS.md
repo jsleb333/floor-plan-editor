@@ -360,7 +360,9 @@ follow their devices; only interior control points are absolute.
   up/down** during placement. After placement the stairs stay selected for
   immediate tweaks (E8).
 - **S7 Room labels** — Free-placed text labels (name + optional computed-free
-  area text). Font size adjustable.
+  area text). Font size adjustable. A label can be rotated about its anchor (the
+  left end of its baseline), in degrees, 0 by default (horizontal); selection,
+  hit-testing and exports follow the rotation.
 - **S8 Dimension annotations** — The user can add persistent dimension lines
   between two points; they display the real distance and update live when the
   geometry moves.
@@ -704,7 +706,7 @@ tool's options is added as a one-click preset for the rest of the plan.
 | Circuit          | name, colour, breaker rating, voltage, kind (power/data/low-V)                                        |
 | Wire             | curve shape (control handles)                                                                         |
 | Underlay         | opacity, visible, locked, recalibrate                                                                 |
-| Label            | text, size                                                                                            |
+| Label            | text, size, rotation                                                                                  |
 | Dimension        | anchor points, side offset                                                                            |
 
 ---
@@ -858,7 +860,7 @@ Plan
   openings: [Opening]     # door|window: id, attachment (§4.2), width_in,
                           # style (swing|double|sliding|bifold|double_bifold|pocket, S4), hinge, swing
   stairs: [Stairs]        # id, rect, direction
-  labels: [Label]         # id, position, text, size
+  labels: [Label]         # id, position, text, size, rotation_deg
   dimensions: [Dimension] # id, p1, p2, offset
   devices: [Device]       # id, type, label, load_w override, notes,
                           # attachment (§4.2) | position+rotation (free-standing),

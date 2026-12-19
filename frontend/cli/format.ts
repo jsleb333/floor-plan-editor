@@ -132,7 +132,10 @@ export function formatPlan(plan: LoadedPlan, validation: PlanValidation): string
     ),
     ...section(
       'Labels',
-      document.labels.map((label) => `${label.id}  "${label.text}" at ${point(label.position)}`),
+      document.labels.map(
+        (label) =>
+          `${label.id}  "${label.text}" at ${point(label.position)}${label.rotation_deg === 0 ? '' : ` rotated ${label.rotation_deg} deg`}`,
+      ),
     ),
     ...section(
       'Dimensions',

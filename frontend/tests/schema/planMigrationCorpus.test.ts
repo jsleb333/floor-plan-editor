@@ -35,6 +35,7 @@ interface RawDemoDocument extends Record<string, unknown> {
   openings: Record<string, unknown>[]
   devices: Record<string, unknown>[]
   dimensions: Record<string, unknown>[]
+  labels: Record<string, unknown>[]
 }
 
 const currentDir = dirname(fileURLToPath(import.meta.url))

@@ -27,6 +27,7 @@ const TICK_HALF_IN = 2
 const TEXT_OFFSET_IN = 2.5
 
 const RAD_TO_DEG = 180 / Math.PI
+const DEG_TO_RAD = Math.PI / 180
 
 /** Everything needed to render one dimension annotation (spec S8). */
 export interface DimensionLayout {
@@ -50,10 +51,10 @@ export function labelFontSizeIn(sizeIn: number): number {
 }
 
 /**
- * Approximate world-space bounding box of a label's rendered text, anchored at
- * `position` (start of the baseline). Used for hit testing and band selection.
+ * Approximate box of a label's rendered text before it is rotated, anchored at
+ * `position` (start of the baseline).
  */
-export function labelBounds(label: Label): Bounds {
+export function labelUnrotatedBounds(label: Label): Bounds {
   const em = labelFontSizeIn(label.size_in)
   const width = Math.max(label.text.length, 1) * em * AVG_CHAR_WIDTH_RATIO
   return {
@@ -61,6 +62,46 @@ export function labelBounds(label: Label): Bounds {
     minY: label.position.y - label.size_in,
     maxX: label.position.x + width,
     maxY: label.position.y + em * DESCENDER_RATIO,
+  }
+}
+
+/**
+ * The four world-space corners of a label's text box, turned `rotation_deg`
+ * about `position` (spec S7) the way SVG `rotate()` turns it (clockwise on
+ * screen): top-left, top-right, bottom-right, bottom-left of the unrotated box.
+ */
+export function labelCorners(label: Label): Point[] {
+  const box = labelUnrotatedBounds(label)
+  const corners = [
+    { x: box.minX, y: box.minY },
+    { x: box.maxX, y: box.minY },
+    { x: box.maxX, y: box.maxY },
+    { x: box.minX, y: box.maxY },
+  ]
+  if (label.rotation_deg === 0) return corners
+  const angle = label.rotation_deg * DEG_TO_RAD
+  const cos = Math.cos(angle)
+  const sin = Math.sin(angle)
+  const { x: ax, y: ay } = label.position
+  return corners.map(({ x, y }) => ({
+    x: ax + (x - ax) * cos - (y - ay) * sin,
+    y: ay + (x - ax) * sin + (y - ay) * cos,
+  }))
+}
+
+/**
+ * Axis-aligned world-space box enclosing a label's rotated text. Used for
+ * content bounds and band selection; point hit testing uses the exact
+ * {@link labelCorners}.
+ */
+export function labelBounds(label: Label): Bounds {
+  const xs = labelCorners(label).map((corner) => corner.x)
+  const ys = labelCorners(label).map((corner) => corner.y)
+  return {
+    minX: Math.min(...xs),
+    minY: Math.min(...ys),
+    maxX: Math.max(...xs),
+    maxY: Math.max(...ys),
   }
 }
 

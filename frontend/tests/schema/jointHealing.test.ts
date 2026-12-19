@@ -63,7 +63,9 @@ describe('healJoints', () => {
   it('keeps every other field of the document as it was', () => {
     const document = makeDocument({
       walls: [HOST],
-      labels: [{ id: 'lb-1', position: { x: 0, y: 0 }, text: 'Salon', size_in: 8 }],
+      labels: [
+        { id: 'lb-1', position: { x: 0, y: 0 }, text: 'Salon', size_in: 8, rotation_deg: 0 },
+      ],
       active_tool: 'wall',
     })
 

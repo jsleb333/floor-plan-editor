@@ -738,6 +738,7 @@ function placeLabel(point: Point): void {
     position: { ...point },
     text: DEFAULT_LABEL_TEXT,
     size_in: DEFAULT_LABEL_SIZE_IN,
+    rotation_deg: 0,
   })
 }
 

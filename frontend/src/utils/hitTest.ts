@@ -2,7 +2,7 @@ import type { Device, Dimension, Label, Opening, Point, Stairs, Wall } from '@/t
 import {
   deviceWorldPlacement,
   dimensionHitTest,
-  labelBounds,
+  labelCorners,
   openingWorldRect,
   pointInPolygon,
   stairsCorners,
@@ -39,18 +39,10 @@ export function stairsAtPoint(point: Point, stairs: readonly Stairs[]): Stairs |
   return null
 }
 
-/** Topmost label whose text box contains `point`, else null. */
+/** Topmost label whose (rotated) text box contains `point`, else null. */
 export function labelAtPoint(point: Point, labels: readonly Label[]): Label | null {
   for (let i = labels.length - 1; i >= 0; i--) {
-    const bounds = labelBounds(labels[i])
-    if (
-      point.x >= bounds.minX &&
-      point.x <= bounds.maxX &&
-      point.y >= bounds.minY &&
-      point.y <= bounds.maxY
-    ) {
-      return labels[i]
-    }
+    if (pointInPolygon(point, labelCorners(labels[i]))) return labels[i]
   }
   return null
 }
