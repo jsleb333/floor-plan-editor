@@ -7,6 +7,7 @@ import { useWallTool } from '@/composables/useWallTool'
 import type { UseWallToolReturn } from '@/composables/useWallTool'
 import type { Joint, Wall } from '@/types/plan'
 import { resolveWallNetwork } from '@/utils/geometry'
+import type { GuideLine } from '@/utils/geometry'
 import { makeWall } from '../helpers/planFactory'
 
 interface Harness {
@@ -24,6 +25,8 @@ interface HarnessOverrides {
   grid?: boolean
   angle?: boolean
   wallSnaps?: boolean
+  /** Custom S9 guides, already resolved to world lines. */
+  guides?: GuideLine[]
   presetsIn?: readonly number[]
   hasClosedLoop?: boolean
   onAutoPreset?: (thicknessIn: number) => void
@@ -36,6 +39,7 @@ function makeTool(overrides: HarnessOverrides = {}): Harness {
   const snapping = useSnapping({
     walls,
     network: overrides.surfaces === true ? network : undefined,
+    guideLines: ref<readonly GuideLine[]>(overrides.guides ?? []),
     pixelsPerInch: ref(1),
     settings: {
       grid: ref(overrides.grid ?? true),
@@ -343,6 +347,16 @@ describe('useWallTool drawing', () => {
       { x: 0, y: 0 },
     ])
     expect(tool.isDrawing.value).toBe(false)
+  })
+
+  it('clicking on a custom guide places a vertex without terminating the chain', () => {
+    const guide: GuideLine = { guideId: 'g1', point: { x: 100, y: 0 }, dir: { x: 0, y: 1 } }
+    const { tool, committed } = makeTool({ guides: [guide], grid: false, angle: false })
+    tool.onClick({ x: 0, y: 0 })
+    tool.onClick({ x: 103, y: 40 })
+
+    expect(committed).toHaveLength(0)
+    expect(tool.isDrawing.value).toBe(true)
   })
 
   it('starting on a wall does not terminate the chain', () => {

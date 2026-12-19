@@ -322,9 +322,10 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
     }
     pushVertex(snap.point, snap.attachment, snap.target)
     // Landing on an existing wall terminates the chain there (spec S3a): the
-    // wall has reached existing geometry, no explicit finish needed. The
-    // remaining markers are all wall snaps ('close' returned above).
-    if (snap.marker !== null && vertices.value.length >= MIN_COMMIT_VERTICES) {
+    // wall has reached existing geometry, no explicit finish needed. A custom
+    // guide is construction geometry, not a wall, so it never ends the chain.
+    const landedOnWall = snap.marker !== null && snap.marker !== 'guide'
+    if (landedOnWall && vertices.value.length >= MIN_COMMIT_VERTICES) {
       finish()
     }
   }
