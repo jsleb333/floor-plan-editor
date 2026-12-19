@@ -62,6 +62,16 @@ describe('ShortcutOverlay', () => {
     wrapper.unmount()
   })
 
+  it('lists the wall split and join keys of the Select tool (spec S3)', () => {
+    const wrapper = mount(ShortcutOverlay)
+
+    expect(groupRows('Walls (Select)')).toEqual({
+      'Split the selected wall at a point': 'K',
+      'Join the two selected walls': 'J',
+    })
+    wrapper.unmount()
+  })
+
   it('emits close when Escape is pressed', async () => {
     const wrapper = mount(ShortcutOverlay)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))

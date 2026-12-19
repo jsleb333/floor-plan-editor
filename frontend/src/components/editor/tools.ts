@@ -131,6 +131,14 @@ export const TOOLS: readonly ToolDefinition[] = [
   },
 ]
 
+/**
+ * Letters the Select tool answers to with walls selected (spec S3): K arms
+ * picking a split point on the sole selected wall, J joins the two selected
+ * walls. Actions, not tools, so they are free in every mode: no tool or mode
+ * letter may take them (a test holds that).
+ */
+export const WALL_ACTION_KEYS = { split: 'k', join: 'j' } as const
+
 /** The tools the rail shows in `mode`, in declaration order (spec E10, §6.1). */
 export function toolsForMode(mode: ModeId): readonly ToolDefinition[] {
   return TOOLS.filter((tool) => tool.modes.includes(mode))

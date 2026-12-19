@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MODES,
   TOOLS,
+  WALL_ACTION_KEYS,
   armedDeviceTypeFor,
   isModeId,
   isRestorableToolId,
@@ -71,6 +72,13 @@ describe('mode shortcut invariants (spec E10)', () => {
         `duplicate tool letter in ${mode.id}: ${shortcuts.join()}`,
       ).toBe(shortcuts.length)
     }
+  })
+
+  it('leaves the wall split and join keys to the Select tool in every mode (spec S3)', () => {
+    const letters = [...MODES.map((mode) => mode.shortcut), ...TOOLS.map((tool) => tool.shortcut)]
+
+    expect(letters).not.toContain(WALL_ACTION_KEYS.split)
+    expect(letters).not.toContain(WALL_ACTION_KEYS.join)
   })
 
   it('keeps every mode reachable: no mode letter collides with a tool letter of another mode', () => {

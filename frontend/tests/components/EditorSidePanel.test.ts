@@ -71,6 +71,9 @@ function baseProps() {
     deviceArmedType: null,
     deviceDraft: EMPTY_DEVICE_DRAFT,
     catalogDefaults: {},
+    splitArmed: false,
+    splitRefusal: null,
+    joinOffer: null,
   }
 }
 
@@ -78,6 +81,54 @@ describe('EditorSidePanel', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     useEditorStore().document = makeDocument()
+  })
+
+  it('relays the split actions of the wall inspector with the wall they split (spec S3)', () => {
+    const wall = makeWall({ id: 'w' })
+    const wrapper = mount(EditorSidePanel, {
+      props: { ...baseProps(), selectedWalls: [wall], splitArmed: true, splitRefusal: 'No.' },
+    })
+    const inspector = wrapper.findComponent(WallInspector)
+    expect(inspector.props('splitArmed')).toBe(true)
+    expect(inspector.props('splitRefusal')).toBe('No.')
+
+    inspector.vm.$emit('arm-split')
+    inspector.vm.$emit('split-at-vertex', 2)
+    inspector.vm.$emit('preview-split-vertex', null)
+
+    expect(wrapper.emitted('arm-split')).toHaveLength(1)
+    expect(wrapper.emitted('split-at-vertex')).toEqual([['w', 2]])
+    expect(wrapper.emitted('preview-split-vertex')).toEqual([['w', null]])
+  })
+
+  it('offers to join two selected walls, saying what joining changes (spec S3)', async () => {
+    const walls = [makeWall({ id: 'a' }), makeWall({ id: 'b' })]
+    const wrapper = mount(EditorSidePanel, {
+      props: {
+        ...baseProps(),
+        selectedWalls: walls,
+        joinOffer: { ok: true as const, note: "Takes the first wall's colour." },
+      },
+    })
+
+    expect(wrapper.text()).toContain("Takes the first wall's colour.")
+    const join = wrapper.findAll('button').find((button) => button.text().startsWith('Join walls'))
+    await join?.trigger('click')
+    expect(wrapper.emitted('join-walls')).toHaveLength(1)
+  })
+
+  it('disables joining with the reason when the walls cannot be joined', () => {
+    const wrapper = mount(EditorSidePanel, {
+      props: {
+        ...baseProps(),
+        selectedWalls: [makeWall({ id: 'a' }), makeWall({ id: 'b' })],
+        joinOffer: { ok: false as const, reason: "These walls don't meet end to end." },
+      },
+    })
+
+    const join = wrapper.findAll('button').find((button) => button.text().startsWith('Join walls'))
+    expect(join?.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain("These walls don't meet end to end.")
   })
 
   it('is one contextual panel — no tab bar, no navigation (spec §6.1)', () => {

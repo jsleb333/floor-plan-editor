@@ -2,7 +2,7 @@
 import { X } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 
-import { MODES, toolsForMode } from '@/components/editor/tools'
+import { MODES, WALL_ACTION_KEYS, toolsForMode } from '@/components/editor/tools'
 
 const emit = defineEmits<{
   close: []
@@ -53,6 +53,14 @@ const groups = computed<ShortcutGroup[]>(() => [
       { keys: ['Ctrl', 'V'], label: 'Paste device' },
       { keys: ['Ctrl', 'D'], label: 'Duplicate device' },
     ],
+  },
+  {
+    title: 'Walls (Select)',
+    shortcuts: [
+      { keys: [WALL_ACTION_KEYS.split.toUpperCase()], label: 'Split the selected wall at a point' },
+      { keys: [WALL_ACTION_KEYS.join.toUpperCase()], label: 'Join the two selected walls' },
+    ],
+    note: 'K arms the cut: click the wall where it splits, Esc cancels. The Inspector also splits at a vertex.',
   },
   {
     title: 'Move & nudge',

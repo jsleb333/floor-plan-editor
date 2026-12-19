@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ArrowLeftRight, Lock, LockOpen, Trash2 } from 'lucide-vue-next'
+import { ArrowLeftRight, Lock, LockOpen, Scissors, Trash2 } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import WallColorControl from '@/components/editor/WallColorControl.vue'
 import WallReferenceControl from '@/components/editor/WallReferenceControl.vue'
 import { useDisplayPrecision } from '@/composables/useDisplayPrecision'
+import { splittableVertices } from '@/composables/useWallSplitPick'
 import type { Wall } from '@/types/plan'
 import { distance, segmentCountOf, setSegmentLength } from '@/utils/geometry'
 import type { WallReference } from '@/utils/geometry'
@@ -18,6 +19,10 @@ const NOTICE_TIMEOUT_MS = 6000
 const props = defineProps<{
   wall: Wall
   thicknessPresetsIn: readonly number[]
+  /** Whether a canvas click splits this wall (spec S3): armed from here or with K. */
+  splitArmed: boolean
+  /** Why the split point under the cursor would be refused, or null. */
+  splitRefusal: string | null
 }>()
 
 const emit = defineEmits<{
@@ -32,6 +37,12 @@ const emit = defineEmits<{
    * enters the document or the undo history.
    */
   'preview-wall': [wall: Wall | null]
+  /** Toggles picking a split point on the canvas (spec S3). */
+  'arm-split': []
+  /** Splits the wall at one of its vertices (spec S3). */
+  'split-at-vertex': [vertexIndex: number]
+  /** Canvas preview of splitting at a vertex while it is hovered or focused; null releases it (E6). */
+  'preview-split-vertex': [vertexIndex: number | null]
 }>()
 
 const precisionIn = useDisplayPrecision()
@@ -73,6 +84,8 @@ const totalLengthLabel = computed(() =>
     precisionIn.value,
   ),
 )
+
+const splitVertices = computed(() => splittableVertices(props.wall))
 
 const allLocked = computed(
   () => segments.value.length > 0 && segments.value.every((row) => row.locked),
@@ -183,6 +196,20 @@ function swapSides(): void {
   emit('update-wall', { ...props.wall, reference: swappedReference.value })
 }
 
+/** Whether a split-vertex preview is currently shown on the canvas (spec E6). */
+let splitPreviewShown = false
+
+function previewSplitVertex(vertexIndex: number | null): void {
+  if (vertexIndex === null && !splitPreviewShown) return
+  splitPreviewShown = vertexIndex !== null
+  emit('preview-split-vertex', vertexIndex)
+}
+
+function splitAtVertex(vertexIndex: number): void {
+  previewSplitVertex(null)
+  emit('split-at-vertex', vertexIndex)
+}
+
 function toggleLock(index: number): void {
   const locked = new Set(props.wall.locked_segments)
   if (locked.has(index)) {
@@ -259,7 +286,10 @@ watch(
   () => emitPreview(null),
 )
 
-onBeforeUnmount(() => emitPreview(null))
+onBeforeUnmount(() => {
+  emitPreview(null)
+  previewSplitVertex(null)
+})
 </script>
 
 <template>
@@ -403,6 +433,61 @@ onBeforeUnmount(() => emitPreview(null))
           </button>
         </li>
       </ul>
+    </div>
+
+    <div>
+      <h4 class="text-ink mb-2 font-semibold">Split</h4>
+      <p class="text-ink-muted mb-2 leading-snug">
+        {{
+          wall.closed
+            ? 'A closed wall opens where it is split.'
+            : 'Splits into two connected walls; the drawing does not change.'
+        }}
+      </p>
+      <div
+        v-if="splitVertices.length > 0"
+        class="mb-2 flex flex-wrap items-center gap-1.5"
+        role="group"
+        aria-label="Split at vertex"
+      >
+        <span class="text-ink-muted">At vertex</span>
+        <button
+          v-for="vertex in splitVertices"
+          :key="vertex"
+          type="button"
+          class="border-line text-ink-muted hover:text-ink rounded-md border px-2 py-1 tabular-nums transition-colors"
+          :aria-label="`Split at vertex ${vertex + 1}`"
+          :title="`Split at vertex ${vertex + 1}`"
+          @mouseenter="previewSplitVertex(vertex)"
+          @mouseleave="previewSplitVertex(null)"
+          @focus="previewSplitVertex(vertex)"
+          @blur="previewSplitVertex(null)"
+          @click="splitAtVertex(vertex)"
+        >
+          {{ vertex + 1 }}
+        </button>
+      </div>
+      <button
+        type="button"
+        :aria-pressed="splitArmed"
+        class="flex w-full items-center gap-1.5 rounded-md border px-2 py-1 transition-colors"
+        :class="
+          splitArmed
+            ? 'border-accent bg-accent-soft text-accent'
+            : 'border-line text-ink-muted hover:text-ink'
+        "
+        title="Pick the split point on the canvas (K); Esc cancels"
+        @click="emit('arm-split')"
+      >
+        <Scissors :size="13" aria-hidden="true" />
+        <span class="flex-1 text-left">
+          {{ splitArmed ? 'Click the wall where it splits' : 'Pick a point on the wall' }}
+        </span>
+        <kbd class="text-ink-faint font-sans">K</kbd>
+      </button>
+      <p v-if="splitRefusal" role="status" class="text-danger mt-1 leading-snug">
+        {{ splitRefusal }}
+      </p>
     </div>
 
     <button

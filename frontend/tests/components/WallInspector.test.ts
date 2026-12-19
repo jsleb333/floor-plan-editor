@@ -7,9 +7,15 @@ import type { Wall } from '@/types/plan'
 import { EXTERIOR_WALL_COLOR } from '@/utils/wallColors'
 import { makeWall } from '../helpers/planFactory'
 
-function mountInspector(wall: Wall = makeWall()): VueWrapper {
+function mountInspector(
+  wall: Wall = makeWall(),
+  split: { splitArmed: boolean; splitRefusal: string | null } = {
+    splitArmed: false,
+    splitRefusal: null,
+  },
+): VueWrapper {
   return mount(WallInspector, {
-    props: { wall, thicknessPresetsIn: [12, 4.5, 3.5] },
+    props: { wall, thicknessPresetsIn: [12, 4.5, 3.5], ...split },
   })
 }
 
@@ -174,5 +180,54 @@ describe('WallInspector colour (spec S1f)', () => {
     expect(mountInspector(makeWall()).get('[aria-label="Wall colour"]').text()).toContain('Default')
     expect(mountInspector(makeWall({ thickness_in: 12 })).text()).toContain('exterior')
     expect(mountInspector(makeWall()).text()).toContain('interior')
+  })
+})
+
+describe('WallInspector split (spec S3)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  const lWall = makeWall({
+    vertices: [
+      { x: 0, y: 0 },
+      { x: 120, y: 0 },
+      { x: 120, y: 96 },
+      { x: 0, y: 96 },
+    ],
+  })
+
+  it('offers each interior vertex, previewing it while hovered and splitting there on click', async () => {
+    const wrapper = mountInspector(lWall)
+    const chips = wrapper.get('[aria-label="Split at vertex"]').findAll('button')
+    expect(chips.map((chip) => chip.text())).toEqual(['2', '3'])
+
+    await chips[1].trigger('mouseenter')
+    expect(lastEmitted<number>(wrapper, 'preview-split-vertex')).toBe(2)
+    await chips[1].trigger('click')
+
+    expect(wrapper.emitted('split-at-vertex')).toEqual([[2]])
+    expect(lastEmitted<number | null>(wrapper, 'preview-split-vertex')).toBeNull()
+  })
+
+  it('says a closed wall opens, and offers every vertex', () => {
+    const wrapper = mountInspector({ ...lWall, closed: true })
+
+    expect(wrapper.text()).toContain('A closed wall opens where it is split.')
+    const chips = wrapper.get('[aria-label="Split at vertex"]').findAll('button')
+    expect(chips.map((chip) => chip.text())).toEqual(['1', '2', '3', '4'])
+  })
+
+  it('arms picking a point on the canvas, and shows why the point under the cursor is refused', async () => {
+    const idle = mountInspector(lWall)
+    await buttonByText(idle, 'Pick a point on the wallK').trigger('click')
+    expect(idle.emitted('arm-split')).toHaveLength(1)
+
+    const armed = mountInspector(lWall, {
+      splitArmed: true,
+      splitRefusal: 'The cut goes through a door.',
+    })
+    expect(armed.text()).toContain('Click the wall where it splits')
+    expect(armed.get('[role="status"]').text()).toBe('The cut goes through a door.')
   })
 })

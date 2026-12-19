@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Trash2 } from 'lucide-vue-next'
+import { Merge, Trash2 } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import CircuitsPanel from '@/components/editor/CircuitsPanel.vue'
@@ -180,6 +180,15 @@ const props = defineProps<{
   deviceDraft: DeviceDraft
   /** Plan-level per-type default loads (spec §5.9 tier 2). */
   catalogDefaults: Record<string, number>
+  /** Whether a canvas click splits the inspected wall (spec S3). */
+  splitArmed: boolean
+  /** Why the split point under the cursor would be refused, or null. */
+  splitRefusal: string | null
+  /**
+   * Whether the two selected walls can be joined (spec S3), with what joining
+   * them changes or why it is refused; null unless exactly two walls are selected.
+   */
+  joinOffer: { ok: true; note: string | null } | { ok: false; reason: string } | null
 }>()
 
 const emit = defineEmits<{
@@ -221,6 +230,12 @@ const emit = defineEmits<{
   export: []
   'delete-selection': []
   'flash-segments': [wallId: string, segments: number[]]
+  /** Toggles picking a split point for the inspected wall on the canvas (spec S3). */
+  'arm-split': []
+  'split-at-vertex': [wallId: string, vertexIndex: number]
+  /** Canvas preview of a vertex split while its button is hovered; null releases it (E6). */
+  'preview-split-vertex': [wallId: string, vertexIndex: number | null]
+  'join-walls': []
 }>()
 
 const selectionCount = computed(
@@ -514,10 +529,15 @@ const showModeOverview = computed(() => props.activeTool === 'select' && !hasIns
           v-if="inspectedWall"
           :wall="inspectedWall"
           :thickness-presets-in="wallThicknessPresetsIn"
+          :split-armed="splitArmed"
+          :split-refusal="splitRefusal"
           @update-wall="emit('update-wall', $event)"
           @preview-wall="emit('preview-wall', $event)"
           @delete-wall="emit('delete-selection')"
           @flash-segments="emit('flash-segments', inspectedWall.id, $event)"
+          @arm-split="emit('arm-split')"
+          @split-at-vertex="emit('split-at-vertex', inspectedWall.id, $event)"
+          @preview-split-vertex="emit('preview-split-vertex', inspectedWall.id, $event)"
         />
         <OpeningInspector
           v-else-if="inspectedOpening"
@@ -582,6 +602,30 @@ const showModeOverview = computed(() => props.activeTool === 'select' && !hasIns
         <section v-else-if="showMultiSummary" aria-label="Selection summary" class="text-xs">
           <h3 class="text-ink text-sm font-semibold">Selection</h3>
           <p class="text-ink-muted mt-1">{{ selectionCount }} elements selected.</p>
+          <div v-if="joinOffer" class="mt-3">
+            <button
+              type="button"
+              class="border-line text-ink-muted hover:text-ink flex w-full items-center gap-1.5 rounded-md border px-2 py-1.5 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+              :disabled="!joinOffer.ok"
+              title="Merge the two walls into one (J)"
+              @click="emit('join-walls')"
+            >
+              <Merge :size="13" aria-hidden="true" />
+              <span class="flex-1 text-left">Join walls</span>
+              <kbd class="text-ink-faint font-sans">J</kbd>
+            </button>
+            <p
+              class="mt-1 leading-snug"
+              :class="joinOffer.ok ? 'text-ink-muted' : 'text-danger'"
+              role="status"
+            >
+              {{
+                joinOffer.ok
+                  ? (joinOffer.note ?? 'One wall, drawn exactly as the two are.')
+                  : joinOffer.reason
+              }}
+            </p>
+          </div>
           <button
             type="button"
             class="border-danger/40 text-danger hover:bg-danger-soft mt-3 flex w-full items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 transition-colors"

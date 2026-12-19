@@ -27,12 +27,14 @@ import TapeToolOverlay from '@/components/editor/TapeToolOverlay.vue'
 import ToolRail from '@/components/editor/ToolRail.vue'
 import UnderlayLayer from '@/components/editor/UnderlayLayer.vue'
 import ViewportCanvas from '@/components/editor/ViewportCanvas.vue'
+import WallSplitOverlay from '@/components/editor/WallSplitOverlay.vue'
 import WallToolOverlay from '@/components/editor/WallToolOverlay.vue'
 import WallsLayer from '@/components/editor/WallsLayer.vue'
 import WiresLayer from '@/components/editor/WiresLayer.vue'
 import {
   MODES,
   TOOLS,
+  WALL_ACTION_KEYS,
   armedDeviceTypeFor,
   modeForTool,
   startupStateFor,
@@ -56,9 +58,12 @@ import { useToolSelection } from '@/composables/useToolSelection'
 import { useUnderlayImage } from '@/composables/useUnderlayImage'
 import { isTypingTarget, useToolShortcuts } from '@/composables/useToolShortcuts'
 import { BASE_PIXELS_PER_INCH } from '@/composables/useViewport'
+import { useWallSplitPick } from '@/composables/useWallSplitPick'
 import { useWireTool } from '@/composables/useWireTool'
 import { isBufferKey, useWallTool } from '@/composables/useWallTool'
 import { isSourceType } from '@/devices/catalog'
+import type { EditorCommand, WallSplitPoint } from '@/engine/commands'
+import { planJoinWalls, planSplitWall } from '@/engine/wallSplitJoin'
 import { planContentBounds } from '@/export/svgExport'
 import { planIdFromRoute } from '@/router'
 import { useDeviceMruStore } from '@/stores/deviceMru'
@@ -348,6 +353,46 @@ const selectTool = useSelectTool({
   pixelsPerInch,
   snapSettings,
   displayPrecisionIn,
+})
+
+/** Picks where the selected wall splits on the canvas (spec S3), armed from the Inspector or K. */
+const splitPick = useWallSplitPick({ document: planDocument, pixelsPerInch })
+const { armedWallId: splitArmedWallId, target: splitTarget } = splitPick
+
+/** The sole selected wall: the one the Inspector's split actions and K act on. */
+const soleSelectedWallId = computed<string | null>(() => {
+  const refs = [...editorStore.selection.values()]
+  return refs.length === 1 && refs[0].kind === 'wall' ? refs[0].id : null
+})
+
+/** Two selected walls, in selection order, when they are the whole selection (spec S3). */
+const joinPair = computed<[string, string] | null>(() => {
+  const refs = [...editorStore.selection.values()]
+  if (refs.length !== 2 || refs.some((ref) => ref.kind !== 'wall')) return null
+  return [refs[0].id, refs[1].id]
+})
+
+/**
+ * What joining the selected pair would do, shown before it is committed (spec
+ * E6): refused with the reason, or allowed with a note when the merged wall
+ * takes the first wall's colour over a different one.
+ */
+const joinOffer = computed<
+  { ok: true; note: string | null } | { ok: false; reason: string } | null
+>(() => {
+  const pair = joinPair.value
+  const document = planDocument.value
+  if (!pair || !document) return null
+  const plan = planJoinWalls(document, { type: 'joinWalls', wallId: pair[0], otherWallId: pair[1] })
+  if (!plan.ok) return { ok: false, reason: plan.reason }
+  const [first, second] = pair.map((id) => document.walls.find((wall) => wall.id === id))
+  return {
+    ok: true,
+    note:
+      first && second && first.color !== second.color
+        ? "Takes the first selected wall's colour."
+        : null,
+  }
 })
 const { preview: selectPreview, inputBuffer: selectInputBuffer } = selectTool
 
@@ -645,6 +690,7 @@ function handleCursorMove(point: Point | null): void {
   deviceTool.setCursor(point)
   wireTool.setCursor(point)
   if (point && activeTool.value === 'select') selectTool.onPointerMove(point)
+  splitPick.setCursor(point)
   if (activeTool.value === 'calibrate') calibrateTool.setCursor(point)
 }
 
@@ -684,9 +730,77 @@ function pickControlLinkTarget(point: Point): void {
   armedControlLinkSwitchId.value = null
 }
 
+/**
+ * Splits a wall as one undo step (spec S3), then selects the pieces so the
+ * Inspector shows them and J joins them back. A refusal is reported instead.
+ */
+function splitWall(wallId: string, at: WallSplitPoint): void {
+  const document = planDocument.value
+  if (!document) return
+  const command: Extract<EditorCommand, { type: 'splitWall' }> = {
+    type: 'splitWall',
+    wallId,
+    at,
+    newWallId: crypto.randomUUID(),
+  }
+  const plan = planSplitWall(document, command)
+  if (!plan.ok) {
+    showStatusNotice(plan.reason)
+    return
+  }
+  splitPick.preview(wallId, null)
+  splitPick.disarm()
+  editorStore.mutate(command)
+  const pieces = [wallId, command.newWallId].filter((id) =>
+    planDocument.value?.walls.some((wall) => wall.id === id),
+  )
+  editorStore.select(pieces.map((id) => ({ kind: 'wall' as const, id })))
+}
+
+/** Splits at the point the armed pick previews; a click off the wall only says how to aim. */
+function pickSplitPoint(): void {
+  const target = splitTarget.value
+  if (!target) {
+    showStatusNotice('Click on the wall where it splits — Esc cancels.')
+    return
+  }
+  if (target.refusal) showStatusNotice(target.refusal)
+  else splitWall(target.wallId, target.at)
+}
+
+function toggleSplitPick(): void {
+  if (splitArmedWallId.value !== null) splitPick.disarm()
+  else if (soleSelectedWallId.value !== null) splitPick.arm(soleSelectedWallId.value)
+}
+
+function handleSplitAtVertex(wallId: string, vertexIndex: number): void {
+  splitWall(wallId, { vertex_index: vertexIndex })
+}
+
+function handlePreviewSplitVertex(wallId: string, vertexIndex: number | null): void {
+  splitPick.preview(wallId, vertexIndex === null ? null : { vertex_index: vertexIndex })
+}
+
+/** Merges the two selected walls into the first (spec S3), or says why it cannot. */
+function joinSelectedWalls(): void {
+  const pair = joinPair.value
+  const offer = joinOffer.value
+  if (!pair || !offer) return
+  if (!offer.ok) {
+    showStatusNotice(offer.reason)
+    return
+  }
+  editorStore.mutate({ type: 'joinWalls', wallId: pair[0], otherWallId: pair[1] })
+  editorStore.select([{ kind: 'wall', id: pair[0] }])
+}
+
 function handleCanvasPress(point: Point, modifiers: { shift: boolean; alt: boolean }): void {
   if (armedControlLinkSwitchId.value) {
     pickControlLinkTarget(point)
+    return
+  }
+  if (splitArmedWallId.value !== null) {
+    pickSplitPoint()
     return
   }
   // Placement tools first offer the click to edit-in-tool (spec E8): a click
@@ -883,8 +997,31 @@ function handleDeleteKey(event: KeyboardEvent): boolean {
   return true
 }
 
+/**
+ * K arms (or cancels) picking a split point on the sole selected wall; J joins
+ * the two selected walls (spec S3). Free letters under Select in every mode, so
+ * they shadow no tool or mode letter (E10).
+ */
+function handleWallEditKey(event: KeyboardEvent): boolean {
+  if (event.shiftKey || selectTool.isDragging.value) return false
+  const key = event.key.toLowerCase()
+  if (
+    key === WALL_ACTION_KEYS.split &&
+    (soleSelectedWallId.value !== null || splitArmedWallId.value !== null)
+  ) {
+    toggleSplitPick()
+    return true
+  }
+  if (key === WALL_ACTION_KEYS.join && joinPair.value !== null) {
+    joinSelectedWalls()
+    return true
+  }
+  return false
+}
+
 function handleSelectToolKey(event: KeyboardEvent): boolean {
   if (selectTool.handleKey(event.key)) return true
+  if (handleWallEditKey(event)) return true
   if (!selectTool.isDragging.value && handleDeleteKey(event)) return true
   const nudge = ARROW_NUDGES[event.key]
   if (nudge) return selectTool.nudge(nudge.dx, nudge.dy, event.shiftKey)
@@ -916,7 +1053,7 @@ function handleWireCircuitDigit(key: string): boolean {
  * fallback (disarm the device type, return to select).
  *
  * Delete/Backspace removes the selection under any tool (spec E4), but only
- * once the tool declined the key � typed-length buffers keep their Backspace.
+ * once the tool declined the key — typed-length buffers keep their Backspace.
  */
 function handleActiveToolKey(event: KeyboardEvent): boolean {
   if (routeToolKey(event)) return true
@@ -1007,6 +1144,12 @@ function onWindowKeyDown(event: KeyboardEvent): void {
     event.stopPropagation()
     return
   }
+  if (event.key === 'Escape' && splitArmedWallId.value !== null) {
+    splitPick.disarm()
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
   if (handleHistoryKey(event)) {
     event.preventDefault()
     event.stopPropagation()
@@ -1084,6 +1227,13 @@ onMounted(() => {
 
 watch(planId, (id, previous) => {
   if (id && id !== previous) void load()
+})
+
+// The split pick belongs to the wall the Inspector shows under Select: it ends
+// as soon as that is no longer the sole selection.
+watch([soleSelectedWallId, activeTool], ([wallId, tool]) => {
+  if (splitArmedWallId.value === null) return
+  if (tool !== 'select' || wallId !== splitArmedWallId.value) splitPick.disarm()
 })
 
 watch(activeTool, (tool, previous) => {
@@ -1259,6 +1409,7 @@ onBeforeUnmount(() => {
               :flashes="overlayFlashes"
               :hairline="hairline"
             />
+            <WallSplitOverlay v-if="splitTarget" :target="splitTarget" :hairline="hairline" />
             <CalibrateOverlay
               v-if="activeTool === 'calibrate' && activeCalibratePreview"
               :preview="activeCalibratePreview"
@@ -1368,6 +1519,9 @@ onBeforeUnmount(() => {
         :device-armed-type="deviceArmedType"
         :device-draft="armedDeviceDraft"
         :catalog-defaults="catalogDefaults"
+        :split-armed="splitArmedWallId !== null"
+        :split-refusal="splitTarget?.refusal ?? null"
+        :join-offer="joinOffer"
         @rename="handleRename"
         @update-description="handleUpdateDescription"
         @set-thickness-presets="handleSetThicknessPresets"
@@ -1402,6 +1556,10 @@ onBeforeUnmount(() => {
         @export="showExportDialog = true"
         @delete-selection="handleDeleteSelection"
         @flash-segments="handleFlashSegments"
+        @arm-split="toggleSplitPick"
+        @split-at-vertex="handleSplitAtVertex"
+        @preview-split-vertex="handlePreviewSplitVertex"
+        @join-walls="joinSelectedWalls"
       />
     </div>
 
