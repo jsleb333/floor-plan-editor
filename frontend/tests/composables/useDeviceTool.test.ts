@@ -55,6 +55,26 @@ describe('useDeviceTool', () => {
     expect(armedType.value).toBe('outlet')
   })
 
+  it('returns to the picker once the panel is placed (one-off placement)', () => {
+    const tool = setup([makeWall({ id: 'w' })], 'panel')
+    tool.setCursor({ x: 60, y: 3 })
+    tool.onClick({ x: 60, y: 3 })
+
+    expect(committed.map((device) => device.type)).toEqual(['panel'])
+    expect(armedType.value).toBeNull()
+  })
+
+  it('returns to the picker once the panel is placed at a typed offset', () => {
+    const tool = setup([makeWall({ id: 'w' })], 'panel')
+    tool.setCursor({ x: 40, y: -2 })
+    for (const key of ['2', '4']) tool.handleKey(key)
+    tool.handleKey('Enter')
+
+    expect(committed).toHaveLength(1)
+    expect(armedType.value).toBeNull()
+    expect(tool.inputBuffer.value).toBe('')
+  })
+
   it('previews a free device at the grid-snapped cursor when grid snap is on', () => {
     snapSettings.grid.value = true
     const tool = setup([], 'ceiling_light')

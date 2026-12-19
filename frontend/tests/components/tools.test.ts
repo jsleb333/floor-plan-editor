@@ -223,6 +223,12 @@ describe('armedDeviceTypeFor', () => {
     expect(armedDeviceTypeFor(devices, ['ceiling_light', 'outlet'])).toBe('ceiling_light')
   })
 
+  it('skips one-off types such as the panel when arming from the MRU', () => {
+    const devices = [makeDevice()]
+    expect(armedDeviceTypeFor(devices, ['panel', 'outlet'])).toBe('outlet')
+    expect(armedDeviceTypeFor(devices, ['panel'])).toBeNull()
+  })
+
   it('falls back to the picker when the plan has devices but no MRU history', () => {
     expect(armedDeviceTypeFor([makeDevice()], [])).toBeNull()
   })

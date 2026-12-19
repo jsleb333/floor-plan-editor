@@ -16,6 +16,7 @@ import {
 } from 'lucide-vue-next'
 import type { Component } from 'vue'
 
+import { placesOnce } from '@/devices/catalog'
 import type { Device, DeviceType, PlanDocument } from '@/types/plan'
 
 export type ToolId =
@@ -204,10 +205,11 @@ export function startupToolFor(document: PlanDocument): ToolId {
  * an electrical layout has to start from its source before anything else
  * makes sense to place. A storey fed from another floor has no panel of its
  * own, so the picker's Sources group offers the inter-floor feeds right next
- * to it. Once the plan has devices, the most-recently-used
- * type from the MRU store floats up so repeat placement never requires
- * reopening the picker; with devices but no MRU history yet (e.g. a plan
- * imported from JSON on a fresh browser), the picker is offered instead
+ * to it. Once the plan has devices, the most-recently-used repeatable type
+ * from the MRU store floats up so repeat placement never requires reopening
+ * the picker — one-off types such as the panel are skipped, as the tool does
+ * not stay armed on them; with devices but no such MRU history yet (e.g. a
+ * plan imported from JSON on a fresh browser), the picker is offered instead
  * (`null`).
  */
 export function armedDeviceTypeFor(
@@ -215,5 +217,5 @@ export function armedDeviceTypeFor(
   mruTypes: readonly DeviceType[],
 ): DeviceType | null {
   if (devices.length === 0) return 'panel'
-  return mruTypes[0] ?? null
+  return mruTypes.find((type) => !placesOnce(type)) ?? null
 }
