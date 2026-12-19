@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/client'
-import { getPlan, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
+import { getPlan, getPlanRevision, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
 import { useEditorStore } from '@/stores/editor'
 import type { FreeGuide, Joint, PlanDocument, Point, PointGuide, SurfaceGuide } from '@/types/plan'
 import { CIRCUIT_PALETTE } from '@/utils/circuits'
@@ -77,25 +77,19 @@ describe('useEditorStore autosave', () => {
     expect(store.revision).toBe(5)
   })
 
-  it('reloads the server version and surfaces an error state on a 409 conflict', async () => {
-    const fresh = makePlan({
-      revision: 9,
-      document: makeDocument({ viewport: { center: { x: 5, y: 5 }, zoom: 3 } }),
-    })
-    vi.mocked(getPlan).mockResolvedValueOnce(makePlan()).mockResolvedValueOnce(fresh)
+  it('holds the edits and asks, instead of reloading, when a save hits a conflict', async () => {
+    vi.mocked(getPlan).mockResolvedValue(makePlan())
     vi.mocked(savePlanDocument).mockRejectedValue(new ApiError(409, 'Revision conflict'))
     const store = useEditorStore()
     await store.loadPlan('plan-1')
 
     store.mutate({ type: 'setViewport', viewport: { center: { x: 10, y: 20 }, zoom: 2 } })
     await vi.advanceTimersByTimeAsync(2000)
-    await vi.advanceTimersByTimeAsync(0)
 
-    expect(getPlan).toHaveBeenCalledTimes(2)
-    expect(store.saveState).toBe('error')
-    expect(store.saveError).toContain('reloaded')
-    expect(store.revision).toBe(9)
-    expect(store.document?.viewport.zoom).toBe(3)
+    expect(store.outsideChange).toBe('conflict')
+    expect(getPlan).toHaveBeenCalledTimes(1)
+    expect(store.document?.viewport.zoom).toBe(2)
+    expect(store.saveState).not.toBe('error')
   })
 
   it('surfaces non-conflict save failures without reloading', async () => {
@@ -1874,5 +1868,97 @@ describe('useEditorStore deleting wired devices (W5)', () => {
 
     expect(store.wireChoiceNeeded).toBe(false)
     expect(store.document?.devices.map((d) => d.id)).toEqual(['b'])
+  })
+})
+
+describe('useEditorStore outside changes', () => {
+  /** What another client (the plan CLI, another tab) saved over revision 3. */
+  const outside = makePlan({
+    revision: 4,
+    document: makeDocument({ walls: [makeWall({ id: 'from-outside' })] }),
+  })
+
+  beforeEach(async () => {
+    setActivePinia(createPinia())
+    vi.useFakeTimers()
+    vi.clearAllMocks()
+    vi.mocked(getPlan).mockResolvedValueOnce(makePlan()).mockResolvedValue(outside)
+    vi.mocked(savePlanDocument).mockResolvedValue({ revision: 5 })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function openPlan(): Promise<ReturnType<typeof useEditorStore>> {
+    const store = useEditorStore()
+    await store.loadPlan('plan-1')
+    return store
+  }
+
+  it('shows what another client saved when nothing here is unsaved', async () => {
+    const store = await openPlan()
+    vi.mocked(getPlanRevision).mockResolvedValue(4)
+
+    await store.checkForOutsideChange()
+
+    expect(store.document?.walls.map((wall) => wall.id)).toEqual(['from-outside'])
+    expect(store.revision).toBe(4)
+    expect(store.outsideChange).toBe('reloaded')
+  })
+
+  it('leaves the plan alone while the revision is its own, or older from a check its save overtook', async () => {
+    const store = await openPlan()
+
+    vi.mocked(getPlanRevision).mockResolvedValueOnce(3).mockResolvedValueOnce(2)
+    await store.checkForOutsideChange()
+    await store.checkForOutsideChange()
+
+    expect(getPlan).toHaveBeenCalledTimes(1)
+    expect(store.outsideChange).toBe('none')
+  })
+
+  it('holds unsaved edits and stops saving, rather than dropping or overwriting', async () => {
+    const store = await openPlan()
+    store.mutate({ type: 'addWall', wall: makeWall({ id: 'mine' }) })
+    vi.mocked(getPlanRevision).mockResolvedValue(4)
+
+    await store.checkForOutsideChange()
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(store.outsideChange).toBe('conflict')
+    expect(store.document?.walls.map((wall) => wall.id)).toEqual(['mine'])
+    expect(savePlanDocument).not.toHaveBeenCalled()
+  })
+
+  it('keeps the edits made here on request, saving them over the outside version', async () => {
+    const store = await openPlan()
+    store.mutate({ type: 'addWall', wall: makeWall({ id: 'mine' }) })
+    vi.mocked(getPlanRevision).mockResolvedValue(4)
+    await store.checkForOutsideChange()
+
+    await store.resolveOutsideChange('keep')
+
+    expect(savePlanDocument).toHaveBeenCalledWith('plan-1', {
+      revision: 4,
+      document: makeDocument({ walls: [makeWall({ id: 'mine' })] }),
+    })
+    expect(store.revision).toBe(5)
+    expect(store.outsideChange).toBe('none')
+  })
+
+  it('loads the outside version on request, discarding the edits made here', async () => {
+    const store = await openPlan()
+    store.mutate({ type: 'addWall', wall: makeWall({ id: 'mine' }) })
+    vi.mocked(getPlanRevision).mockResolvedValue(4)
+    await store.checkForOutsideChange()
+
+    await store.resolveOutsideChange('load')
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(store.document?.walls.map((wall) => wall.id)).toEqual(['from-outside'])
+    expect(store.canUndo).toBe(false)
+    expect(store.outsideChange).toBe('none')
+    expect(savePlanDocument).not.toHaveBeenCalled()
   })
 })

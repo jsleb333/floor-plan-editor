@@ -40,6 +40,17 @@ class PlanRepository(ABC):
         """
 
     @abstractmethod
+    async def get_revision(self, plan_id: str) -> int | None:
+        """Read a plan's current revision without loading its document.
+
+        Args:
+            plan_id: Identifier of the plan to read.
+
+        Returns:
+            The stored revision, or None when no plan has this id.
+        """
+
+    @abstractmethod
     async def list_summaries(self) -> list[PlanSummary]:
         """List metadata summaries of all plans.
 

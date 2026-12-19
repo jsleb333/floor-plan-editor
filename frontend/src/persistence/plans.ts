@@ -24,6 +24,10 @@ export function getPlan(id: string): Promise<Plan> {
   return port.getPlan(id)
 }
 
+export function getPlanRevision(id: string): Promise<number> {
+  return port.getPlanRevision(id)
+}
+
 export function savePlanDocument(
   id: string,
   payload: { revision: number; document: PlanDocument },

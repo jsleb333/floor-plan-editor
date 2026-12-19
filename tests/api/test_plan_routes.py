@@ -564,6 +564,28 @@ class TestPlanRoutes:
         assert duplicate["name"] == "Basement (copy)"
         assert duplicate["document"] == created["document"]
 
+    async def test_get_plan_revision__when_document_is_saved__follows_the_save(
+        self, client: AsyncClient
+    ) -> None:
+        """An open editor polls this to learn that someone else saved the plan."""
+        created = await self._create_plan(client)
+        before = await client.get(f"/api/plans/{created['id']}/revision")
+        await client.put(
+            f"/api/plans/{created['id']}", json={"revision": 1, "document": created["document"]}
+        )
+
+        after = await client.get(f"/api/plans/{created['id']}/revision")
+
+        assert before.json() == {"revision": 1}
+        assert after.json() == {"revision": 2}
+
+    async def test_get_plan_revision__when_id_is_unknown__returns_404(
+        self, client: AsyncClient
+    ) -> None:
+        response = await client.get("/api/plans/unknown-id/revision")
+
+        assert response.status_code == 404
+
     async def test_get_plan__when_id_is_unknown__returns_404(self, client: AsyncClient) -> None:
         response = await client.get("/api/plans/unknown-id")
 

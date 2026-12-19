@@ -380,12 +380,26 @@ clipboard. The **active tool is not store state** — it lives in
 
 Also in the editor store: every mutation schedules a debounced save (2 s).
 `saveNow` PUTs `{revision, document}`; success adopts the server's
-incremented revision; a 409 means the plan changed elsewhere — the store
-re-fetches, adopts the server version, and surfaces "This plan was modified
-elsewhere…" via `saveState`/`saveError`, which `EditorTopBar.vue` renders as
-the saved/saving indicator. `flushPendingSave()` runs on page unmount so
+incremented revision. `saveState`/`saveError` drive the saved/saving
+indicator in `EditorTopBar.vue`. `flushPendingSave()` runs on page unmount so
 navigating away never loses the tail edit. Re-entrancy is handled with a
 dirty flag: edits made mid-save trigger a follow-up save.
+
+**Outside changes.** Another client may save the open plan: the plan CLI, or
+another tab of the browser build. `useOutsideChangeWatch` calls
+`checkForOutsideChange` every 2 s while the tab is visible, and at once on
+window focus or when the tab becomes visible. The check reads only the plan's
+revision (`GET /api/plans/{id}/revision`; the metadata row alone in
+IndexedDB). Revisions only grow, so a revision at or below the editor's own is
+its own save, or a reading that crossed it, and is ignored; so is anything
+read while one of the editor's own saves is in flight. A newer revision with
+nothing unsaved here is loaded at once (`outsideChange` becomes `reloaded`,
+and `OutsideChangeNotice.vue` says undo history starts over). With unsaved
+edits, nothing is replaced: autosave stops, `outsideChange` becomes
+`conflict`, and the notice asks which version wins. `resolveOutsideChange`
+loads the other version (discarding the edits) or saves this one over it. A
+409 on save lands in the same conflict rather than reloading, so a save that
+loses a race never drops what the user just did.
 
 ### Tool system
 

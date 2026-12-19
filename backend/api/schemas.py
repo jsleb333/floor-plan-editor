@@ -53,6 +53,6 @@ class PlanDocumentUpdateRequest(BaseModel):
 
 
 class RevisionResponse(BaseModel):
-    """Response of a successful document update: the revision to use next."""
+    """A plan's revision: the one to save against next, or the current one when polled."""
 
     revision: int
