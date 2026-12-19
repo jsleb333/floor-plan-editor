@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { ComputedRef, Ref, ShallowRef } from 'vue'
 
-import { catalogEntry } from '@/devices/catalog'
+import { catalogEntry, placesOnce } from '@/devices/catalog'
 import type { Device, DeviceType, Point, Wall } from '@/types/plan'
 import {
   deviceWallGaps,
@@ -94,7 +94,8 @@ export interface UseDeviceToolReturn {
  * (the cursor's side of the wall picks the attachment face) with live
  * temporary dimensions to the nearest crossing walls/corners; ceiling and
  * free types place at the grid-snapped cursor. Clicking commits and the tool
- * stays armed for repeat placement; typing a length repositions exactly.
+ * stays armed for repeat placement — except for one-off types such as the
+ * panel, which return to the picker; typing a length repositions exactly.
  *
  * Headless by design: all inputs are injected and interaction arrives via
  * methods, so the machine is testable without a DOM.
@@ -201,10 +202,18 @@ export function useDeviceTool(options: UseDeviceToolOptions): UseDeviceToolRetur
     cursor.value = point ? { ...point } : null
   }
 
+  /** Commits `device`, then disarms to the picker when its type is placed once. */
+  function place(device: Device): void {
+    commit({ ...device, id: crypto.randomUUID() })
+    if (!placesOnce(device.type)) return
+    armedType.value = null
+    inputBuffer.value = ''
+  }
+
   function onClick(world: Point): void {
     const device = deviceAt(world)
     if (!device) return
-    commit({ ...device, id: crypto.randomUUID() })
+    place(device)
   }
 
   function applyTyped(): void {
@@ -223,7 +232,7 @@ export function useDeviceTool(options: UseDeviceToolOptions): UseDeviceToolRetur
     if (!span) return
     const rawT = side === 'left' ? gap.featureT + typed : gap.featureT - typed
     const t = Math.max(0, Math.min(rawT, span.lengthIn))
-    commit({ ...device, id: crypto.randomUUID(), attachment: { ...device.attachment, t } })
+    place({ ...device, attachment: { ...device.attachment, t } })
   }
 
   function handleKey(key: string): boolean {

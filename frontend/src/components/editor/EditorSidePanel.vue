@@ -22,7 +22,7 @@ import WireInspector from '@/components/editor/WireInspector.vue'
 import WallToolOptions from '@/components/editor/WallToolOptions.vue'
 import type { ModeId, ToolId } from '@/components/editor/tools'
 import type { DeviceDraft } from '@/composables/useDeviceTool'
-import { DEVICE_CATALOG } from '@/devices/catalog'
+import { DEVICE_CATALOG, placesOnce } from '@/devices/catalog'
 import type { ElementKind } from '@/stores/editor'
 import type {
   Circuit,
@@ -295,7 +295,9 @@ const armedDeviceHint = computed(() => {
     title: `Placing: ${entry.label}`,
     lines: [
       place,
-      'Type a distance then Enter to set the offset exactly; Tab switches side. The tool stays armed for repeat placement — Esc changes device.',
+      placesOnce(props.deviceArmedType)
+        ? 'Type a distance then Enter to set the offset exactly; Tab switches side. Once placed, the device picker returns.'
+        : 'Type a distance then Enter to set the offset exactly; Tab switches side. The tool stays armed for repeat placement — Esc changes device.',
       'A placed device stays selected below for tweaks; click an existing device to edit it.',
     ],
   }

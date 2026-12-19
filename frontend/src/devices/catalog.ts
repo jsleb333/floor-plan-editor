@@ -38,6 +38,12 @@ export interface DeviceCatalogEntry {
    */
   is_source?: boolean
   /**
+   * Whether a plan normally holds a single device of the type, so the Device
+   * tool returns to the picker once one is placed instead of staying armed for
+   * repeat placement (UI-only, spec E8/§6.1). Absent means it repeats.
+   */
+  placesOnce?: boolean
+  /**
    * Default physical size in inches, drawn at TRUE world size and editable per
    * device (spec D2). Absent means the type is SYMBOLIC: it has no real size
    * and draws at the fixed nominal pictogram size instead.
@@ -230,6 +236,7 @@ export const DEVICE_CATALOG: Record<DeviceType, DeviceCatalogEntry> = {
     voltage_v: null,
     default_load_w: 0,
     is_source: true,
+    placesOnce: true,
     footprint: { along_in: 14, across_in: 4 },
     searchTerms: ['breaker', 'panneau', 'load center', 'distribution'],
     group: 'sources',
@@ -262,6 +269,14 @@ export const BASEBOARD_WATTAGE_PRESETS: readonly number[] = [500, 750, 1000, 125
 /** The catalog entry for a device type. */
 export function catalogEntry(type: DeviceType): DeviceCatalogEntry {
   return DEVICE_CATALOG[type]
+}
+
+/**
+ * Whether the Device tool disarms back to the picker after placing one of
+ * the type (spec E8/§6.1): the panel is placed once per plan, not repeated.
+ */
+export function placesOnce(type: DeviceType): boolean {
+  return DEVICE_CATALOG[type].placesOnce === true
 }
 
 /**
