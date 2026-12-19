@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   AUTO_CURVE_FACTOR,
   autoCurveControlPoints,
+  followEndpoints,
   sampleWirePoints,
   wireHitDistance,
   wirePathData,
@@ -63,5 +64,63 @@ describe('wireHitDistance', () => {
     const near = wireHitDistance({ x: 60, y: -18 }, from, controlPoints, to)
     const far = wireHitDistance({ x: 60, y: -60 }, from, controlPoints, to)
     expect(far).toBeGreaterThan(near)
+  })
+})
+
+describe('followEndpoints', () => {
+  const controlPoints = [
+    { x: 40, y: -18 },
+    { x: 80, y: -18 },
+  ]
+
+  function expectPointsClose(actual: { x: number; y: number }[], expected: typeof actual): void {
+    expect(actual).toHaveLength(expected.length)
+    actual.forEach((point, index) => {
+      expect(point.x).toBeCloseTo(expected[index].x, 9)
+      expect(point.y).toBeCloseTo(expected[index].y, 9)
+    })
+  }
+
+  it('translates the control points when both ends move by the same offset', () => {
+    const moved = followEndpoints(
+      controlPoints,
+      { from: { x: 0, y: 0 }, to: { x: 120, y: 0 } },
+      { from: { x: 10, y: 5 }, to: { x: 130, y: 5 } },
+    )
+    expectPointsClose(moved, [
+      { x: 50, y: -13 },
+      { x: 90, y: -13 },
+    ])
+  })
+
+  it('rotates and scales about the fixed end when only one end moves', () => {
+    // The far end swings from (120, 0) to (0, 240): a quarter turn clockwise
+    // on screen (y down) about the origin, and twice the span.
+    const moved = followEndpoints(
+      controlPoints,
+      { from: { x: 0, y: 0 }, to: { x: 120, y: 0 } },
+      { from: { x: 0, y: 0 }, to: { x: 0, y: 240 } },
+    )
+    expectPointsClose(moved, [
+      { x: 36, y: 80 },
+      { x: 36, y: 160 },
+    ])
+  })
+
+  it('leaves the control points untouched when neither end moves', () => {
+    const before = { from: { x: 0, y: 0 }, to: { x: 120, y: 0 } }
+    expect(followEndpoints(controlPoints, before, before)).toEqual(controlPoints)
+  })
+
+  it('falls back to translating by the moved end when the old ends coincide', () => {
+    const moved = followEndpoints(
+      controlPoints,
+      { from: { x: 0, y: 0 }, to: { x: 0, y: 0 } },
+      { from: { x: 0, y: 0 }, to: { x: 30, y: -10 } },
+    )
+    expectPointsClose(moved, [
+      { x: 70, y: -28 },
+      { x: 110, y: -28 },
+    ])
   })
 })

@@ -177,8 +177,10 @@ export {
   AUTO_CURVE_FACTOR,
   WIRE_HIT_SAMPLES,
   autoCurveControlPoints,
+  followEndpoints,
   sampleWirePoints,
   wireEndpoint,
   wireHitDistance,
   wirePathData,
 } from './wires'
+export type { WireEnds } from './wires'

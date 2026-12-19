@@ -2,15 +2,22 @@ import type { Device, Point, Wall } from '@/types/plan'
 
 import { deviceWorldPlacement } from './devices'
 import { projectPointOnSegment } from './lines'
-import { add, distance, lerp, normalize, perpendicular, scale, sub } from './vec'
+import { EPSILON, add, distance, lerp, normalize, perpendicular, scale, sub } from './vec'
 
 /**
  * Cubic-Bézier wire geometry (spec W2/W3). Endpoints are the live world centres
  * of the connected devices (so wires follow devices, spec W3); the two interior
- * control points are absolute plan coordinates. Pure functions shared by the
- * wire tool, the renderer and hit-testing so the drawn curve is the one you
- * click.
+ * control points are absolute plan coordinates, which the editor store carries
+ * along with the endpoints (`followEndpoints`) whenever a device moves. Pure
+ * functions shared by the wire tool, the renderer and hit-testing so the drawn
+ * curve is the one you click.
  */
+
+/** A wire's two endpoint positions, source first. */
+export interface WireEnds {
+  from: Point
+  to: Point
+}
 
 /** Perpendicular offset of the auto-curve, as a fraction of the endpoint distance. */
 export const AUTO_CURVE_FACTOR = 0.15
@@ -39,6 +46,48 @@ export function wireEndpoint(device: Device | undefined, walls: readonly Wall[])
   if (!device) return null
   const placement = deviceWorldPlacement(device, walls)
   return placement ? placement.position : null
+}
+
+/**
+ * Moves a wire's interior control points proportionally with its endpoints
+ * (spec W3): applies the similarity transform (translation, rotation, uniform
+ * scale) that maps the `before` endpoint pair onto the `after` one, so the
+ * curve keeps its shape relative to the devices it joins. With one end fixed
+ * that is a rotation and scale about it. When the `before` ends coincide there
+ * is no direction to rotate from, so the points translate with the moved end
+ * instead (by the mean of both ends' moves when both moved).
+ *
+ * @param controlPoints The wire's interior control points, matching `before`.
+ * @param before Endpoint positions the control points were drawn against.
+ * @param after The endpoints' new positions.
+ */
+export function followEndpoints(
+  controlPoints: readonly Point[],
+  before: WireEnds,
+  after: WireEnds,
+): Point[] {
+  const oldSpan = sub(before.to, before.from)
+  const norm = oldSpan.x * oldSpan.x + oldSpan.y * oldSpan.y
+  if (norm <= EPSILON) {
+    const fromMove = sub(after.from, before.from)
+    const toMove = sub(after.to, before.to)
+    const fromMoved = Math.hypot(fromMove.x, fromMove.y) > EPSILON
+    const toMoved = Math.hypot(toMove.x, toMove.y) > EPSILON
+    const delta =
+      fromMoved && toMoved ? scale(add(fromMove, toMove), 0.5) : fromMoved ? fromMove : toMove
+    return controlPoints.map((point) => add(point, delta))
+  }
+  // The complex ratio newSpan / oldSpan: cos/sin of the rotation, times the scale.
+  const newSpan = sub(after.to, after.from)
+  const re = (newSpan.x * oldSpan.x + newSpan.y * oldSpan.y) / norm
+  const im = (newSpan.y * oldSpan.x - newSpan.x * oldSpan.y) / norm
+  return controlPoints.map((point) => {
+    const rel = sub(point, before.from)
+    return {
+      x: after.from.x + re * rel.x - im * rel.y,
+      y: after.from.y + im * rel.x + re * rel.y,
+    }
+  })
 }
 
 /** A point on the cubic Bézier `p0 p1 p2 p3` at parameter `t` in [0, 1]. */
