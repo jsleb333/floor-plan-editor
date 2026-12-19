@@ -4,6 +4,8 @@ import type { DocumentIssue } from '@/schema/planDocumentSchema'
 import type {
   Circuit,
   Device,
+  Dimension,
+  DimensionAnchor,
   Guide,
   Opening,
   PlanDocument,
@@ -12,7 +14,7 @@ import type {
   Wall,
 } from '@/types/plan'
 import { circuitsByDevice } from '@/utils/circuitMembership'
-import { signedArea } from '@/utils/geometry'
+import { resolveDimensions, resolveWallNetwork, signedArea } from '@/utils/geometry'
 
 import type { LoadedPlan } from './planStore'
 
@@ -77,6 +79,26 @@ function guideLine(guide: Guide): string {
   }
 }
 
+/** What a dimension end follows (spec S8), as one phrase. */
+function anchorPhrase(anchor: DimensionAnchor | null): string {
+  if (!anchor) return 'free'
+  switch (anchor.kind) {
+    case 'vertex':
+      return `on ${anchor.wall_id} vertex ${anchor.vertex_index}`
+    case 'face_end':
+      return `on ${anchor.wall_id} ${anchor.end} ${anchor.side} corner`
+    case 'segment': {
+      const face = anchor.side === null ? '' : ` ${anchor.side}`
+      return `on ${anchor.wall_id} segment ${anchor.segment_index} at ${inches(anchor.t)}${face}`
+    }
+  }
+}
+
+/** A dimension with its ends where they are drawn now, and what each follows. */
+function dimensionLine(dimension: Dimension): string {
+  return `${dimension.id}  ${point(dimension.p1)} ${anchorPhrase(dimension.anchor1)} -> ${point(dimension.p2)} ${anchorPhrase(dimension.anchor2)}`
+}
+
 function circuitLine(circuit: Circuit, validation: PlanValidation, wireCount: number): string {
   const load = validation.circuits.find((entry) => entry.circuit_id === circuit.id)
   const amps = load?.amps == null ? '' : ` = ${Number(load.amps.toFixed(1))} A`
@@ -114,9 +136,11 @@ export function formatPlan(plan: LoadedPlan, validation: PlanValidation): string
     ),
     ...section(
       'Dimensions',
-      document.dimensions.map(
-        (dimension) => `${dimension.id}  ${point(dimension.p1)} -> ${point(dimension.p2)}`,
-      ),
+      resolveDimensions(
+        document.dimensions,
+        document.walls,
+        resolveWallNetwork(document.walls, document.joints),
+      ).map(dimensionLine),
     ),
     ...section('Guides', document.guides.map(guideLine)),
     ...section(

@@ -268,6 +268,35 @@ describe('plan CLI on a plan file', () => {
     expect(outcome.stdout).toContain('feed  panel -> outlet on circuit-1')
   })
 
+  it('accepts an anchored dimension end, and shows it where its wall now puts it (spec S8)', async () => {
+    const batch = await writeBatch('dimension.json', [
+      {
+        type: 'addDimension',
+        dimension: {
+          id: 'span',
+          p1: { x: 0, y: 40 },
+          p2: { x: 0, y: 0 },
+          anchor2: { kind: 'vertex', wall_id: 'wall-1', vertex_index: 1 },
+        },
+      },
+      {
+        type: 'updateWall',
+        wallId: 'wall-1',
+        wall: makeWall({
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 150, y: 0 },
+          ],
+        }),
+      },
+    ])
+
+    expect((await runCli(['apply', planFile, batch])).status).toBe(0)
+    const outcome = await runCli(['show', planFile])
+
+    expect(outcome.stdout).toContain('span  (0, 40) free -> (150, 0) on wall-1 vertex 1')
+  })
+
   it('shows the plan as JSON for scripts', async () => {
     const outcome = await runCli(['show', planFile, '--json'])
 
