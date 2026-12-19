@@ -928,7 +928,9 @@ Follows the hexagonal layout and conventions in `.claude/CLAUDE.md`:
   `useSnapping`, `useHistory`, `useWireEditing`, `useExport`...). The
   undo/redo history is command-based and lives entirely client-side.
 - Autosave: debounced (~2 s after last change) `PUT` of the full document
-  with a revision counter; on 409 the client reloads and informs the user.
+  with a revision counter. A save made elsewhere (another tab, the plan CLI)
+  shows up within seconds when nothing here is unsaved; otherwise the client
+  stops saving and asks which version to keep, on a 409 as well.
 
 ### 10.1 Technology decisions
 

@@ -47,6 +47,8 @@ export interface PlansPort {
   listPlans(): Promise<PlanSummary[]>
   createPlan(name: string, options?: PlanCreateOptions): Promise<Plan>
   getPlan(id: string): Promise<Plan>
+  /** A plan's current revision, cheap enough for an open editor to poll. */
+  getPlanRevision(id: string): Promise<number>
   savePlanDocument(
     id: string,
     payload: { revision: number; document: PlanDocument },

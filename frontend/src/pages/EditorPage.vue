@@ -20,6 +20,7 @@ import EditorTopBar from '@/components/editor/EditorTopBar.vue'
 import LabelsLayer from '@/components/editor/LabelsLayer.vue'
 import ModeSwitcher from '@/components/editor/ModeSwitcher.vue'
 import OpeningsLayer from '@/components/editor/OpeningsLayer.vue'
+import OutsideChangeNotice from '@/components/editor/OutsideChangeNotice.vue'
 import SelectionOverlay from '@/components/editor/SelectionOverlay.vue'
 import ShortcutOverlay from '@/components/editor/ShortcutOverlay.vue'
 import StairsLayer from '@/components/editor/StairsLayer.vue'
@@ -47,6 +48,7 @@ import { useDeviceTool } from '@/composables/useDeviceTool'
 import type { DeviceDraft } from '@/composables/useDeviceTool'
 import { useDimensionTool } from '@/composables/useDimensionTool'
 import { useOpeningTool } from '@/composables/useOpeningTool'
+import { useOutsideChangeWatch } from '@/composables/useOutsideChangeWatch'
 import { useSelectTool } from '@/composables/useSelectTool'
 import { nextScrollMode, useScrollMode } from '@/composables/useScrollMode'
 import { useSnapSettings } from '@/composables/useSnapSettings'
@@ -68,6 +70,7 @@ import { planContentBounds } from '@/export/svgExport'
 import { planIdFromRoute } from '@/router'
 import { useDeviceMruStore } from '@/stores/deviceMru'
 import { useEditorStore } from '@/stores/editor'
+import type { OutsideChangeChoice } from '@/stores/editor'
 import { useLayersStore } from '@/stores/layers'
 import type {
   Circuit,
@@ -121,6 +124,8 @@ const ARROW_NUDGES: Record<string, { dx: number; dy: number }> = {
 
 /** How long a transient status-bar notice stays visible (spec §6.2, quiet feedback). */
 const STATUS_NOTICE_MS = 4000
+/** How long the "updated from outside" notice stays before it dismisses itself. */
+const OUTSIDE_CHANGE_NOTICE_MS = 6000
 
 /**
  * Screen pixels the floating chrome occludes per side (spec §6.1), fed to
@@ -145,8 +150,19 @@ const route = useRoute()
 const editorStore = useEditorStore()
 const layersStore = useLayersStore()
 const deviceMruStore = useDeviceMruStore()
-const { plan, document: planDocument, saveState, saveError } = storeToRefs(editorStore)
+const {
+  plan,
+  document: planDocument,
+  saveState,
+  saveError,
+  outsideChange,
+} = storeToRefs(editorStore)
 const { validation, warningCount } = useCircuitValidation()
+// Saves this editor did not make (the plan CLI, another tab) show up here
+// within seconds, instead of on the next reload.
+const { error: outsideCheckError } = useOutsideChangeWatch(() =>
+  editorStore.checkForOutsideChange(),
+)
 
 const loadState = ref<LoadState>({ status: 'loading' })
 /** The workspace mode: it scopes the tool rail and the chorded letters (spec E10). */
@@ -236,6 +252,10 @@ const showShortcuts = ref(false)
 /** Transient quiet notice shown in the status bar (spec §6.2), else null. */
 const statusNotice = ref<string | null>(null)
 let statusNoticeTimer: ReturnType<typeof setTimeout> | null = null
+/** A resolve of an outside-change conflict in flight, and why the last one failed. */
+const outsideChangeBusy = ref(false)
+const outsideChangeError = ref<string | null>(null)
+let outsideChangeNoticeTimer: ReturnType<typeof setTimeout> | null = null
 /**
  * Whether the empty-state hint was dismissed for this plan (spec E9): once
  * the user starts a wall, imports an underlay or picks an entry path, the
@@ -621,6 +641,18 @@ function setMode(mode: ModeId): void {
   activeTool.value = 'select'
   editorStore.clearSelection()
   editorStore.clearIsolation()
+}
+
+async function handleOutsideChangeChoice(choice: OutsideChangeChoice): Promise<void> {
+  outsideChangeBusy.value = true
+  outsideChangeError.value = null
+  try {
+    await editorStore.resolveOutsideChange(choice)
+  } catch (error) {
+    outsideChangeError.value = error instanceof Error ? error.message : 'Unexpected error'
+  } finally {
+    outsideChangeBusy.value = false
+  }
 }
 
 function showStatusNotice(message: string): void {
@@ -1283,6 +1315,16 @@ watch([saveState, saveError], () => {
   saveErrorDismissed.value = false
 })
 
+watch(outsideChange, (state) => {
+  if (outsideChangeNoticeTimer) clearTimeout(outsideChangeNoticeTimer)
+  outsideChangeNoticeTimer = null
+  if (state !== 'reloaded') return
+  outsideChangeNoticeTimer = setTimeout(() => {
+    outsideChangeNoticeTimer = null
+    editorStore.dismissOutsideChange()
+  }, OUTSIDE_CHANGE_NOTICE_MS)
+})
+
 // The first pending wall vertex or an underlay import retires the empty-state
 // hint for good (spec E9) — undoing back to an empty plan won't resurrect it.
 watch(wallDrawing, (drawing) => {
@@ -1298,6 +1340,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('keyup', onWindowKeyUp)
   window.removeEventListener('blur', onWindowBlur)
   if (statusNoticeTimer) clearTimeout(statusNoticeTimer)
+  if (outsideChangeNoticeTimer) clearTimeout(outsideChangeNoticeTimer)
   void editorStore.flushPendingSave()
 })
 </script>
@@ -1338,6 +1381,15 @@ onBeforeUnmount(() => {
         <X :size="14" aria-hidden="true" />
       </button>
     </div>
+
+    <OutsideChangeNotice
+      :state="outsideChange"
+      :busy="outsideChangeBusy"
+      :error="outsideChangeError ?? outsideCheckError"
+      @load="handleOutsideChangeChoice('load')"
+      @keep="handleOutsideChangeChoice('keep')"
+      @dismiss="editorStore.dismissOutsideChange()"
+    />
 
     <!-- The canvas is full-bleed; the rail and side panel float OVER it
          (spec §6.1), so zoom-to-fit compensates via FIT_CHROME_INSETS. -->

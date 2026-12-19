@@ -172,10 +172,10 @@ and limits: [PLAN_ENGINE_CLI.md](PLAN_ENGINE_CLI.md). Run it from `frontend/`;
 
 Every edit takes `--dry-run` (report, save nothing) and `--inverse-out
 <file>` (write the batch that undoes it, applied with `apply`). Before
-experimenting on a real plan, duplicate it in the editor. Do not edit a plan
-the editor has open: its next autosave conflicts, reloads the CLI's version
-and drops the last couple of seconds of editor edits. Reload the editor after
-a CLI edit.
+experimenting on a real plan, duplicate it in the editor. An editor that has
+the plan open shows a CLI edit within about two seconds (its undo history
+starts over). If it had unsaved edits at that moment, it stops saving and asks
+which version to keep, so nothing is lost silently.
 
 To add a CLI command: a module in `frontend/cli/commands/` registered in
 `COMMANDS` (`cli/run.ts`) and the usage text; an edit builds its commands in

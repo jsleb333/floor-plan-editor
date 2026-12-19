@@ -231,11 +231,12 @@ file. Claude reads the PNG to check the result.
   pure helpers (`projectDeviceOntoWalls`, `deviceWallGaps`, `projectOntoWalls`,
   `clampOpeningT`); logic found inline in a composable is extracted in the same
   PR.
-- **A CLI write while the editor has the plan open.** The editor's next autosave
-  gets a 409, reloads the latest version and drops the edits of its debounce
-  window (`reloadAfterConflict`). Until the plan is reloaded, the UI shows the
-  old version. v1 documents the rule: reload the editor after a CLI write, and
-  do not edit the same plan in both at once.
+- **A CLI write while the editor has the plan open.** ~~Reload the editor after
+  a CLI write.~~ Settled after delivery (2026-12-19): the editor polls the
+  plan's revision and shows a CLI write within about two seconds; when it
+  holds unsaved edits it stops saving and asks which version wins instead of
+  dropping either ([ARCHITECTURE.md](ARCHITECTURE.md), Autosave). Its undo
+  history starts over at each outside change.
 - **Render differs from the browser export** (fonts behind `sans-serif`, an SVG
   feature resvg handles differently). SP-1.
 - **Long UUIDs make `show` output hard to use.** A plan is found by exact id,
