@@ -308,7 +308,11 @@ browser's own PNG export, which needs a browser.
   editor's first autosave does.
 
 - `executeCommand` keeps today's recursion: a `removeWall` cascade routes each
-  hosted device through the device cascade, so its wires and links go too.
+  hosted device through the device cascade, so its wires and links go too, and
+  frees the guides and dimension ends anchored to the wall where they are.
+- `addDimension` and `updateDimension` store, for each anchored end, the point
+  it resolves to, so a batch may give any `p1`/`p2` for an anchored end (spec
+  S8); `show` prints each end where it is drawn and what it follows.
 - `splitWall` and `joinWalls` exist only as engine commands: `applyCommand`
   gives them no primitive meaning, so a `"primitive": true` batch ignores them.
   When the engine refuses one (a cut through a door, walls that do not meet),

@@ -403,7 +403,8 @@ Enumerated now so they are cases in the resolver rather than later patches:
 Spec S3's "split, joined" are two engine commands, `splitWall` and `joinWalls`,
 planned by `engine/wallSplitJoin.ts`. Both obey one rule: **the drawing does not
 change**. Wall bodies, outline strokes, openings, devices, wires and guides are
-where they were; only how the walls are recorded changes. A plan that would
+where they were, and so is every dimension end anchored to the walls; only how
+the walls are recorded changes. A plan that would
 break the rule is refused with a reason rather than approximated, and the editor
 shows that reason before the click (the split pick's preview, the Inspector's
 join button).
@@ -436,6 +437,10 @@ inserted there; `t` at either end is that end's vertex).
   end lands on; relations at the wall's far end follow it to the second piece;
   surface and point guides follow their segment or end. Ids are re-derived from
   the new parties (see the Phase 1 notes under §10).
+- Dimension anchors (spec S8) follow the same way: a `vertex` anchor to the
+  piece holding that vertex (the split vertex stays on the first piece), a
+  `segment` anchor like an attachment, a `face_end` at the far end to the second
+  piece. A closed wall's anchors are renumbered from the cut.
 - Refused: a cut through an opening (a pocket door's cavity counts) or a device
   footprint, which would re-clamp it; a vertex whose join bevels (past the 4×
   mitre limit) or doubles back, where two walls would leave visible cap lines
@@ -456,7 +461,10 @@ first; the second is removed.
   and no lock or address needs merging. Splitting there later is free.
 - When the far ends meet too, the result is a closed wall.
 - A point guide anchored at an end that disappears becomes a free guide on the
-  same line, as deleting its wall would leave it.
+  same line, as deleting its wall would leave it. A dimension end anchored to a
+  face corner where the two walls met becomes a free point at that corner, for
+  the same reason; every other dimension anchor moves onto the merged wall,
+  flipped with the second wall when it was reversed.
 - Refused: different thickness or reference side; no shared corner; a third wall
   at that corner; a `square` corner (a single chain always mitres); another
   relation holding the ends that meet, or relating the two walls elsewhere

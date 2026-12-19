@@ -52,7 +52,7 @@ pure functions in `frontend/src/utils/geometry/`.
 | Free device `position` + `rotation_deg` (+ optional `length_in`/`depth_in`) | Hit bounds, footprint rect |
 | Wire `{from_device_id, to_device_id, control_points}` | Endpoint world positions, Bézier path |
 | Stairs `{origin, rotation_deg, width_in, length_in, direction}` | Corners, treads, direction arrow |
-| Dimension `{p1, p2, offset_in}` | Extension lines, ticks, live distance text |
+| Dimension `{p1, p2, offset_in, anchor1, anchor2}` — each end free, or anchored to a wall vertex, face corner or point along a segment | Where each anchored end is now, extension lines, ticks, live distance text |
 
 Two consequences worth internalizing:
 
@@ -98,7 +98,7 @@ reloads the plan.
 raw document dicts forward one version at a time, using step functions keyed
 by the version they migrate *from* (`{1: _migrate_v1_to_v2, …}`). The current
 version lives in `backend/constants.py` (`CURRENT_SCHEMA_VERSION`, currently
-5). Migration happens lazily in `PlanService.get_plan`: the repository returns
+11). Migration happens lazily in `PlanService.get_plan`: the repository returns
 an *un-validated* `RawPlanRecord` (dict document), the migrator upgrades it,
 and only then is it validated into `PlanDocument`. If a migration ran, a
 pre-migration copy is written to the `document_backups` table
@@ -201,6 +201,7 @@ inches, y grows down (SVG space), angles in radians. Module map:
 | `openings.ts` | Parametric address → jambs, opening rect, window glazing; `doorFigure` dispatches the six door styles (S4) to strokes — polylines plus optional quarter arcs, one dashed for the pocket cavity — with `doorSymbol` still the swing leaf/arc primitive; `projectOntoWalls` for placement |
 | `devices.ts` | `deviceWorldPlacement` — attachment → world anchor/angle/bounds (+ true-size footprint rect and inscribed-glyph anchor); `deviceGlyphBox`; `deviceScreenScale` (min 14 px legibility clamp); wall-gap measurement for temp dimensions |
 | `stairs.ts`, `annotations.ts`, `tempDimensions.ts` | Stairs frame/treads/arrow; dimension-line layout; live face-to-face gap chips (S2a) |
+| `dimensionAnchors.ts` | `resolveDimension` — a dimension with its anchored ends at their live position (S8); `dimensionAnchorAt` — the anchor a snapped end records |
 | `wires.ts` | `wireEndpoint` (device id → live world centre), `autoCurveControlPoints`, `wirePathData` (cubic Bézier, Catmull-Rom fallback), sampled hit-testing |
 
 The wall render pipeline, in order (identical in canvas and export):
@@ -227,6 +228,48 @@ The wall render pipeline, in order (identical in canvas and export):
    the canvas and the export serialize its strokes through the one
    `doorStrokeToPath` (`utils/svgPath.ts`), so all six styles print exactly
    as they draw.
+
+### Dimension anchors
+
+A dimension (spec S8) measures between two ends, and each end is either a free
+point or **anchored** to the wall geometry it was snapped to, so the line and
+its number follow the walls. Anchors are parametric addresses like an opening's
+(REQUIREMENTS §4.2), never coordinates. Three kinds cover every wall point the
+snap engine offers:
+
+| Kind | Stored | Resolves to | Recorded from the snap |
+|---|---|---|---|
+| `vertex` | `wall_id`, `vertex_index` | that reference-line vertex | endpoint |
+| `face_end` | `wall_id`, `end`, `side` | the corner that face makes at that end, read from the resolved network, so a mitre, butt or tee corner is the corner drawn | surface end |
+| `segment` | `wall_id`, `segment_index`, `t`, `side` | `t` inches along the segment's reference line (clamped to it), moved onto the `side` face, or left on the reference line when `side` is `null` | midpoint, projection, surface |
+
+Rules, all in headless code:
+
+- **Reading.** Everything that draws or measures goes through
+  `resolveDimension` (`utils/geometry/dimensionAnchors.ts`): the store's
+  `resolvedDimensions` feeds `DimensionsLayer`, hit-testing, the select tool and
+  the Inspector; the SVG export and `planContentBounds` resolve the same way.
+  The stored `p1`/`p2` of an anchored end only keeps where the end was when the
+  dimension was last written (the engine refreshes it on every
+  `addDimension`/`updateDimension`), the fallback if the anchor stops
+  resolving.
+- **Placing.** `useDimensionTool` records an anchor only for a wall snap
+  (endpoint, surface, midpoint, projection markers), and only one that resolves
+  back onto the snapped point (`dimensionAnchorAt`): anchoring never moves what
+  the user clicked. A face point past the end of its segment (the overhang of an
+  outer mitre), a guide crossing or a grid point stays free.
+- **Editing.** Selecting a dimension shows a handle on each end (filled when
+  anchored). Dragging one snaps like the dimension tool and **re-anchors** to
+  whatever wall geometry it lands on, or becomes a **free** point anywhere else;
+  Alt snaps freely. One undo step. A body drag or arrow nudge moves only the free
+  ends: an anchored end moves with its wall, as an attached device does.
+- **Integrity.** `splitWall` and `joinWalls` re-address every anchor to the
+  piece, vertex and segment that holds it (reversal flips `t` and `side`), so the
+  drawing is unchanged; a `face_end` on the corner a join dissolves becomes a
+  free point there. Deleting a wall frees the ends anchored to it at their last
+  resolved position, in the same undo step; no dimension is deleted. Reading a
+  document whose anchor names a missing wall frees that end at its stored point
+  and reports an `orphaned_wall_reference` issue.
 
 ### Canvas rendering
 
@@ -318,7 +361,8 @@ The rules that keep an edit consistent live in the **plan engine**,
 `frontend/src/engine/planEngine.ts`: pure functions with no Vue, Pinia or
 persistence, so they run outside the editor too.
 `executeCommand` applies cascade rules (removing a wall removes its openings
-and attached devices; removing a device removes its control links and its wires, or with
+and attached devices, and frees the guides and dimension ends anchored to it;
+removing a device removes its control links and its wires, or with
 `wires: 'reconnect'` bridges each circuit around it first via
 `planWireBridges` in `utils/wireBridging.ts` (spec W5; the editor store holds a
 delete back until the user picks, see `WireDeleteChoice.vue`);
@@ -338,9 +382,9 @@ transaction commits.
 Two commands have no primitive reading at all: `splitWall` and `joinWalls`
 (spec S3). `engine/wallSplitJoin.ts` plans each one — `planSplitWall` /
 `planJoinWalls`, pure — into primitives (`updateWall`, `addWall`/`removeWall`,
-`removeJoints`/`addJoints`, `updateOpening`, `updateDevice`, `updateGuide`)
-that move nothing that is drawn: attachments are re-addressed to the piece and
-segment that contain them, relations and guides naming the wall are rewritten
+`removeJoints`/`addJoints`, `updateOpening`, `updateDevice`, `updateGuide`,
+`updateDimension`) that move nothing that is drawn: attachments and dimension
+anchors are re-addressed to the piece and segment that contain them, relations and guides naming the wall are rewritten
 with ids re-derived from their new parties, and the split point gets the corner
 the coincidence pass would derive there, so the commit-time adoption finds
 nothing to add. A plan that would change the drawing is refused with a reason
@@ -538,7 +582,7 @@ schemas would repair or a field they would drop.
 
 | Store | Scope |
 |---|---|
-| `stores/editor.ts` | The open plan: document, history, selection, autosave, circuit session, clipboard |
+| `stores/editor.ts` | The open plan: document, history, selection, autosave, circuit session, clipboard; the memoized derived geometry (`wallNetwork`, `guideLines`, `resolvedDimensions`) |
 | `stores/plans.ts` | Home-page plan list (summaries, CRUD, thumbnail document cache, JSON import) |
 | `stores/layers.ts` | Session-only layer visibility (structure/devices/annotations booleans + the hidden-circuit id set per axis, wires and devices) |
 | `stores/deviceMru.ts` | Most-recently-used device types for the picker (`localStorage`, capped at 6) |

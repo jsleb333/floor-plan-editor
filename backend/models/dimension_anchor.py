@@ -15,6 +15,5 @@ type DimensionAnchor = Annotated[
 ]
 """The wall geometry a dimension end follows, discriminated by ``kind``.
 
-A dimension end without an anchor is a free point. See spec S8 and
-``docs/ARCHITECTURE.md`` ("Dimension anchors").
+A dimension end without an anchor is a free point (spec S8).
 """
