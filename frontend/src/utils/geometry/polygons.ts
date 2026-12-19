@@ -9,6 +9,22 @@ export interface Bounds {
 }
 
 /**
+ * Shoelace area of a closed ring (no repeated last point), signed by winding:
+ * positive when the ring runs clockwise ON SCREEN, where y grows downward, and
+ * negative when it runs counter-clockwise. Walking a clockwise ring, the left
+ * side of travel is the outside.
+ */
+export function signedArea(ring: readonly Point[]): number {
+  let doubled = 0
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]
+    const b = ring[(i + 1) % ring.length]
+    doubled += a.x * b.y - b.x * a.y
+  }
+  return doubled / 2
+}
+
+/**
  * Even-odd (ray casting) point-in-polygon test against a single closed ring
  * (no repeated last point). Points exactly on an edge may land on either side;
  * callers needing edge inclusion should grow the ring first.

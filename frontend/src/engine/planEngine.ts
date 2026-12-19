@@ -134,6 +134,21 @@ export function applyBatch(
   return run
 }
 
+/**
+ * Applies `commands` exactly as written: no cascade, no constraint step, no
+ * relation adoption. For replaying primitive commands the engine already
+ * expanded, such as the inverses of an earlier batch, where re-running the
+ * rules could re-derive what the inverses just took away.
+ */
+export function replayCommands(
+  document: PlanDocument,
+  commands: readonly EditorCommand[],
+): EngineResult {
+  const run: Run = { document, applied: [], wireBaselines: new Map() }
+  for (const command of commands) applyPrimitive(run, command)
+  return run
+}
+
 function applyPrimitive(run: Run, command: EditorCommand): void {
   const inverse = invertCommand(run.document, command)
   if (inverse === undefined) return

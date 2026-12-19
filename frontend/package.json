@@ -6,12 +6,13 @@
   "scripts": {
     "dev": "vite --port 5173",
     "dev:browser": "vite --port 5173 --mode browser",
-    "build": "vue-tsc -b && vite build",
-    "build:browser": "vue-tsc -b && vite build --mode browser",
+    "build": "vue-tsc -b && tsc -p tsconfig.cli.json && vite build",
+    "build:browser": "vue-tsc -b && tsc -p tsconfig.cli.json && vite build --mode browser",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "plan": "tsx --tsconfig tsconfig.cli.json cli/main.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.2",
@@ -35,6 +36,7 @@
     "jiti": "^2.7.0",
     "jsdom": "^29.1.1",
     "prettier": "^3.9.5",
+    "tsx": "^4.23.16",
     "typescript": "~5.8",
     "vite": "^7.3.6",
     "vitest": "^3.2.7",

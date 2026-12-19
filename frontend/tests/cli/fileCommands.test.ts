@@ -1,0 +1,228 @@
+// @vitest-environment node
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+
+import { beforeEach, describe, expect, it } from 'vitest'
+
+import type { EditorCommand } from '@/engine/commands'
+import type { PlanDocument } from '@/types/plan'
+
+import { writePlanFile } from '../../cli/planStore'
+import {
+  makeCircuit,
+  makeDevice,
+  makeDocument,
+  makeOpening,
+  makeWall,
+  makeWire,
+} from '../helpers/planFactory'
+import { readPlanFileDocument, runCli, temporaryDirectory } from './helpers'
+
+/** A wall carrying a door and an outlet, the outlet wired to a panel on circuit-1. */
+function wiredRoom(): PlanDocument {
+  return makeDocument({
+    walls: [makeWall()],
+    openings: [makeOpening({ id: 'door', t: 30 })],
+    devices: [
+      makeDevice({ id: 'panel', type: 'panel', attachment: null, position: { x: 0, y: 40 } }),
+      makeDevice({ id: 'outlet' }),
+    ],
+    circuits: [makeCircuit()],
+    wires: [makeWire({ id: 'feed', from_device_id: 'panel', to_device_id: 'outlet' })],
+  })
+}
+
+describe('plan CLI on a plan file', () => {
+  let directory: string
+  let planFile: string
+
+  beforeEach(async () => {
+    directory = await temporaryDirectory()
+    planFile = path.join(directory, 'room.json')
+    await writePlanFile(planFile, 'Room', wiredRoom())
+  })
+
+  async function writeBatch(name: string, commands: unknown): Promise<string> {
+    const batchFile = path.join(directory, name)
+    await writeFile(batchFile, JSON.stringify(commands), 'utf-8')
+    return batchFile
+  }
+
+  it('applies a batch under the editor rules and saves it', async () => {
+    const batch = await writeBatch('remove.json', [{ type: 'removeWall', wallId: 'wall-1' }])
+
+    const outcome = await runCli(['apply', planFile, batch])
+
+    expect(outcome.status).toBe(0)
+    // The wall took its door and its outlet with it, and the outlet its wire.
+    expect(outcome.stdout).toContain('removeOpening door')
+    expect(outcome.stdout).toContain('removeWire feed')
+    expect(outcome.stdout).toContain('removeDevice outlet')
+    const saved = await readPlanFileDocument(planFile)
+    expect(saved.walls).toEqual([])
+    expect(saved.devices.map((device) => device.id)).toEqual(['panel'])
+    expect(saved.wires).toEqual([])
+  })
+
+  it('reports a dry run without touching the file', async () => {
+    const before = await readFile(planFile, 'utf-8')
+    const batch = await writeBatch('remove.json', [{ type: 'removeWall', wallId: 'wall-1' }])
+
+    const outcome = await runCli(['apply', planFile, batch, '--dry-run'])
+
+    expect(outcome.status).toBe(0)
+    expect(outcome.stdout).toContain('removeWall wall-1')
+    expect(outcome.stdout).toContain('Dry run: nothing was saved.')
+    expect(await readFile(planFile, 'utf-8')).toBe(before)
+  })
+
+  it('writes an inverse batch that restores the plan exactly', async () => {
+    const original = await readPlanFileDocument(planFile)
+    const moved = makeWall({
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 96, y: 0 },
+      ],
+    })
+    // The circuit's removal takes two wires from one list: restoring them by
+    // index only reproduces the original order when the inverses run reversed.
+    const commands: EditorCommand[] = [
+      { type: 'addWire', wire: makeWire({ id: 'second', from_device_id: 'panel' }) },
+      { type: 'updateWall', wallId: 'wall-1', wall: moved },
+      { type: 'removeCircuit', circuitId: 'circuit-1' },
+    ]
+    const batch = await writeBatch('edit.json', commands)
+    const inverse = path.join(directory, 'undo.json')
+
+    const applied = await runCli(['apply', planFile, batch, '--inverse-out', inverse])
+    const undone = await runCli(['apply', planFile, inverse])
+
+    expect(applied.status).toBe(0)
+    expect(applied.stdout).toContain(`Undo with: plan apply ${planFile} ${inverse}`)
+    expect(undone.status).toBe(0)
+    expect(await readPlanFileDocument(planFile)).toEqual(original)
+  })
+
+  it('prints an undo command that survives a path with a space', async () => {
+    const spaced = path.join(directory, 'my plans')
+    await mkdir(spaced)
+    const spacedPlan = path.join(spaced, 'room.json')
+    await writePlanFile(spacedPlan, 'Room', wiredRoom())
+    const batch = await writeBatch('unwire.json', [{ type: 'removeWire', wireId: 'feed' }])
+    const inverse = path.join(spaced, 'undo.json')
+
+    const outcome = await runCli(['apply', spacedPlan, batch, '--inverse-out', inverse])
+
+    expect(outcome.stdout).toContain(`Undo with: plan apply "${spacedPlan}" "${inverse}"`)
+    expect(outcome.stdout).toContain('Applied 1 command as 1 step:')
+  })
+
+  it('says which face is left on a closed wall, since sides and swings are relative to it', async () => {
+    const square = makeWall({
+      id: 'square',
+      closed: true,
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 100 },
+        { x: 0, y: 100 },
+      ],
+    })
+    const reversed = { ...square, id: 'reversed', vertices: [...square.vertices].reverse() }
+    await writePlanFile(planFile, 'Squares', makeDocument({ walls: [square, reversed] }))
+
+    const outcome = await runCli(['show', planFile])
+
+    expect(outcome.stdout).toContain('square  3.5" center closed clockwise (left = outside)')
+    expect(outcome.stdout).toContain(
+      'reversed  3.5" center closed counter-clockwise (left = inside)',
+    )
+  })
+
+  it('reads the batch from standard input', async () => {
+    const stdin = JSON.stringify({ commands: [{ type: 'removeWire', wireId: 'feed' }] })
+
+    const outcome = await runCli(['apply', planFile, '-'], stdin)
+
+    expect(outcome.status).toBe(0)
+    expect((await readPlanFileDocument(planFile)).wires).toEqual([])
+  })
+
+  it('rejects an invalid command, naming where it is wrong, and applies nothing', async () => {
+    const before = await readFile(planFile, 'utf-8')
+    const batch = await writeBatch('bad.json', [
+      { type: 'removeWire', wireId: 'feed' },
+      { type: 'addWall', wall: { id: 'w2', vertices: 'nope' } },
+    ])
+
+    const outcome = await runCli(['apply', planFile, batch])
+
+    expect(outcome.status).toBe(1)
+    expect(outcome.stderr).toContain('commands.1.wall.vertices')
+    expect(await readFile(planFile, 'utf-8')).toBe(before)
+  })
+
+  it('refuses a batch that would leave an element on a wall that does not exist', async () => {
+    const before = await readFile(planFile, 'utf-8')
+    const stray = makeDevice({
+      id: 'stray',
+      attachment: { wall_id: 'missing', segment_index: 0, t: 10, side: 'left' },
+    })
+    const batch = await writeBatch('stray.json', [{ type: 'addDevice', device: stray }])
+
+    const outcome = await runCli(['apply', planFile, batch])
+
+    expect(outcome.status).toBe(1)
+    expect(outcome.stderr).toContain('nothing was saved')
+    expect(await readFile(planFile, 'utf-8')).toBe(before)
+  })
+
+  it('shows every element with its id', async () => {
+    const outcome = await runCli(['show', planFile])
+
+    expect(outcome.status).toBe(0)
+    expect(outcome.stdout).toContain('Plan "Room"')
+    expect(outcome.stdout).toContain('wall-1  3.5" center open  (0, 0) -> (120, 0)')
+    expect(outcome.stdout).toContain('outlet  Outlet on wall-1 segment 0 at 60" left')
+    expect(outcome.stdout).toContain('feed  panel -> outlet on circuit-1')
+  })
+
+  it('shows the plan as JSON for scripts', async () => {
+    const outcome = await runCli(['show', planFile, '--json'])
+
+    const shown: unknown = JSON.parse(outcome.stdout)
+    expect(shown).toMatchObject({ name: 'Room', revision: null, document: { walls: [makeWall()] } })
+  })
+
+  it('validates the circuits and lists what it finds', async () => {
+    const batch = await writeBatch('unwire.json', [{ type: 'removeWire', wireId: 'feed' }])
+    await runCli(['apply', planFile, batch])
+
+    const outcome = await runCli(['validate', planFile])
+
+    expect(outcome.status).toBe(0)
+    expect(outcome.stdout).toContain('Devices on no circuit: outlet.')
+  })
+
+  it('creates an empty plan file the editor can import, and never overwrites one', async () => {
+    const newFile = path.join(directory, 'new.json')
+
+    const created = await runCli(['create', 'Basement', '--out', newFile])
+    const again = await runCli(['create', 'Basement', '--out', newFile])
+
+    expect(created.status).toBe(0)
+    expect(created.stdout).toBe(newFile)
+    expect(await readPlanFileDocument(newFile)).toEqual(
+      makeDocument({ thickness_presets_in: expect.any(Array) }),
+    )
+    expect(again.status).toBe(1)
+    expect(again.stderr).toContain('already exists')
+  })
+
+  it('explains an unreadable plan file', async () => {
+    const outcome = await runCli(['show', path.join(directory, 'missing.json')])
+
+    expect(outcome.status).toBe(1)
+    expect(outcome.stderr).toContain('Cannot read the plan file')
+  })
+})

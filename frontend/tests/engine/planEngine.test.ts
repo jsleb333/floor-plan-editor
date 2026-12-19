@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { applyCommand } from '@/engine/commands'
 import type { EditorCommand } from '@/engine/commands'
-import { adoptRelations, applyBatch, executeCommand } from '@/engine/planEngine'
+import { adoptRelations, applyBatch, executeCommand, replayCommands } from '@/engine/planEngine'
 import type { AppliedCommand, WireBaselines } from '@/engine/planEngine'
 import type { Device, Joint, PlanDocument, Point, SurfaceGuide, Wall } from '@/types/plan'
 import { wireEndpoint } from '@/utils/geometry'
@@ -500,5 +500,31 @@ describe('executeCommand wire curves (spec W3)', () => {
     ])
 
     expectPointsClose(wireFrameOf(result.document), wireFrameOf(document))
+  })
+})
+
+describe('replayCommands', () => {
+  it('undoes a batch exactly when given its inverses in reverse order', () => {
+    const document = hostAndLooseDocument()
+    const batch = applyBatch(document, [
+      { type: 'updateWall', wallId: 'loose', wall: looseWallFrom(6) },
+    ])
+    const inverses = batch.applied
+      .map((entry) => entry.inverse)
+      .filter((inverse): inverse is EditorCommand => inverse !== null)
+      .reverse()
+
+    const replayed = replayCommands(batch.document, inverses)
+
+    expect(replayed.document).toEqual(document)
+  })
+
+  it('applies a command alone, without the cascade the engine would add', () => {
+    const document = makeDocument({ walls: [makeWall()], openings: [makeOpening()] })
+
+    const replayed = replayCommands(document, [{ type: 'removeWall', wallId: 'wall-1' }])
+
+    expect(replayed.document.openings).toEqual([makeOpening()])
+    expect(replayed.applied).toHaveLength(1)
   })
 })

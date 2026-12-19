@@ -237,8 +237,15 @@ file. Claude reads the PNG to check the result.
   do not edit the same plan in both at once.
 - **Render differs from the browser export** (fonts behind `sans-serif`, an SVG
   feature resvg handles differently). SP-1.
-- **Long UUIDs make `show` output hard to use.** Text output shows short id
-  prefixes, and commands accept any unique prefix.
+- **Long UUIDs make `show` output hard to use.** A plan is found by exact id,
+  unique id prefix or exact name. Element ids are printed in full, because a
+  batch names them in full (settled in PR 3).
+- **Sides are relative to the drawing direction.** A device's `side` and a
+  door's `swing: 'in'` both mean left of travel along the wall, so on a
+  clockwise room "left" is outside: the PR 3 QA run put every outlet outside
+  the room by following the field names. `show` now prints each closed wall's
+  winding and which face is left; the shortcut commands of PR 4 take
+  `inside`/`outside` and resolve left or right themselves.
 
 ### Open questions
 
@@ -246,9 +253,9 @@ None blocks the design.
 
 | Subject | To decide | How, blocking? | Unblocks | Starting proposal |
 |---|---|---|---|---|
-| Shortcut commands in v1 | which verbs, which options | while implementing PR 4; no | PR 4 | `wall add`, `opening add`, `device add`, `circuit add`, `wire add` |
-| 409 on a `rest` save | fail, or reload and re-apply | at PR 3; no | PR 3 | fail with a clear message; a `--retry` flag later if needed |
-| Where the CLI lives | `frontend/cli/` or a separate package | at PR 3; no | PR 3 | `frontend/cli/`: reuses aliases, deps and lint config |
+| Shortcut commands in v1 | which verbs, which options | while implementing PR 4; no | PR 4 | `wall add`, `opening add`, `device add`, `circuit add`, `wire add`; sides as `inside`/`outside` |
+| ~~409 on a `rest` save~~ | settled in PR 3 | | | fails with a clear message and saves nothing |
+| ~~Where the CLI lives~~ | settled in PR 3 | | | `frontend/cli/`, type-checked by `tsconfig.cli.json` |
 | Render regression snapshots | whether renders become golden tests | after SP-1; no | test strategy | snapshot the SVG string (deterministic), not the PNG |
 | Underlay in renders | when and how | after v1; no | digitising checks | `rest` store only, through the assets adapter |
 
@@ -282,6 +289,14 @@ SVG string, not the PNG. Not done: a side-by-side comparison with the
 browser's own PNG export, which needs a browser.
 
 ## Annex: implementation notes
+
+- An undo restores a plan's content, not its JSON byte for byte: undoing a
+  wall removal re-adds the wall's joints at the end of the list, as the editor
+  does (a store test asserts it). Joints are looked up by id, so order is not
+  meaningful.
+- The first save of a plan stored before connectivity existed (the seeded demo
+  plan, for one) persists what `healJoints` derives on load, exactly as the
+  editor's first autosave does.
 
 - `executeCommand` keeps today's recursion: a `removeWall` cascade routes each
   hosted device through the device cascade, so its wires and links go too.
