@@ -876,13 +876,16 @@ function handleHistoryKey(event: KeyboardEvent): boolean {
   return false
 }
 
+function handleDeleteKey(event: KeyboardEvent): boolean {
+  if (event.key !== 'Delete' && event.key !== 'Backspace') return false
+  if (editorStore.selection.size === 0) return false
+  editorStore.deleteSelection()
+  return true
+}
+
 function handleSelectToolKey(event: KeyboardEvent): boolean {
   if (selectTool.handleKey(event.key)) return true
-  if ((event.key === 'Delete' || event.key === 'Backspace') && !selectTool.isDragging.value) {
-    if (editorStore.selection.size === 0) return false
-    editorStore.deleteSelection()
-    return true
-  }
+  if (!selectTool.isDragging.value && handleDeleteKey(event)) return true
   const nudge = ARROW_NUDGES[event.key]
   if (nudge) return selectTool.nudge(nudge.dx, nudge.dy, event.shiftKey)
   return false
@@ -911,8 +914,16 @@ function handleWireCircuitDigit(key: string): boolean {
  * in-progress action, then the first free Esc clears the selection back to
  * pure placement, and only after that Esc falls through to the tool's mode
  * fallback (disarm the device type, return to select).
+ *
+ * Delete/Backspace removes the selection under any tool (spec E4), but only
+ * once the tool declined the key — typed-length buffers keep their Backspace.
  */
 function handleActiveToolKey(event: KeyboardEvent): boolean {
+  if (routeToolKey(event)) return true
+  return activeTool.value !== 'select' && handleDeleteKey(event)
+}
+
+function routeToolKey(event: KeyboardEvent): boolean {
   switch (activeTool.value) {
     case 'wall':
       if (wallTool.handleKey(event.key)) return true

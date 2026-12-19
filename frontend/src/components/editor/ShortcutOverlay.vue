@@ -48,7 +48,7 @@ const groups = computed<ShortcutGroup[]>(() => [
       { keys: ['Ctrl', 'Z'], label: 'Undo' },
       { keys: ['Ctrl', 'Shift', 'Z'], label: 'Redo' },
       { keys: ['Ctrl', 'Y'], label: 'Redo (alt)' },
-      { keys: ['Del'], label: 'Delete selection' },
+      { keys: ['Del'], label: 'Delete selection (any tool)' },
       { keys: ['Ctrl', 'C'], label: 'Copy device' },
       { keys: ['Ctrl', 'V'], label: 'Paste device' },
       { keys: ['Ctrl', 'D'], label: 'Duplicate device' },
