@@ -1,7 +1,8 @@
 # Plan engine and CLI — design
 
-Status: draft · Audience: the maintainer, and the Claude sessions that will
-implement it · Author: Jean-Samuel Leboeuf · Updated: 2026-12-19
+Status: delivered (PRs 1–5); the MCP wrapper is not started · Audience: the
+maintainer, and the Claude sessions that will implement it · Author: Jean-Samuel
+Leboeuf · Updated: 2026-12-19
 
 Items marked _proposed, to be validated by SP-1_ may change with the spike's
 answer.

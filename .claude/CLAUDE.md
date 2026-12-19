@@ -35,6 +35,9 @@ frontend/src/
   components/    # Editor + panel components
   composables/   # Editor logic (viewport, history, export)
   stores/        # Pinia stores (plans, editor)
+
+frontend/cli/    # Plan CLI under Node: list, show, validate, render and edit
+                 # plans through the plan engine
 ```
 
 ## Commands
@@ -48,6 +51,7 @@ poe lint                     # ruff check
 poe format                   # ruff format
 poe typecheck                # ty check
 poe test                     # pytest
+cd frontend && npm run plan -- --help   # plan CLI (docs/RECIPES.md)
 ```
 
 ## Backend conventions
@@ -182,6 +186,7 @@ class Test<ClassName>:
 - All imports at the top of the file — no dynamic imports inside functions (except for router lazy-loading).
 - One component per file. Filename matches the component name in PascalCase (e.g. `FilterBar.vue`).
 - Don't add comments that restate what the code does — Vue's declarative template syntax should speak for itself.
+- `engine/`, `schema/`, `types/`, `utils/`, `devices/` and the SVG export are headless: the plan CLI loads them under Node, so they never import Vue, Pinia, the API client, persistence or UI code, nor touch browser globals (ESLint enforces it). An editing rule belongs there, not in a store, composable or component, so the editor and the CLI share it.
 
 ### Project structure
 
@@ -204,6 +209,10 @@ frontend/src/
   stores/              # Pinia stores (one per domain)
   utils/               # Pure utility functions
   style.css            # Tailwind theme and global styles
+
+frontend/cli/          # Plan CLI (`npm run plan`, run by tsx): one module per
+                       # command in `commands/`, the shared edit pipeline in
+                       # `editPlan.ts`, type-checked by `tsconfig.cli.json`
 ```
 
 ### Component anatomy

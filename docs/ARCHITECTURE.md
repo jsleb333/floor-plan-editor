@@ -488,6 +488,28 @@ counterpart:
   image", because deleting a referenced one destroys a traced photo that no
   undo, reload or export brings back.
 
+### The plan CLI
+
+`frontend/cli/` is a second client of the same code, run under Node by `tsx`
+(`npm run plan`): it lists, shows, validates, renders and edits plans without
+a browser, for scripts and for Claude ([RECIPES.md](RECIPES.md#edit-a-plan-from-the-terminal)
+has the usage, [PLAN_ENGINE_CLI.md](PLAN_ENGINE_CLI.md) the design). Every
+edit goes through `editPlan` (`cli/editPlan.ts`): load (the REST adapter,
+pointed at an absolute URL with `setApiBaseUrl`, or a plan file read by
+`parsePlanJson` exactly as the editor imports it), `healJoints` as the editor
+does on open, `applyBatch` as one transaction, then a read-back through
+`readPlanDocument` that refuses any result the reader would have to repair,
+and the save. `render` runs `buildPlanSvg` and rasterises with resvg.
+
+What makes this possible is that the editing rules live in headless modules:
+`engine/`, `schema/`, `types/`, `utils/`, `devices/` and the SVG export import
+no Vue, Pinia, API client or persistence and touch no browser global, which an
+ESLint block enforces; `tsconfig.cli.json` type-checks the CLI against Node's
+libraries alone. Commands from outside the editor are validated by
+`engine/commandSchema.ts`, which fails the build when an `EditorCommand`
+variant or field has no schema; `apply` also refuses a value the document
+schemas would repair or a field they would drop.
+
 ### Stores overview
 
 | Store | Scope |
