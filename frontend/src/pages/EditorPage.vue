@@ -429,6 +429,7 @@ const stairsTool = useStairsTool({
   commit: toolSelection.placeThenTweak('stairs', (stairs) =>
     editorStore.mutate({ type: 'addStairs', stairs }),
   ),
+  displayPrecisionIn,
 })
 const {
   widthIn: stairsWidthIn,
@@ -1188,7 +1189,11 @@ onBeforeUnmount(() => {
             <!-- Structure dims behind the electrical layout (spec E10); the
                  dimming is visual only — hit testing is untouched. -->
             <g :opacity="structureOpacity">
-              <StairsLayer :hairline="hairline" :preview="stairsPreview" />
+              <StairsLayer
+                :hairline="hairline"
+                :preview="stairsPreview"
+                :preview-length-label="stairsTool.lengthLabel.value"
+              />
               <WallsLayer :hairline="hairline" :preview-wall="wallReferencePreview" />
               <OpeningsLayer :hairline="hairline" :preview="openingPreview" />
             </g>

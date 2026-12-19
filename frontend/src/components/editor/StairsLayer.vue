@@ -20,6 +20,8 @@ const props = defineProps<{
   hairline: number
   /** Transient run previewed by the stairs tool, if any. */
   preview?: Stairs | null
+  /** Live run length of the preview while it is being dragged (spec S6). */
+  previewLengthLabel?: string | null
 }>()
 
 const editorStore = useEditorStore()
@@ -64,6 +66,7 @@ const stairsViews = computed<StairsView[]>(() => {
   }
   if (props.preview) {
     const view = buildView(props.preview, false, true)
+    if (view && props.previewLengthLabel) view.label = `${view.label} · ${props.previewLengthLabel}`
     if (view) views.push(view)
   }
   return views

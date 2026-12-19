@@ -55,6 +55,17 @@ describe('useStairsTool', () => {
     expect(tool.isDrawing.value).toBe(false)
   })
 
+  it('shows the run length live while dragging, and nothing while hovering', () => {
+    const { tool } = setup()
+
+    tool.setCursor({ x: 10, y: 10 })
+    expect(tool.lengthLabel.value).toBeNull()
+
+    tool.onPress({ x: 0, y: 0 })
+    tool.setCursor({ x: 150, y: 2 })
+    expect(tool.lengthLabel.value).toBe(`12'6"`)
+  })
+
   it('snaps the run to 45 degrees and measures the length along the snapped direction', () => {
     const { tool, commit } = setup()
 

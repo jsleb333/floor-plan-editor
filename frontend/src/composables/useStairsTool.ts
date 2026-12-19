@@ -4,7 +4,7 @@ import type { ComputedRef, Ref, ShallowRef } from 'vue'
 import type { Point, Stairs } from '@/types/plan'
 import { angleOf, dot, sub } from '@/utils/geometry'
 import type { AlignmentGuide } from '@/utils/geometry'
-import { parseFeetInches } from '@/utils/units'
+import { formatFeetInches, parseFeetInches } from '@/utils/units'
 
 import { GRID_STEP_IN } from './useSnapping'
 import type { SnapResult, UseSnappingReturn } from './useSnapping'
@@ -63,6 +63,8 @@ export interface UseStairsToolOptions {
   snapping: UseSnappingReturn
   /** Receives each finished stair run; the caller dispatches the store command. */
   commit: (stairs: Stairs) => void
+  /** Display precision for the live length label (spec §5.9 tier 2); 1/8" when omitted. */
+  displayPrecisionIn?: Ref<number> | ComputedRef<number>
 }
 
 export interface UseStairsToolReturn {
@@ -75,6 +77,8 @@ export interface UseStairsToolReturn {
   /** Alignment guides engaged by the hover ghost's snapped origin (spec S1e); empty while dragging. */
   alignmentGuides: ComputedRef<readonly AlignmentGuide[]>
   isDrawing: ComputedRef<boolean>
+  /** The pending run's length while dragging (spec S6); null before any press. */
+  lengthLabel: ComputedRef<string | null>
   /** Width the next run is placed with (live tool option, spec E8). */
   widthIn: Ref<number>
   /** Direction label of the next run; Tab flips it while the tool is armed (spec S6). */
@@ -182,6 +186,11 @@ export function useStairsTool(options: UseStairsToolOptions): UseStairsToolRetur
     if (origin.value) return pendingRun(cursor.value)
     const snap = hoverSnap.value
     return snap ? hoverGhost(snap.point) : null
+  })
+
+  const lengthLabel = computed<string | null>(() => {
+    const run = isDrawing.value ? preview.value : null
+    return run ? formatFeetInches(run.length_in, options.displayPrecisionIn?.value) : null
   })
 
   const alignmentGuides = computed<readonly AlignmentGuide[]>(
@@ -296,6 +305,7 @@ export function useStairsTool(options: UseStairsToolOptions): UseStairsToolRetur
     preview,
     alignmentGuides,
     isDrawing,
+    lengthLabel,
     widthIn,
     direction,
     inputBuffer,
