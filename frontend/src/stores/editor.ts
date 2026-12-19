@@ -4,7 +4,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { applyCommand } from '@/engine/commands'
 import type { EditorCommand } from '@/engine/commands'
 import { adoptRelations, executeCommand, wallsTouchedBy } from '@/engine/planEngine'
-import type { EngineResult } from '@/engine/planEngine'
+import type { EngineResult, WireBaselines } from '@/engine/planEngine'
 import { getPlan, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
 import { ApiError } from '@/persistence/ports'
 import type { PlanMetadataPatch } from '@/persistence/plans'
@@ -134,6 +134,9 @@ export const useEditorStore = defineStore('editor', () => {
   let undoStack: HistoryEntry[] = []
   let redoStack: HistoryEntry[] = []
   let transaction: HistoryEntry | null = null
+  // The plan engine's per-transaction wire shapes (spec W3): every device move
+  // of one gesture reshapes its wires from where the gesture started.
+  const wireBaselines: WireBaselines = new Map()
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   let saving = false
   let dirtyDuringSave = false
@@ -249,6 +252,7 @@ export const useEditorStore = defineStore('editor', () => {
     undoStack = []
     redoStack = []
     transaction = null
+    wireBaselines.clear()
     syncHistoryFlags()
     selection.value = new Map()
     activeCircuitId.value = loaded.document.circuits?.[0]?.id ?? null
@@ -347,13 +351,15 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   /**
-   * Applies `command` through the plan engine. A compound edit (a cascade, or a
-   * reshaped wall and the neighbours it pulls along) lands as ONE undo step: in
-   * the caller's transaction when one is open, else in its own.
+   * Applies `command` through the plan engine. A compound edit (a cascade, a
+   * reshaped wall and the neighbours it pulls along, or a moved device and the
+   * wires it carries) lands as ONE undo step: in the caller's transaction when
+   * one is open, else in its own.
    */
   function mutate(command: EditorCommand): void {
     if (!document.value) return
-    const result = executeCommand(document.value, command)
+    if (transaction === null) wireBaselines.clear()
+    const result = executeCommand(document.value, command, wireBaselines)
     if (!result.compound) {
       applyResult(result)
       return
@@ -385,6 +391,7 @@ export const useEditorStore = defineStore('editor', () => {
     }
     const entry = transaction
     transaction = null
+    wireBaselines.clear()
     if (entry.commands.length > 0) pushEntry(entry)
   }
 
@@ -393,6 +400,7 @@ export const useEditorStore = defineStore('editor', () => {
     if (!transaction) return
     const entry = transaction
     transaction = null
+    wireBaselines.clear()
     if (!document.value || entry.inverses.length === 0) return
     for (let i = entry.inverses.length - 1; i >= 0; i--) {
       document.value = applyCommand(document.value, entry.inverses[i])

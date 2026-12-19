@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { applyCommand } from '@/engine/commands'
 import type { EditorCommand } from '@/engine/commands'
 import { adoptRelations, applyBatch, executeCommand } from '@/engine/planEngine'
-import type { AppliedCommand } from '@/engine/planEngine'
-import type { Joint, PlanDocument, SurfaceGuide, Wall } from '@/types/plan'
+import type { AppliedCommand, WireBaselines } from '@/engine/planEngine'
+import type { Device, Joint, PlanDocument, Point, SurfaceGuide, Wall } from '@/types/plan'
+import { wireEndpoint } from '@/utils/geometry'
 import {
   makeCircuit,
   makeControlLink,
@@ -289,5 +290,215 @@ describe('applyBatch', () => {
 
     expect(result.document).toEqual(makeDocument())
     expect(revert(result.document, result.applied)).toEqual(document)
+  })
+})
+
+describe('executeCommand wire curves (spec W3)', () => {
+  const CONTROLS: Point[] = [
+    { x: 40, y: -18 },
+    { x: 80, y: -18 },
+  ]
+
+  /** Two free devices 120" apart on the x axis, joined by one curved wire. */
+  function wiredDocument(): PlanDocument {
+    return makeDocument({
+      circuits: [makeCircuit({ id: 'c' })],
+      devices: [
+        makeDevice({ id: 'a', type: 'panel', attachment: null, position: { x: 0, y: 0 } }),
+        makeDevice({ id: 'b', attachment: null, position: { x: 120, y: 0 } }),
+      ],
+      wires: [
+        makeWire({
+          id: 'w',
+          circuit_id: 'c',
+          from_device_id: 'a',
+          to_device_id: 'b',
+          control_points: CONTROLS,
+        }),
+      ],
+    })
+  }
+
+  function moved(document: PlanDocument, id: string, position: Point): EditorCommand {
+    const device = document.devices.find((candidate) => candidate.id === id) as Device
+    return { type: 'updateDevice', deviceId: id, device: { ...device, position } }
+  }
+
+  /**
+   * The wire's control points in the frame of its live endpoints: (0, 0) at the
+   * source, (1, 0) at the target. Moving proportionally keeps them constant.
+   */
+  function wireFrameOf(document: PlanDocument): Point[] {
+    const wire = document.wires[0]
+    const deviceById = (id: string) => document.devices.find((device) => device.id === id)
+    const from = wireEndpoint(deviceById(wire.from_device_id), document.walls)
+    const to = wireEndpoint(deviceById(wire.to_device_id), document.walls)
+    if (!from || !to) throw new Error('unresolved wire endpoint')
+    const span = { x: to.x - from.x, y: to.y - from.y }
+    const norm = span.x * span.x + span.y * span.y
+    return wire.control_points.map((point) => {
+      const rel = { x: point.x - from.x, y: point.y - from.y }
+      return {
+        x: (rel.x * span.x + rel.y * span.y) / norm,
+        y: (rel.y * span.x - rel.x * span.y) / norm,
+      }
+    })
+  }
+
+  function expectPointsClose(actual: readonly Point[], expected: readonly Point[]): void {
+    expect(actual).toHaveLength(expected.length)
+    actual.forEach((point, index) => {
+      expect(point.x).toBeCloseTo(expected[index].x, 6)
+      expect(point.y).toBeCloseTo(expected[index].y, 6)
+    })
+  }
+
+  it('swings the curve about the fixed end when one device moves, as a compound edit', () => {
+    const document = wiredDocument()
+
+    const result = executeCommand(document, moved(document, 'b', { x: 0, y: 240 }))
+
+    expectPointsClose(result.document.wires[0].control_points, [
+      { x: 36, y: 80 },
+      { x: 36, y: 160 },
+    ])
+    expect(result.compound).toBe(true)
+    expect(revert(result.document, result.applied)).toEqual(document)
+  })
+
+  it('leaves wires alone, and the edit plain, when the moved device is not on them', () => {
+    const base = wiredDocument()
+    const document = {
+      ...base,
+      devices: [
+        ...base.devices,
+        makeDevice({ id: 'x', attachment: null, position: { x: 500, y: 500 } }),
+      ],
+    }
+
+    const result = executeCommand(document, moved(document, 'x', { x: 600, y: 600 }))
+
+    expect(result.document.wires).toEqual(document.wires)
+    expect(result.compound).toBe(false)
+  })
+
+  it('carries the curve of a wall-attached device when its host wall moves', () => {
+    const document = makeDocument({
+      walls: [makeWall({ id: 'host' })],
+      circuits: [makeCircuit({ id: 'c' })],
+      devices: [
+        makeDevice({ id: 'a', type: 'panel', attachment: null, position: { x: 0, y: 200 } }),
+        makeDevice({
+          id: 'b',
+          attachment: { wall_id: 'host', segment_index: 0, t: 60, side: 'left' },
+        }),
+      ],
+      wires: [makeWire({ id: 'w', circuit_id: 'c', from_device_id: 'a', to_device_id: 'b' })],
+    })
+    const host = {
+      ...makeWall({ id: 'host' }),
+      vertices: [
+        { x: 0, y: -60 },
+        { x: 120, y: -60 },
+      ],
+    }
+
+    const result = executeCommand(document, { type: 'updateWall', wallId: 'host', wall: host })
+
+    expectPointsClose(wireFrameOf(result.document), wireFrameOf(document))
+    expect(revert(result.document, result.applied)).toEqual(document)
+  })
+
+  it('carries the curve of a device on a neighbour the constraint step moves', () => {
+    const corner = cornerDocument()
+    const document = {
+      ...corner,
+      circuits: [makeCircuit({ id: 'c' })],
+      devices: [
+        makeDevice({ id: 'a', type: 'panel', attachment: null, position: { x: 0, y: 200 } }),
+        makeDevice({
+          id: 'b',
+          attachment: { wall_id: 'south', segment_index: 0, t: 30, side: 'left' },
+        }),
+      ],
+      wires: [
+        makeWire({
+          id: 'w',
+          circuit_id: 'c',
+          from_device_id: 'a',
+          to_device_id: 'b',
+          control_points: [
+            { x: 20, y: 150 },
+            { x: 70, y: 90 },
+          ],
+        }),
+      ],
+    }
+    const east = {
+      ...makeWall({ id: 'east' }),
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 140, y: 20 },
+      ],
+    }
+
+    const result = executeCommand(document, { type: 'updateWall', wallId: 'east', wall: east })
+
+    expect(result.document.walls[1].vertices[0]).toEqual({ x: 140, y: 20 })
+    expectPointsClose(wireFrameOf(result.document), wireFrameOf(document))
+    expect(revert(result.document, result.applied)).toEqual(document)
+  })
+
+  it('reshapes from the transaction baseline, so a drag over the other end keeps the curve', () => {
+    const document = wiredDocument()
+    const baselines: WireBaselines = new Map()
+
+    const squeezed = executeCommand(document, moved(document, 'b', { x: 0, y: 0 }), baselines)
+    const released = executeCommand(
+      squeezed.document,
+      moved(squeezed.document, 'b', { x: 50, y: 50 }),
+      baselines,
+    )
+
+    expectPointsClose(wireFrameOf(released.document), wireFrameOf(document))
+  })
+
+  it('starts later reshapes from a curve the user edited inside the transaction', () => {
+    const document = wiredDocument()
+    const baselines: WireBaselines = new Map()
+    const step = executeCommand(document, moved(document, 'a', { x: 10, y: 0 }), baselines)
+    const handles = [
+      { x: 50, y: -60 },
+      { x: 90, y: -18 },
+    ]
+
+    const edited = executeCommand(
+      step.document,
+      {
+        type: 'updateWire',
+        wireId: 'w',
+        wire: { ...step.document.wires[0], control_points: handles },
+      },
+      baselines,
+    )
+    const result = executeCommand(
+      edited.document,
+      moved(edited.document, 'b', { x: 130, y: 0 }),
+      baselines,
+    )
+
+    expectPointsClose(wireFrameOf(result.document), wireFrameOf(edited.document))
+    expect(wireFrameOf(edited.document)).not.toEqual(wireFrameOf(document))
+  })
+
+  it('treats a batch as one transaction for wire baselines', () => {
+    const document = wiredDocument()
+
+    const result = applyBatch(document, [
+      moved(document, 'b', { x: 0, y: 0 }),
+      moved(document, 'b', { x: 50, y: 50 }),
+    ])
+
+    expectPointsClose(wireFrameOf(result.document), wireFrameOf(document))
   })
 })

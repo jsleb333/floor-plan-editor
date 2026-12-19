@@ -136,7 +136,9 @@ can print the plan as text or render it to PNG through the existing SVG export.
   - `executeCommand(document, command)` → `{ document, commands, inverses }`:
     the cascades of today's `mutate()` (including `guidesFreedBy`) and, for
     `updateWall`, the constraint step, expanded into primitive commands applied
-    in order.
+    in order. Since W3, a command that moves devices also carries their wires'
+    control points along; an optional third argument, one `WireBaselines` map
+    per transaction, makes that path-independent across a drag.
   - `adoptRelations(document, touchedWallIds)` → the `addJoints` command, or
     none: today's `adoptNewRelations`.
   - `applyBatch(document, commands)`: `executeCommand` for each, then

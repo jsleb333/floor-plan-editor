@@ -1,13 +1,16 @@
 import { applyCommand, invertCommand } from '@/engine/commands'
 import type { EditorCommand } from '@/engine/commands'
-import type { Guide, PlanDocument } from '@/types/plan'
+import type { Guide, PlanDocument, Point } from '@/types/plan'
 import {
   deriveJoints,
+  followEndpoints,
   resolveGuideLine,
   resolveWallNetwork,
   solveConstraints,
   wallIdsOf,
+  wireEndpoint,
 } from '@/utils/geometry'
+import type { WireEnds } from '@/utils/geometry'
 
 /** Guides store their angle in degrees; the resolved geometry reports directions. */
 const RAD_TO_DEG = 180 / Math.PI
@@ -38,21 +41,50 @@ export interface CommandResult extends EngineResult {
   compound: boolean
 }
 
+/**
+ * A wire's shape when the current transaction first moved one of its devices:
+ * its endpoints and the control points drawn against them.
+ */
+export interface WireBaseline {
+  ends: WireEnds
+  controlPoints: Point[]
+}
+
+/**
+ * Per wire id, the shape every reshape within one transaction starts from
+ * (spec W3), so a drag is path-independent: squeezing a wire to nothing on the
+ * way (its two ends meeting) does not lose its curve. The caller owns it for
+ * the length of a transaction and discards it when the transaction closes.
+ */
+export type WireBaselines = Map<string, WireBaseline>
+
 /** Mutable accumulator threaded through one engine call. */
 interface Run {
   document: PlanDocument
   applied: AppliedCommand[]
+  wireBaselines: WireBaselines
 }
 
 /**
  * Applies `command` with every rule that keeps the plan consistent: removals
  * cascade to what depends on the removed element, and a reshaped wall pulls
- * the walls joined to it back into their relations. Relations are NOT adopted
- * here, because a drag issues one command per pointer move; see
+ * the walls joined to it back into their relations, and a command that moves
+ * devices carries the curves of their wires along (spec W3). Relations are NOT
+ * adopted here, because a drag issues one command per pointer move; see
  * {@link adoptRelations}.
+ *
+ * @param document The document to edit.
+ * @param command The command to apply.
+ * @param wireBaselines The open transaction's wire baselines; pass the same map
+ *   to every command of one transaction. Defaults to a fresh one, which makes
+ *   the command its own transaction.
  */
-export function executeCommand(document: PlanDocument, command: EditorCommand): CommandResult {
-  const run: Run = { document, applied: [] }
+export function executeCommand(
+  document: PlanDocument,
+  command: EditorCommand,
+  wireBaselines: WireBaselines = new Map(),
+): CommandResult {
+  const run: Run = { document, applied: [], wireBaselines }
   const compound = expand(run, command)
   return { document: run.document, applied: run.applied, compound }
 }
@@ -73,7 +105,7 @@ export function adoptRelations(
   document: PlanDocument,
   touchedWallIds: readonly string[],
 ): EngineResult {
-  const run: Run = { document, applied: [] }
+  const run: Run = { document, applied: [], wireBaselines: new Map() }
   adoptInto(run, touchedWallIds)
   return run
 }
@@ -96,7 +128,7 @@ export function applyBatch(
   document: PlanDocument,
   commands: readonly EditorCommand[],
 ): EngineResult {
-  const run: Run = { document, applied: [] }
+  const run: Run = { document, applied: [], wireBaselines: new Map() }
   for (const command of commands) expand(run, command)
   adoptInto(run, wallsTouchedBy(run.applied.map((entry) => entry.command)))
   return run
@@ -118,10 +150,23 @@ function expand(run: Run, command: EditorCommand): boolean {
       return expandRemoveDevice(run, command)
     case 'removeCircuit':
       return expandRemoveCircuit(run, command)
-    case 'updateWall':
+    case 'updateWall': {
+      const endsBefore = wireEndsOf(run.document)
       applyPrimitive(run, command)
       applyConstraints(run, [command.wallId])
+      followMovedDevices(run, endsBefore)
       return true
+    }
+    case 'updateDevice': {
+      const endsBefore = wireEndsOf(run.document)
+      applyPrimitive(run, command)
+      return followMovedDevices(run, endsBefore)
+    }
+    case 'updateWire':
+      // A direct edit of the curve is the shape later device moves start from.
+      run.wireBaselines.delete(command.wireId)
+      applyPrimitive(run, command)
+      return false
     default:
       applyPrimitive(run, command)
       return false
@@ -200,6 +245,58 @@ function applyConstraints(run: Run, seedWallIds: readonly string[]): void {
   for (const [wallId, wall] of solution.moved) {
     applyPrimitive(run, { type: 'updateWall', wallId, wall })
   }
+}
+
+/** Live endpoint positions of every wire whose two devices resolve. */
+function wireEndsOf(document: PlanDocument): Map<string, WireEnds> {
+  const ends = new Map<string, WireEnds>()
+  if (document.wires.length === 0) return ends
+  const devices = new Map(document.devices.map((device) => [device.id, device]))
+  for (const wire of document.wires) {
+    const from = wireEndpoint(devices.get(wire.from_device_id), document.walls)
+    const to = wireEndpoint(devices.get(wire.to_device_id), document.walls)
+    if (from && to) ends.set(wire.id, { from, to })
+  }
+  return ends
+}
+
+function sameEnds(a: WireEnds, b: WireEnds): boolean {
+  return a.from.x === b.from.x && a.from.y === b.from.y && a.to.x === b.to.x && a.to.y === b.to.y
+}
+
+/**
+ * Wire endpoints are the live device positions, but the interior control
+ * points are absolute: every wire an end of which moved since `endsBefore` gets
+ * its control points carried along proportionally (spec W3), from the shape it
+ * had when the transaction first moved it. A wire whose end was unresolved a
+ * moment ago (a host segment squeezed to nothing mid-drag) still reshapes from
+ * that baseline. Returns whether any wire was reshaped.
+ */
+function followMovedDevices(run: Run, endsBefore: ReadonlyMap<string, WireEnds>): boolean {
+  const endsAfter = wireEndsOf(run.document)
+  let reshaped = false
+  for (const wire of run.document.wires) {
+    const after = endsAfter.get(wire.id)
+    if (!after) continue
+    const before = endsBefore.get(wire.id)
+    if (before && sameEnds(before, after)) continue
+    let baseline = run.wireBaselines.get(wire.id)
+    if (!baseline) {
+      if (!before) continue
+      baseline = { ends: before, controlPoints: wire.control_points }
+      run.wireBaselines.set(wire.id, baseline)
+    }
+    applyPrimitive(run, {
+      type: 'updateWire',
+      wireId: wire.id,
+      wire: {
+        ...wire,
+        control_points: followEndpoints(baseline.controlPoints, baseline.ends, after),
+      },
+    })
+    reshaped = true
+  }
+  return reshaped
 }
 
 function adoptInto(run: Run, touchedWallIds: readonly string[]): void {

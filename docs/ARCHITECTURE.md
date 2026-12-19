@@ -57,8 +57,11 @@ pure functions in `frontend/src/utils/geometry/`.
 Two consequences worth internalizing:
 
 - Attachments are **parametric addresses**, not coordinates (REQUIREMENTS
-  §4.2). Moving a wall moves its openings, devices and their wires for free,
-  because their world positions are resolved through the wall on every render.
+  §4.2). Moving a wall moves its openings, devices and their wires' endpoints
+  for free, because their world positions are resolved through the wall on
+  every render. A wire's interior `control_points` are the one exception: they
+  are absolute, so the plan engine rewrites them whenever a device moves (see
+  "Editor store" below).
 - The live canvas and the SVG export call the **same geometry functions**, so
   what you see is exactly what exports, and there is one implementation to
   test.
@@ -317,7 +320,14 @@ persistence, so they run outside the editor too.
 `executeCommand` applies cascade rules (removing a wall removes its openings
 and attached devices; removing a device removes its wires and control links;
 removing a circuit removes its wires) and the wall constraint step, and
-returns the primitive commands applied with their inverses. `adoptRelations`
+returns the primitive commands applied with their inverses. A command that can
+move a device (`updateDevice`, or `updateWall` with its constraint step) also
+rewrites the control points of every wire whose endpoint moved, by the
+similarity transform taking the old endpoint pair to the new one (spec W3,
+`followEndpoints` in `utils/geometry/wires.ts`), in the same undo step. The
+caller passes one `WireBaselines` map per transaction so that each wire
+reshapes from its shape at the transaction's start, which makes a drag
+path-independent; `applyBatch` uses one map for its whole batch. `adoptRelations`
 records the joints a gesture's final geometry implies. The store wraps a
 compound edit in a single transaction and calls `adoptRelations` when the
 transaction commits.
