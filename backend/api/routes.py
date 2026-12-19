@@ -53,6 +53,12 @@ async def update_plan_document(
     return RevisionResponse(revision=revision)
 
 
+@router.get("/plans/{plan_id}/revision")
+async def get_plan_revision(plan_id: str, service: FromDishka[PlanService]) -> RevisionResponse:
+    """Read a plan's current revision, polled by open editors to notice outside saves."""
+    return RevisionResponse(revision=await service.get_revision(plan_id))
+
+
 @router.get("/plans/{plan_id}/validation")
 async def get_plan_validation(
     plan_id: str,
