@@ -793,4 +793,107 @@ describe('useSelectTool', () => {
     store.undo()
     expect(store.document?.wires[0]?.control_points[0]).toEqual({ x: 40, y: -18 })
   })
+
+  it('drags the whole wire, translating its control points (spec W2)', async () => {
+    const { store, tool } = await wireDocument()
+
+    tool.onPointerDown({ x: 60, y: -13 }, NO_MODIFIERS)
+    tool.onPointerMove({ x: 60, y: -33 })
+    tool.onPointerUp({ x: 60, y: -33 })
+
+    expect(store.document?.wires[0]?.control_points).toEqual([
+      { x: 40, y: -38 },
+      { x: 80, y: -38 },
+    ])
+  })
+
+  it('swings a wire about its fixed end when a device on it is dragged, one undo step (spec W3)', async () => {
+    const { store, tool } = await wireDocument()
+
+    // Device 'b' goes from (120, 0) to (0, 120): a quarter turn about 'a'.
+    tool.onPointerDown({ x: 120, y: 0 }, NO_MODIFIERS)
+    tool.onPointerMove({ x: 60, y: 90 })
+    tool.onPointerMove({ x: 0, y: 120 })
+    tool.onPointerUp({ x: 0, y: 120 })
+
+    const controls = store.document?.wires[0]?.control_points ?? []
+    expect(controls[0]?.x).toBeCloseTo(18, 6)
+    expect(controls[0]?.y).toBeCloseTo(40, 6)
+    expect(controls[1]?.x).toBeCloseTo(18, 6)
+    expect(controls[1]?.y).toBeCloseTo(80, 6)
+
+    store.undo()
+    expect(store.document?.devices[1]?.position).toEqual({ x: 120, y: 0 })
+    expect(store.document?.wires[0]?.control_points).toEqual([
+      { x: 40, y: -18 },
+      { x: 80, y: -18 },
+    ])
+    expect(store.canUndo).toBe(false)
+  })
+
+  it('carries the wire handles along when its devices are nudged (spec W3)', async () => {
+    const { store, tool } = await wireDocument()
+    store.select([
+      { kind: 'device', id: 'a' },
+      { kind: 'device', id: 'b' },
+    ])
+
+    expect(tool.nudge(0, 1, true)).toBe(true)
+
+    expect(store.document?.wires[0]?.control_points).toEqual([
+      { x: 40, y: -6 },
+      { x: 80, y: -6 },
+    ])
+    store.undo()
+    expect(store.document?.wires[0]?.control_points).toEqual([
+      { x: 40, y: -18 },
+      { x: 80, y: -18 },
+    ])
+    expect(store.canUndo).toBe(false)
+  })
+
+  it('carries the wire of wall-attached devices when the host segment is dragged (spec W3)', async () => {
+    const { store, tool } = await setupDocument({
+      walls: [makeWall({ id: 'w' })],
+      circuits: [makeCircuit({ id: 'c' })],
+      devices: [
+        makeDevice({
+          id: 'a',
+          attachment: { wall_id: 'w', segment_index: 0, t: 0, side: 'right' },
+        }),
+        makeDevice({
+          id: 'b',
+          attachment: { wall_id: 'w', segment_index: 0, t: 120, side: 'right' },
+        }),
+      ],
+      wires: [
+        makeWire({
+          id: 'wire-1',
+          circuit_id: 'c',
+          from_device_id: 'a',
+          to_device_id: 'b',
+          control_points: [
+            { x: 40, y: 30 },
+            { x: 80, y: 30 },
+          ],
+        }),
+      ],
+    })
+    store.select([{ kind: 'wall', id: 'w' }])
+
+    tool.onPointerDown({ x: 60, y: 0.5 }, NO_MODIFIERS)
+    tool.onPointerMove({ x: 60, y: 20.5 })
+    tool.onPointerUp({ x: 60, y: 20.5 })
+
+    const controls = store.document?.wires[0]?.control_points ?? []
+    expect(controls[0]?.x).toBeCloseTo(40, 6)
+    expect(controls[0]?.y).toBeCloseTo(50, 6)
+    expect(controls[1]?.x).toBeCloseTo(80, 6)
+    expect(controls[1]?.y).toBeCloseTo(50, 6)
+    store.undo()
+    expect(store.document?.wires[0]?.control_points).toEqual([
+      { x: 40, y: 30 },
+      { x: 80, y: 30 },
+    ])
+  })
 })

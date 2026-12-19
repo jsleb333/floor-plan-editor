@@ -16,6 +16,7 @@ import type {
   Opening,
   Plan,
   PlanDocument,
+  Point,
   Stairs,
   Underlay,
   Viewport,
@@ -25,14 +26,16 @@ import type {
 import { pickNextCircuitColor } from '@/utils/circuits'
 import {
   deriveJoints,
+  followEndpoints,
   resolveGuideLine,
   resolveGuideLines,
   resolveWallNetwork,
   solveConstraints,
   wallIdsOf,
   wallSegmentSpan,
+  wireEndpoint,
 } from '@/utils/geometry'
-import type { GuideLine, ResolvedNetwork } from '@/utils/geometry'
+import type { GuideLine, ResolvedNetwork, WireEnds } from '@/utils/geometry'
 import type { PresetListName } from '@/utils/presetLists'
 import { DEFAULT_DISPLAY_PRECISION_IN } from '@/utils/units'
 
@@ -108,6 +111,20 @@ export type SelectionMode = 'replace' | 'add' | 'toggle'
 /** Stable map key for a selection entry. */
 export function selectionKeyOf(elementRef: ElementRef): string {
   return `${elementRef.kind}:${elementRef.id}`
+}
+
+/**
+ * A wire's shape at the moment the open transaction first moved one of its
+ * devices: the endpoints and the control points drawn against them.
+ */
+interface WireBaseline {
+  ends: WireEnds
+  controlPoints: Point[]
+}
+
+/** Commands that can change where a device sits, and so where its wires end (spec W3). */
+function movesDevices(command: EditorCommand): boolean {
+  return command.type === 'updateDevice' || command.type === 'updateWall'
 }
 
 /** One undo step: the forward commands and their inverses, in application order. */
@@ -492,6 +509,10 @@ export const useEditorStore = defineStore('editor', () => {
   let undoStack: HistoryEntry[] = []
   let redoStack: HistoryEntry[] = []
   let transaction: HistoryEntry | null = null
+  // Per wire, its shape before the open transaction moved its devices: every
+  // reshape within one gesture starts from it, so a drag that briefly squeezes
+  // a wire to nothing (endpoints coinciding) does not lose its curve.
+  const wireBaselines = new Map<string, WireBaseline>()
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   let saving = false
   let dirtyDuringSave = false
@@ -607,6 +628,7 @@ export const useEditorStore = defineStore('editor', () => {
     undoStack = []
     redoStack = []
     transaction = null
+    wireBaselines.clear()
     syncHistoryFlags()
     selection.value = new Map()
     activeCircuitId.value = loaded.document.circuits?.[0]?.id ?? null
@@ -729,7 +751,75 @@ export const useEditorStore = defineStore('editor', () => {
     return freed
   }
 
+  /**
+   * Applies `command` with its cascades. A command that can move devices also
+   * reshapes the wires on them (spec W3) in the same undo step; a direct edit of
+   * a wire's control points becomes the shape later device moves start from.
+   */
   function mutate(command: EditorCommand): void {
+    if (!document.value) return
+    if (command.type === 'updateWire') wireBaselines.delete(command.wireId)
+    if (!movesDevices(command)) {
+      applyWithCascades(command)
+      return
+    }
+    const endsBefore = currentWireEnds()
+    const ownTransaction = transaction === null
+    if (ownTransaction) beginTransaction()
+    applyWithCascades(command)
+    followMovedDevices(endsBefore)
+    if (ownTransaction) commitTransaction()
+  }
+
+  /** Live endpoint positions of every wire whose two devices resolve. */
+  function currentWireEnds(): Map<string, WireEnds> {
+    const ends = new Map<string, WireEnds>()
+    const current = document.value
+    if (!current || current.wires.length === 0) return ends
+    const devices = new Map(current.devices.map((device) => [device.id, device]))
+    for (const wire of current.wires) {
+      const from = wireEndpoint(devices.get(wire.from_device_id), current.walls)
+      const to = wireEndpoint(devices.get(wire.to_device_id), current.walls)
+      if (from && to) ends.set(wire.id, { from, to })
+    }
+    return ends
+  }
+
+  /**
+   * Rewrites the control points of every wire an end of which moved since
+   * `endsBefore`, proportionally to the move (spec W3), inside the open
+   * transaction. A wire whose end was unresolved a moment ago (a host segment
+   * squeezed to nothing mid-drag) still reshapes from its transaction baseline.
+   */
+  function followMovedDevices(endsBefore: ReadonlyMap<string, WireEnds>): void {
+    const endsAfter = currentWireEnds()
+    for (const wire of document.value?.wires ?? []) {
+      const after = endsAfter.get(wire.id)
+      if (!after) continue
+      const before = endsBefore.get(wire.id)
+      if (before && sameEnds(before, after)) continue
+      let baseline = wireBaselines.get(wire.id)
+      if (!baseline) {
+        if (!before) continue
+        baseline = { ends: before, controlPoints: wire.control_points }
+        wireBaselines.set(wire.id, baseline)
+      }
+      applySingle({
+        type: 'updateWire',
+        wireId: wire.id,
+        wire: {
+          ...wire,
+          control_points: followEndpoints(baseline.controlPoints, baseline.ends, after),
+        },
+      })
+    }
+  }
+
+  function sameEnds(a: WireEnds, b: WireEnds): boolean {
+    return a.from.x === b.from.x && a.from.y === b.from.y && a.to.x === b.to.x && a.to.y === b.to.y
+  }
+
+  function applyWithCascades(command: EditorCommand): void {
     if (!document.value) return
     if (command.type === 'removeWall') {
       // Removing a wall cascades to its openings AND its attached devices
@@ -846,6 +936,7 @@ export const useEditorStore = defineStore('editor', () => {
     adoptNewRelations(wallsTouchedBy(transaction.commands))
     const entry = transaction
     transaction = null
+    wireBaselines.clear()
     if (entry.commands.length > 0) pushEntry(entry)
   }
 
@@ -884,6 +975,7 @@ export const useEditorStore = defineStore('editor', () => {
     if (!transaction) return
     const entry = transaction
     transaction = null
+    wireBaselines.clear()
     if (!document.value || entry.inverses.length === 0) return
     for (let i = entry.inverses.length - 1; i >= 0; i--) {
       document.value = applyCommand(document.value, entry.inverses[i])

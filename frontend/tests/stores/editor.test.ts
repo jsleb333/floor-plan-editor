@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
 import { getPlan, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
 import { useEditorStore } from '@/stores/editor'
-import type { FreeGuide, Joint, PointGuide, SurfaceGuide } from '@/types/plan'
+import type { FreeGuide, Joint, PlanDocument, Point, PointGuide, SurfaceGuide } from '@/types/plan'
 import { CIRCUIT_PALETTE } from '@/utils/circuits'
+import { wireEndpoint } from '@/utils/geometry'
 import {
   makeCircuit,
   makeControlLink,
@@ -1575,5 +1576,306 @@ describe('useEditorStore guide commands (S9)', () => {
 
     store.mutate({ type: 'removeWall', wallId: 'a' })
     expect(store.document?.guides[0]).toEqual(orphan)
+  })
+})
+
+describe('useEditorStore wires follow their devices (spec W3)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+  })
+
+  const ORIGINAL_CONTROLS: Point[] = [
+    { x: 40, y: -18 },
+    { x: 80, y: -18 },
+  ]
+
+  /** Two free devices 120" apart on the x axis, joined by one curved wire. */
+  function freeDevicesDocument(): PlanDocument {
+    return makeDocument({
+      circuits: [makeCircuit({ id: 'c' })],
+      devices: [
+        makeDevice({ id: 'a', type: 'panel', attachment: null, position: { x: 0, y: 0 } }),
+        makeDevice({ id: 'b', attachment: null, position: { x: 120, y: 0 } }),
+      ],
+      wires: [
+        makeWire({
+          id: 'w',
+          circuit_id: 'c',
+          from_device_id: 'a',
+          to_device_id: 'b',
+          control_points: ORIGINAL_CONTROLS,
+        }),
+      ],
+    })
+  }
+
+  /**
+   * A point expressed in the frame of the wire's live endpoints: (0, 0) at the
+   * source, (1, 0) at the target. Proportional movement keeps these constant.
+   */
+  function inWireFrame(document: PlanDocument | null, point: Point): Point {
+    const wire = document?.wires[0]
+    const devices = document?.devices ?? []
+    const walls = document?.walls ?? []
+    const from = wireEndpoint(
+      devices.find((device) => device.id === wire?.from_device_id),
+      walls,
+    )
+    const to = wireEndpoint(
+      devices.find((device) => device.id === wire?.to_device_id),
+      walls,
+    )
+    if (!from || !to) throw new Error('unresolved wire endpoint')
+    const span = { x: to.x - from.x, y: to.y - from.y }
+    const rel = { x: point.x - from.x, y: point.y - from.y }
+    const norm = span.x * span.x + span.y * span.y
+    return {
+      x: (rel.x * span.x + rel.y * span.y) / norm,
+      y: (rel.y * span.x - rel.x * span.y) / norm,
+    }
+  }
+
+  function wireFrameOf(document: PlanDocument | null): Point[] {
+    return (document?.wires[0]?.control_points ?? []).map((point) => inWireFrame(document, point))
+  }
+
+  function expectPointsClose(actual: readonly Point[], expected: readonly Point[]): void {
+    expect(actual).toHaveLength(expected.length)
+    actual.forEach((point, index) => {
+      expect(point.x).toBeCloseTo(expected[index].x, 6)
+      expect(point.y).toBeCloseTo(expected[index].y, 6)
+    })
+  }
+
+  function moveDevice(store: ReturnType<typeof useEditorStore>, id: string, position: Point) {
+    const device = store.document?.devices.find((candidate) => candidate.id === id)
+    if (!device) throw new Error(`no device ${id}`)
+    store.mutate({ type: 'updateDevice', deviceId: id, device: { ...device, position } })
+  }
+
+  it('swings the control points about the fixed end when one device moves', () => {
+    const store = useEditorStore()
+    store.document = freeDevicesDocument()
+
+    moveDevice(store, 'b', { x: 0, y: 240 })
+
+    expectPointsClose(store.document?.wires[0]?.control_points ?? [], [
+      { x: 36, y: 80 },
+      { x: 36, y: 160 },
+    ])
+  })
+
+  it('reshapes the wire in the same undo step as the device drag that caused it', () => {
+    const store = useEditorStore()
+    store.document = freeDevicesDocument()
+
+    store.beginTransaction()
+    moveDevice(store, 'b', { x: 100, y: 40 })
+    moveDevice(store, 'b', { x: 60, y: 90 })
+    moveDevice(store, 'b', { x: 0, y: 240 })
+    store.commitTransaction()
+
+    expectPointsClose(store.document?.wires[0]?.control_points ?? [], [
+      { x: 36, y: 80 },
+      { x: 36, y: 160 },
+    ])
+
+    store.undo()
+    expect(store.document?.devices[1]?.position).toEqual({ x: 120, y: 0 })
+    expect(store.document?.wires[0]?.control_points).toEqual(ORIGINAL_CONTROLS)
+    expect(store.canUndo).toBe(false)
+
+    store.redo()
+    expectPointsClose(store.document?.wires[0]?.control_points ?? [], [
+      { x: 36, y: 80 },
+      { x: 36, y: 160 },
+    ])
+  })
+
+  it('recovers the shape after a drag passes the device over the other end', () => {
+    const store = useEditorStore()
+    store.document = freeDevicesDocument()
+    const frame = wireFrameOf(store.document)
+
+    store.beginTransaction()
+    moveDevice(store, 'b', { x: 0, y: 0 })
+    moveDevice(store, 'b', { x: 50, y: 50 })
+    store.commitTransaction()
+
+    expectPointsClose(wireFrameOf(store.document), frame)
+  })
+
+  it('translates the wire when both its devices move together', () => {
+    const store = useEditorStore()
+    store.document = freeDevicesDocument()
+
+    store.beginTransaction()
+    moveDevice(store, 'a', { x: 10, y: 5 })
+    moveDevice(store, 'b', { x: 130, y: 5 })
+    store.commitTransaction()
+
+    expectPointsClose(store.document?.wires[0]?.control_points ?? [], [
+      { x: 50, y: -13 },
+      { x: 90, y: -13 },
+    ])
+  })
+
+  it('carries the wire of a wall-attached device when its host wall moves', () => {
+    const store = useEditorStore()
+    store.document = makeDocument({
+      walls: [makeWall({ id: 'host' })],
+      circuits: [makeCircuit({ id: 'c' })],
+      devices: [
+        makeDevice({ id: 'a', type: 'panel', attachment: null, position: { x: 0, y: 200 } }),
+        makeDevice({ id: 'b' }),
+      ],
+      wires: [makeWire({ id: 'w', circuit_id: 'c', from_device_id: 'a', to_device_id: 'b' })],
+    })
+    store.document = {
+      ...store.document,
+      devices: store.document.devices.map((device) =>
+        device.id === 'b' && device.attachment
+          ? { ...device, attachment: { ...device.attachment, wall_id: 'host' } }
+          : device,
+      ),
+    }
+    const frame = wireFrameOf(store.document)
+
+    store.mutate({
+      type: 'updateWall',
+      wallId: 'host',
+      wall: makeWall({
+        id: 'host',
+        vertices: [
+          { x: 0, y: -60 },
+          { x: 120, y: -60 },
+        ],
+      }),
+    })
+
+    expectPointsClose(wireFrameOf(store.document), frame)
+    store.undo()
+    expect(store.document?.wires[0]?.control_points).toEqual(makeWire().control_points)
+  })
+
+  it('carries the wire of a device on a neighbour the constraint solve moves', () => {
+    const store = useEditorStore()
+    store.document = makeDocument({
+      walls: [
+        makeWall({
+          id: 'east',
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 100, y: 0 },
+          ],
+        }),
+        makeWall({
+          id: 'south',
+          vertices: [
+            { x: 100, y: 0 },
+            { x: 100, y: 100 },
+          ],
+        }),
+      ],
+      joints: [
+        {
+          id: 'j',
+          kind: 'corner',
+          ends: [
+            { wall_id: 'east', end: 'end' },
+            { wall_id: 'south', end: 'start' },
+          ],
+          rule: 'miter',
+        },
+      ],
+      circuits: [makeCircuit({ id: 'c' })],
+      devices: [
+        makeDevice({ id: 'a', type: 'panel', attachment: null, position: { x: 0, y: 200 } }),
+        makeDevice({
+          id: 'b',
+          attachment: { wall_id: 'south', segment_index: 0, t: 30, side: 'left' },
+        }),
+      ],
+      wires: [
+        makeWire({
+          id: 'w',
+          circuit_id: 'c',
+          from_device_id: 'a',
+          to_device_id: 'b',
+          control_points: [
+            { x: 20, y: 150 },
+            { x: 70, y: 90 },
+          ],
+        }),
+      ],
+    })
+    const frame = wireFrameOf(store.document)
+
+    store.mutate({
+      type: 'updateWall',
+      wallId: 'east',
+      wall: makeWall({
+        id: 'east',
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 140, y: 20 },
+        ],
+      }),
+    })
+
+    expect(store.document?.walls[1]?.vertices[0]).toEqual({ x: 140, y: 20 })
+    expectPointsClose(wireFrameOf(store.document), frame)
+    store.undo()
+    expect(store.document?.wires[0]?.control_points).toEqual([
+      { x: 20, y: 150 },
+      { x: 70, y: 90 },
+    ])
+    expect(store.canUndo).toBe(false)
+  })
+
+  it('keeps a hand-moved handle and reshapes from it on the next device move', () => {
+    const store = useEditorStore()
+    store.document = freeDevicesDocument()
+    const wire = store.document.wires[0]
+
+    store.beginTransaction()
+    store.mutate({
+      type: 'updateWire',
+      wireId: 'w',
+      wire: {
+        ...wire,
+        control_points: [
+          { x: 40, y: -60 },
+          { x: 80, y: -18 },
+        ],
+      },
+    })
+    store.commitTransaction()
+    expect(store.document?.wires[0]?.control_points[0]).toEqual({ x: 40, y: -60 })
+
+    moveDevice(store, 'a', { x: 10, y: 0 })
+    moveDevice(store, 'b', { x: 130, y: 0 })
+
+    expectPointsClose(store.document?.wires[0]?.control_points ?? [], [
+      { x: 50, y: -60 },
+      { x: 90, y: -18 },
+    ])
+  })
+
+  it('leaves wires alone when a device that is not on them moves', () => {
+    const store = useEditorStore()
+    const document = freeDevicesDocument()
+    store.document = {
+      ...document,
+      devices: [
+        ...document.devices,
+        makeDevice({ id: 'x', attachment: null, position: { x: 500, y: 500 } }),
+      ],
+    }
+
+    moveDevice(store, 'x', { x: 600, y: 600 })
+
+    expect(store.document?.wires[0]?.control_points).toEqual(ORIGINAL_CONTROLS)
   })
 })

@@ -57,8 +57,11 @@ pure functions in `frontend/src/utils/geometry/`.
 Two consequences worth internalizing:
 
 - Attachments are **parametric addresses**, not coordinates (REQUIREMENTS
-  §4.2). Moving a wall moves its openings, devices and their wires for free,
-  because their world positions are resolved through the wall on every render.
+  §4.2). Moving a wall moves its openings, devices and their wires' endpoints
+  for free, because their world positions are resolved through the wall on
+  every render. A wire's interior `control_points` are the one exception: they
+  are absolute, so the editor store rewrites them whenever a device moves (see
+  "Editor store" below).
 - The live canvas and the SVG export call the **same geometry functions**, so
   what you see is exactly what exports, and there is one implementation to
   test.
@@ -311,7 +314,13 @@ All document changes flow through `editorStore.mutate(command)`.
 `add/update/remove` per element kind. `mutate` applies cascade rules as a
 single transaction (removing a wall removes its openings and attached
 devices; removing a device removes its wires and control links; removing a
-circuit removes its wires).
+circuit removes its wires). A command that can move a device (`updateDevice`,
+`updateWall` with its constraint solve) also rewrites the control points of
+every wire whose endpoint moved, by the similarity transform taking the old
+endpoint pair to the new one (spec W3, `followEndpoints` in
+`utils/geometry/wires.ts`), in the same undo step. Within one transaction each
+wire reshapes from its shape at the transaction's start, so a drag is
+path-independent.
 
 Undo/redo is **command-based with inverses computed at apply time** (not
 snapshots): each history entry stores the applied commands and their
