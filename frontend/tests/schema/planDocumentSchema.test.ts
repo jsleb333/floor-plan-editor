@@ -140,7 +140,7 @@ describe('readPlanDocument element defaults', () => {
     })
     expect(document.openings[0]).toMatchObject({ style: 'swing', hinge: 'left', swing: 'in' })
     expect(document.stairs[0]).toMatchObject({ rotation_deg: 0, direction: 'up' })
-    expect(document.labels[0].size_in).toBe(8)
+    expect(document.labels[0]).toMatchObject({ size_in: 8, rotation_deg: 0 })
     expect(document.dimensions[0]).toMatchObject({ offset_in: 12, anchor1: null, anchor2: null })
     expect(document.devices[0]).toEqual({
       id: 'd1',

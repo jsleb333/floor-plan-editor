@@ -1,0 +1,66 @@
+{
+  "name": "v11-labels-gain-zero-rotation",
+  "description": "A v11 label had no rotation and was always drawn horizontally. It arrives with rotation_deg 0, so it draws exactly as before; a document with no labels gains nothing.",
+  "input": {
+    "schema_version": 11,
+    "viewport": { "center": { "x": 0.0, "y": 0.0 }, "zoom": 1.0 },
+    "underlay": null,
+    "walls": [],
+    "joints": [],
+    "guides": [],
+    "openings": [],
+    "stairs": [],
+    "labels": [
+      { "id": "lb-1", "position": { "x": 46.0, "y": 84.0 }, "text": "Chambre 1", "size_in": 8.0 },
+      { "id": "lb-2", "position": { "x": 120.0, "y": 30.0 }, "text": "Garage", "size_in": 12.0 }
+    ],
+    "dimensions": [],
+    "devices": [],
+    "catalog_defaults": {},
+    "thickness_presets_in": [12.0, 4.5, 3.5],
+    "display_precision_in": null,
+    "preset_lists": {},
+    "circuits": [],
+    "wires": [],
+    "control_links": [],
+    "active_tool": "select",
+    "active_mode": "structure"
+  },
+  "expected_document": {
+    "schema_version": 12,
+    "viewport": { "center": { "x": 0.0, "y": 0.0 }, "zoom": 1.0 },
+    "underlay": null,
+    "walls": [],
+    "joints": [],
+    "guides": [],
+    "openings": [],
+    "stairs": [],
+    "labels": [
+      {
+        "id": "lb-1",
+        "position": { "x": 46.0, "y": 84.0 },
+        "text": "Chambre 1",
+        "size_in": 8.0,
+        "rotation_deg": 0.0
+      },
+      {
+        "id": "lb-2",
+        "position": { "x": 120.0, "y": 30.0 },
+        "text": "Garage",
+        "size_in": 12.0,
+        "rotation_deg": 0.0
+      }
+    ],
+    "dimensions": [],
+    "devices": [],
+    "catalog_defaults": {},
+    "thickness_presets_in": [12.0, 4.5, 3.5],
+    "display_precision_in": null,
+    "preset_lists": {},
+    "circuits": [],
+    "wires": [],
+    "control_links": [],
+    "active_tool": "select",
+    "active_mode": "structure"
+  }
+}

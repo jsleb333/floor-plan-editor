@@ -20,7 +20,7 @@ import { CIRCUIT_PALETTE } from '@/utils/circuits'
  */
 
 /** The document shape this module writes; older documents are read and filled in. */
-export const CURRENT_SCHEMA_VERSION = 11
+export const CURRENT_SCHEMA_VERSION = 12
 
 /**
  * The version a document that carries no `schema_version` is read as, mirroring
@@ -253,6 +253,7 @@ export const labelSchema = z.object({
   position: pointSchema,
   text: z.string(),
   size_in: z.number().default(DEFAULT_LABEL_SIZE_IN).catch(DEFAULT_LABEL_SIZE_IN),
+  rotation_deg: z.number().default(0).catch(0),
 })
 
 /** A dimension end on one vertex of a wall's reference polyline (spec S8). */

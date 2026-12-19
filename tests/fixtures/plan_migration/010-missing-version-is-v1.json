@@ -5,7 +5,7 @@
     "viewport": { "center": { "x": 24.0, "y": -12.0 }, "zoom": 2.0 }
   },
   "expected_document": {
-    "schema_version": 11,
+    "schema_version": 12,
     "viewport": { "center": { "x": 24.0, "y": -12.0 }, "zoom": 2.0 },
     "underlay": null,
     "walls": [],

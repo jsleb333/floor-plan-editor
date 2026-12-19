@@ -38,7 +38,7 @@ class TestPlanRoutes:
         assert created["name"] == "Basement"
         assert not created["description"]
         assert created["revision"] == 1
-        assert created["document"]["schema_version"] == 11
+        assert created["document"]["schema_version"] == 12
         assert created["document"]["active_mode"] is None
         assert created["document"]["underlay"] is None
         assert created["document"]["walls"] == []
@@ -79,7 +79,7 @@ class TestPlanRoutes:
         """A full current-version document with an underlay, one of each structure element, a surface-anchored guide, a vertex-anchored dimension end and a grown door-width preset list survives a PUT/GET roundtrip byte for byte."""
         created = await self._create_plan(client, "Basement")
         document = {
-            "schema_version": 11,
+            "schema_version": 12,
             "viewport": {"center": {"x": 120.0, "y": 90.0}, "zoom": 1.5},
             "underlay": {
                 "image_ref": "abc123",
@@ -170,6 +170,7 @@ class TestPlanRoutes:
                     "position": {"x": 48.0, "y": 90.0},
                     "text": "Bedroom",
                     "size_in": 10.0,
+                    "rotation_deg": 90.0,
                 }
             ],
             "dimensions": [
@@ -228,7 +229,7 @@ class TestPlanRoutes:
 
         refetched = (await client.get(f"/api/plans/{created['id']}")).json()
         assert refetched["revision"] == 2
-        assert refetched["document"]["schema_version"] == 11
+        assert refetched["document"]["schema_version"] == 12
         assert refetched["document"]["underlay"] is None
         assert refetched["document"]["devices"] == []
         assert refetched["document"]["circuits"] == []
@@ -312,7 +313,7 @@ class TestPlanRoutes:
         refetched = (await client.get(f"/api/plans/{created['id']}")).json()
         assert refetched["revision"] == 2
         assert refetched["document"] == document
-        assert refetched["document"]["schema_version"] == 11
+        assert refetched["document"]["schema_version"] == 12
 
     async def test_update_plan_document__when_device_placement_is_invalid__returns_422(
         self, client: AsyncClient

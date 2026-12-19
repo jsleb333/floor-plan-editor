@@ -67,6 +67,7 @@ export function makeLabel(overrides: Partial<Label> = {}): Label {
     position: { x: 0, y: 0 },
     text: 'Room',
     size_in: 8,
+    rotation_deg: 0,
     ...overrides,
   }
 }

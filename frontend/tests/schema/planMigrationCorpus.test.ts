@@ -78,7 +78,7 @@ describe('readPlanDocument against the shared plan-migration corpus', () => {
   })
 
   it('is pinned to the same schema versions as the backend constants', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(11)
+    expect(CURRENT_SCHEMA_VERSION).toBe(12)
     expect(LEGACY_SCHEMA_VERSION).toBe(1)
   })
 
@@ -104,10 +104,10 @@ describe('readPlanDocument against the shared plan-migration corpus', () => {
 describe('readPlanDocument on the bundled demo document', () => {
   const raw = JSON.parse(readFileSync(DEMO_DOCUMENT_PATH, 'utf-8')) as RawDemoDocument
 
-  it('reaches the same v11 shape the backend migrator reaches', () => {
+  it('reaches the same v12 shape the backend migrator reaches', () => {
     const expected = {
       ...raw,
-      schema_version: 11,
+      schema_version: 12,
       joints: [],
       guides: [],
       preset_lists: {},
@@ -117,6 +117,7 @@ describe('readPlanDocument on the bundled demo document', () => {
       walls: raw.walls.map((wall) => ({ color: null, ...withoutJunctions(wall) })),
       openings: raw.openings.map((opening) => ({ style: 'swing', ...opening })),
       devices: raw.devices.map((device) => ({ depth_in: null, ...device })),
+      labels: raw.labels.map((label) => ({ rotation_deg: 0, ...label })),
       dimensions: raw.dimensions.map((dimension) => ({
         anchor1: null,
         anchor2: null,

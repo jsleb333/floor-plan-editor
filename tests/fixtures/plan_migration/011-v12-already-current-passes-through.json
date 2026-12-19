@@ -1,8 +1,8 @@
 {
-  "name": "v11-already-current-passes-through",
+  "name": "v12-already-current-passes-through",
   "description": "A document written by this version must come out byte-for-byte identical: no step runs, nothing is defaulted, and the joints, guides and anchored dimension ends that only a current document can hold survive intact.",
   "input": {
-    "schema_version": 11,
+    "schema_version": 12,
     "viewport": { "center": { "x": 0.0, "y": 0.0 }, "zoom": 1.0 },
     "underlay": null,
     "walls": [
@@ -55,7 +55,7 @@
     ],
     "openings": [],
     "stairs": [],
-    "labels": [],
+    "labels": [{ "id": "lb-1", "position": { "x": 60.0, "y": 48.0 }, "text": "Salon", "size_in": 10.0, "rotation_deg": 90.0 }],
     "dimensions": [
       {
         "id": "dm-1",
@@ -92,7 +92,7 @@
     "active_mode": "structure"
   },
   "expected_document": {
-    "schema_version": 11,
+    "schema_version": 12,
     "viewport": { "center": { "x": 0.0, "y": 0.0 }, "zoom": 1.0 },
     "underlay": null,
     "walls": [
@@ -145,7 +145,7 @@
     ],
     "openings": [],
     "stairs": [],
-    "labels": [],
+    "labels": [{ "id": "lb-1", "position": { "x": 60.0, "y": 48.0 }, "text": "Salon", "size_in": 10.0, "rotation_deg": 90.0 }],
     "dimensions": [
       {
         "id": "dm-1",

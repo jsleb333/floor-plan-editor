@@ -50,6 +50,7 @@ class PlanMigrator:
             8: self._migrate_v8_to_v9,
             9: self._migrate_v9_to_v10,
             10: self._migrate_v10_to_v11,
+            11: self._migrate_v11_to_v12,
         }
 
     def migrate(self, raw: dict[str, Any]) -> tuple[dict[str, Any], bool]:
@@ -300,4 +301,29 @@ class PlanMigrator:
                 for dimension in dimensions
             ]
         document["schema_version"] = 11
+        return document
+
+    @staticmethod
+    def _migrate_v11_to_v12(document: dict[str, Any]) -> dict[str, Any]:
+        """Give every label a rotation of 0 degrees (spec S7).
+
+        A v11 label was always drawn horizontally, which is exactly a rotation
+        of 0, so the plan draws as before. A label that already carries a
+        rotation keeps it. Label dicts are copied rather than edited in place,
+        so the caller's pre-migration backup stays pristine.
+
+        Args:
+            document: A schema v11 document dict.
+
+        Returns:
+            The same dict brought to schema version 12, with ``rotation_deg``
+            set to 0 on every label that lacked it.
+        """
+        labels = document.get("labels")
+        if isinstance(labels, list):
+            document["labels"] = [
+                {"rotation_deg": 0, **label} if isinstance(label, dict) else label
+                for label in labels
+            ]
+        document["schema_version"] = 12
         return document
