@@ -7,6 +7,7 @@ import {
   boundsOfRings,
   pointInPolygon,
   pointInRings,
+  signedArea,
 } from '@/utils/geometry'
 
 const SQUARE: Point[] = [
@@ -87,5 +88,17 @@ describe('bounds helpers', () => {
     expect(boundsIntersect(a, { minX: 10, minY: 0, maxX: 20, maxY: 10 })).toBe(true)
     expect(boundsIntersect(a, { minX: 11, minY: 0, maxX: 20, maxY: 10 })).toBe(false)
     expect(boundsIntersect(a, { minX: 0, minY: 11, maxX: 10, maxY: 20 })).toBe(false)
+  })
+})
+
+describe('signedArea', () => {
+  it('is positive for a ring running clockwise on screen, negative reversed', () => {
+    // (0,0) -> (10,0) -> (10,10) runs right then DOWN the screen: clockwise.
+    expect(signedArea(SQUARE)).toBe(100)
+    expect(signedArea([...SQUARE].reverse())).toBe(-100)
+  })
+
+  it('measures a concave ring by its true area', () => {
+    expect(Math.abs(signedArea(L_SHAPE))).toBe(75)
   })
 })

@@ -110,6 +110,7 @@ export {
   boundsOfRings,
   pointInPolygon,
   pointInRings,
+  signedArea,
   type Bounds,
 } from './polygons'
 export {

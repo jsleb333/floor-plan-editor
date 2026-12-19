@@ -46,13 +46,27 @@ export interface ImportedPlan {
  * @param exportedAt ISO-8601 export timestamp for the envelope.
  */
 export function exportPlanJson(plan: Pick<Plan, 'name' | 'document'>, exportedAt: string): Blob {
+  return new Blob([serializePlanJson(plan, exportedAt)], { type: 'application/json' })
+}
+
+/**
+ * The text of an exported plan file (spec X1): what {@link exportPlanJson} wraps
+ * in a blob, and what the plan CLI writes to disk.
+ *
+ * @param plan The plan whose document to export.
+ * @param exportedAt ISO-8601 export timestamp for the envelope.
+ */
+export function serializePlanJson(
+  plan: Pick<Plan, 'name' | 'document'>,
+  exportedAt: string,
+): string {
   const envelope: PlanExportEnvelope = {
     app: EXPORT_APP_ID,
     exported_at: exportedAt,
     name: plan.name,
     document: plan.document,
   }
-  return new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' })
+  return JSON.stringify(envelope, null, 2)
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -88,7 +102,18 @@ function looksLikePlanDocument(value: unknown): value is Record<string, unknown>
  * @throws {InvalidSchemaVersionError} When the file's schema version is not a number.
  */
 export async function importPlanJson(file: File): Promise<ImportedPlan> {
-  const text = await file.text()
+  return parsePlanJson(await file.text(), file.name)
+}
+
+/**
+ * Reads the text of a plan file: what {@link importPlanJson} does once the file
+ * is read, and what the plan CLI does with a file on disk. Throws as
+ * {@link importPlanJson} does.
+ *
+ * @param text The file's contents.
+ * @param fileName The file's name, for the plan name when the envelope has none.
+ */
+export function parsePlanJson(text: string, fileName: string): ImportedPlan {
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
@@ -104,7 +129,7 @@ export async function importPlanJson(file: File): Promise<ImportedPlan> {
   const name =
     typeof envelopeName === 'string' && envelopeName.trim() !== ''
       ? envelopeName
-      : fileBaseName(file.name)
+      : fileBaseName(fileName)
   const { document, issues, fromVersion, migrated } = readPlanDocument(raw)
   return { name, document, issues, migratedFrom: migrated ? fromVersion : null }
 }

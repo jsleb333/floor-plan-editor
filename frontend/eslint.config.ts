@@ -75,4 +75,32 @@ export default defineConfigWithVueTs(
       ],
     },
   },
+  {
+    files: ['cli/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: [
+                'vue',
+                'pinia',
+                'vue-router',
+                '@/persistence/plans',
+                '@/persistence/assets',
+                '@/persistence/browser/*',
+                '@/stores/*',
+                '@/composables/*',
+                '@/components/*',
+                '@/pages/*',
+              ],
+              message:
+                'The plan CLI runs under Node: use the headless modules and the REST adapter directly.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 )
