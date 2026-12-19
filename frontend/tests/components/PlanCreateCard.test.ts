@@ -17,8 +17,13 @@ vi.mock('@/persistence/assets', () => ({
   readAssetBlob: vi.fn(),
 }))
 
+vi.mock('@/utils/imageSize', () => ({
+  measureImageFile: vi.fn(async () => ({ width: 4000, height: 3000 })),
+}))
+
 import { uploadAsset } from '@/persistence/assets'
 import { createPlan } from '@/persistence/plans'
+import { DEFAULT_UNDERLAY_SPAN_IN } from '@/utils/underlay'
 
 const createPlanMock = vi.mocked(createPlan)
 const uploadAssetMock = vi.mocked(uploadAsset)
@@ -106,7 +111,7 @@ describe('PlanCreateCard', () => {
     })
   })
 
-  it('uploads the photo on submit — not on drop — and creates with the asset id', async () => {
+  it('uploads the photo on submit — not on drop — and creates it sized and centred on the view', async () => {
     uploadAssetMock.mockResolvedValue({
       id: 'asset-9',
       content_type: 'image/jpeg',
@@ -127,7 +132,15 @@ describe('PlanCreateCard', () => {
     await flushPromises()
 
     expect(uploadAssetMock).toHaveBeenCalledWith(file)
-    expect(createPlanMock).toHaveBeenCalledWith('Basement', { underlay_asset_id: 'asset-9' })
+    const scale = DEFAULT_UNDERLAY_SPAN_IN / 4000
+    expect(createPlanMock).toHaveBeenCalledWith('Basement', {
+      underlay_asset_id: 'asset-9',
+      underlay_transform: {
+        origin: { x: (-4000 * scale) / 2, y: (-3000 * scale) / 2 },
+        rotation_deg: 0,
+        scale,
+      },
+    })
     expect(wrapper.emitted('created')).toEqual([[plan]])
   })
 

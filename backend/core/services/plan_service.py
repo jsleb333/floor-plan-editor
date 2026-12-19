@@ -25,6 +25,7 @@ from backend.models.plan_document import PlanDocument
 from backend.models.plan_summary import PlanSummary
 from backend.models.raw_plan_record import RawPlanRecord
 from backend.models.underlay import Underlay
+from backend.models.underlay_transform import UnderlayTransform
 
 
 DUPLICATE_NAME_SUFFIX = " (copy)"
@@ -67,6 +68,7 @@ class PlanService:
         *,
         description: str = "",
         underlay_asset_id: str | None = None,
+        underlay_transform: UnderlayTransform | None = None,
         thickness_presets_in: list[float] | None = None,
         display_precision_in: float | None = None,
     ) -> Plan:
@@ -77,8 +79,11 @@ class PlanService:
             description: Optional description shown on the home-page card.
             underlay_asset_id: Optional id of an already-uploaded image asset;
                 when given, the new document's underlay references it with the
-                default transform and opacity, so the editor can open straight
-                into calibration.
+                default opacity, so the editor can open straight into
+                calibration.
+            underlay_transform: Optional placement of that underlay, sized and
+                centred by the client that measured the image; None keeps the
+                default transform. Ignored without ``underlay_asset_id``.
             thickness_presets_in: Optional plan-level wall thickness presets
                 seeding the document; None keeps the default presets.
             display_precision_in: Optional per-plan display precision override
@@ -106,11 +111,7 @@ class PlanService:
             updated_at=now,
             archived_at=None,
             document=PlanDocument(
-                underlay=(
-                    Underlay(image_ref=underlay_asset_id)
-                    if underlay_asset_id is not None
-                    else None
-                ),
+                underlay=self._seeded_underlay(underlay_asset_id, underlay_transform),
                 thickness_presets_in=(
                     list(thickness_presets_in)
                     if thickness_presets_in is not None
@@ -122,6 +123,26 @@ class PlanService:
         await self._repo.create(plan)
         logger.info("Created plan '{}' ({})", plan.name, plan.id)
         return plan
+
+    @staticmethod
+    def _seeded_underlay(
+        asset_id: str | None, transform: UnderlayTransform | None
+    ) -> Underlay | None:
+        """Build the underlay a new plan starts with, if it was created with a photo.
+
+        Args:
+            asset_id: Id of the uploaded photo, or None for a plan without one.
+            transform: Client-measured placement of the photo; None keeps the
+                default transform.
+
+        Returns:
+            The seeded underlay, or None when no photo was given.
+        """
+        if asset_id is None:
+            return None
+        if transform is None:
+            return Underlay(image_ref=asset_id)
+        return Underlay(image_ref=asset_id, transform=transform)
 
     async def list_plans(self) -> list[PlanSummary]:
         """List summaries of all plans, most recently updated first."""

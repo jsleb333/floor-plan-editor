@@ -32,6 +32,7 @@ async def create_plan(body: PlanCreateRequest, service: FromDishka[PlanService])
         body.name,
         description=body.description,
         underlay_asset_id=body.underlay_asset_id,
+        underlay_transform=body.underlay_transform,
         thickness_presets_in=body.thickness_presets_in,
         display_precision_in=body.display_precision_in,
     )

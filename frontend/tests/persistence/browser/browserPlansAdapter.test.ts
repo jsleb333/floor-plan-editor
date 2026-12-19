@@ -87,6 +87,17 @@ describe('createDefaultPlanDocument', () => {
     })
   })
 
+  it('places the underlay with the transform the creation card measured', () => {
+    const transform = { origin: { x: -240, y: -180 }, rotation_deg: 0, scale: 0.12 }
+
+    const document = createDefaultPlanDocument({
+      underlay_asset_id: 'asset-1',
+      underlay_transform: transform,
+    })
+
+    expect(document.underlay?.transform).toEqual(transform)
+  })
+
   it('seeds the tier-2 settings from the creation card', () => {
     const document = createDefaultPlanDocument({
       thickness_presets_in: [10, 6, 4],

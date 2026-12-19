@@ -99,8 +99,11 @@ export const ORPHANED_WALL_REFERENCE_CODE = 'orphaned_wall_reference'
 /** Issue code for a collection field that was not an array at all. */
 export const INVALID_COLLECTION_CODE = 'invalid_collection'
 
+/** Where a new plan's view is centred, and so where a photo seeded at creation goes. */
+export const DEFAULT_VIEWPORT_CENTER: Readonly<{ x: number; y: number }> = { x: 0, y: 0 }
+
 function defaultViewport() {
-  return { center: { x: 0, y: 0 }, zoom: DEFAULT_ZOOM }
+  return { center: { ...DEFAULT_VIEWPORT_CENTER }, zoom: DEFAULT_ZOOM }
 }
 
 function defaultUnderlayTransform() {

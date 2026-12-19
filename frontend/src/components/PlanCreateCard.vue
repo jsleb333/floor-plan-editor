@@ -6,12 +6,21 @@ import { uploadAsset } from '@/persistence/assets'
 import type { PlanCreateOptions } from '@/persistence/plans'
 import DisplayPrecisionSelect from '@/components/DisplayPrecisionSelect.vue'
 import ThicknessPresetsEditor from '@/components/ThicknessPresetsEditor.vue'
+import { DEFAULT_VIEWPORT_CENTER } from '@/schema/planDocumentSchema'
 import { usePlansStore } from '@/stores/plans'
-import type { Plan } from '@/types/plan'
+import type { Plan, UnderlayTransform } from '@/types/plan'
+import { measureImageFile } from '@/utils/imageSize'
+import { initialUnderlayTransform } from '@/utils/underlay'
 import { DEFAULT_DISPLAY_PRECISION_IN } from '@/utils/units'
 
 /** The standard wall presets seeding the Defaults expander (spec §5.9 tier 2). */
 const DEFAULT_THICKNESS_PRESETS_IN: readonly number[] = [12, 4.5, 3.5]
+/** The photo uploaded on submit, placed where the new plan's view will open. */
+interface SeededUnderlay {
+  assetId: string
+  transform: UnderlayTransform
+}
+
 /** Underlay photo types accepted by the drop zone (spec U1). */
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png']
 
@@ -81,11 +90,14 @@ function removePhoto(): void {
  * The creation payload, holding only the fields the user actually set (spec
  * P5): untouched defaults are omitted so the backend seeds its own.
  */
-function buildOptions(underlayAssetId: string | undefined): PlanCreateOptions {
+function buildOptions(underlay: SeededUnderlay | undefined): PlanCreateOptions {
   const options: PlanCreateOptions = {}
   const trimmedDescription = description.value.trim()
   if (trimmedDescription) options.description = trimmedDescription
-  if (underlayAssetId) options.underlay_asset_id = underlayAssetId
+  if (underlay) {
+    options.underlay_asset_id = underlay.assetId
+    options.underlay_transform = underlay.transform
+  }
   if (presetsChanged.value) options.thickness_presets_in = [...presetsIn.value]
   if (precisionIn.value !== DEFAULT_DISPLAY_PRECISION_IN) {
     options.display_precision_in = precisionIn.value
@@ -101,12 +113,16 @@ async function handleSubmit(): Promise<void> {
   try {
     // The photo is uploaded on submit — not on drop — so an abandoned card
     // leaves no orphaned asset behind (spec P5).
-    let underlayAssetId: string | undefined
+    let underlay: SeededUnderlay | undefined
     if (photo.value) {
       const asset = await uploadAsset(photo.value)
-      underlayAssetId = asset.id
+      const size = await measureImageFile(photo.value)
+      underlay = {
+        assetId: asset.id,
+        transform: initialUnderlayTransform(size, DEFAULT_VIEWPORT_CENTER),
+      }
     }
-    const plan = await plansStore.create(trimmedName, buildOptions(underlayAssetId))
+    const plan = await plansStore.create(trimmedName, buildOptions(underlay))
     emit('created', plan)
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Unexpected error'

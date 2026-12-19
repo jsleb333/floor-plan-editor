@@ -10,6 +10,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field
 
 from backend.models.plan_document import PlanDocument
+from backend.models.underlay_transform import UnderlayTransform
 
 
 PLAN_NAME_MIN_LENGTH = 1
@@ -22,12 +23,15 @@ class PlanCreateRequest(BaseModel):
 
     A bare ``{"name": ...}`` creates an empty plan; the optional fields let
     the home-page creation card seed the description, the underlay photo and
-    the tier-2 plan settings in one call (spec P5).
+    the tier-2 plan settings in one call (spec P5). ``underlay_transform``
+    places the photo, sized and centred by the client which measured it; it
+    is ignored without ``underlay_asset_id``.
     """
 
     name: str = Field(min_length=PLAN_NAME_MIN_LENGTH, max_length=PLAN_NAME_MAX_LENGTH)
     description: str = Field(default="", max_length=PLAN_DESCRIPTION_MAX_LENGTH)
     underlay_asset_id: str | None = None
+    underlay_transform: UnderlayTransform | None = None
     thickness_presets_in: list[Annotated[float, Field(gt=0)]] | None = None
     display_precision_in: float | None = Field(default=None, gt=0)
 

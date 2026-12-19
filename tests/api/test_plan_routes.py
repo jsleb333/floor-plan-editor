@@ -487,6 +487,29 @@ class TestPlanRoutes:
         listed = (await client.get("/api/plans")).json()
         assert listed[0]["description"] == "Traced from the hand-drawn plan"
 
+    async def test_create_plan__when_underlay_transform_is_given__places_the_photo_with_it(
+        self, client: AsyncClient
+    ) -> None:
+        """A photo dropped on the creation card arrives already sized and centred, so the editor opens on a traceable image instead of one inch per pixel at the origin."""
+        uploaded = await client.post(
+            "/api/assets",
+            files={"file": ("plan.jpg", b"\xff\xd8\xff\xe0fake-jpeg", "image/jpeg")},
+        )
+        asset_id = uploaded.json()["id"]
+        transform = {"origin": {"x": -240.0, "y": -180.0}, "rotation_deg": 0.0, "scale": 0.12}
+
+        response = await client.post(
+            "/api/plans",
+            json={
+                "name": "Basement",
+                "underlay_asset_id": asset_id,
+                "underlay_transform": transform,
+            },
+        )
+
+        assert response.status_code == 201
+        assert response.json()["document"]["underlay"]["transform"] == transform
+
     async def test_create_plan__when_underlay_asset_is_unknown__returns_404_without_creating(
         self, client: AsyncClient
     ) -> None:

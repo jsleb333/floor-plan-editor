@@ -13,11 +13,10 @@ import type { PlanDocument } from '@/types/plan'
  * time here would be a second definition of "empty plan", free to drift from the
  * first.
  *
- * An underlay is seeded with the DEFAULT transform — origin (0,0), no rotation,
- * scale 1 — exactly as `Underlay(image_ref=...)` does. It is deliberately not
- * `initialUnderlayTransform()` from `@/utils/underlay`: that one centres and
- * fits the image against a live viewport, which a plan being created does not
- * have yet, and the editor applies it when the user calibrates.
+ * An underlay takes the creation card's `underlay_transform` — the photo
+ * measured, sized and centred on the new plan's view — or, without one, the
+ * DEFAULT transform (origin (0,0), no rotation, scale 1), exactly as the backend
+ * does.
  *
  * @param options The creation card's optional seeds; omitted fields take the
  *   document defaults.
@@ -25,7 +24,9 @@ import type { PlanDocument } from '@/types/plan'
 export function createDefaultPlanDocument(options: PlanCreateOptions = {}): PlanDocument {
   return planDocumentSchema.parse({
     underlay:
-      options.underlay_asset_id === undefined ? null : { image_ref: options.underlay_asset_id },
+      options.underlay_asset_id === undefined
+        ? null
+        : { image_ref: options.underlay_asset_id, transform: options.underlay_transform },
     thickness_presets_in: options.thickness_presets_in,
     display_precision_in: options.display_precision_in,
   })

@@ -1,5 +1,5 @@
 import type { Asset } from '@/types/asset'
-import type { Plan, PlanDocument, PlanSummary } from '@/types/plan'
+import type { Plan, PlanDocument, PlanSummary, UnderlayTransform } from '@/types/plan'
 
 export { ApiError } from '@/api/client'
 
@@ -7,11 +7,14 @@ export { ApiError } from '@/api/client'
  * Optional `POST /api/plans` fields, mirroring the backend `PlanCreateRequest`:
  * the home-page creation card seeds the description, the uploaded underlay
  * photo and the tier-2 plan settings in one call (spec P5/§5.9). Omitted
- * fields keep the server defaults.
+ * fields keep the server defaults. `underlay_transform` places the photo, sized
+ * and centred by the card that measured it; it is ignored without
+ * `underlay_asset_id`.
  */
 export interface PlanCreateOptions {
   description?: string
   underlay_asset_id?: string
+  underlay_transform?: UnderlayTransform
   thickness_presets_in?: number[]
   display_precision_in?: number
 }
