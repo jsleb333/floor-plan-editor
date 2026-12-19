@@ -32,7 +32,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G18 | Esc finishes a wall chain instead of cancelling it | S1, E4 (D2) | S | todo | |
 | G19 | The tape measure is available in every mode, Electrical included | E10 (D3) | S | todo | |
 | G20 | The wire tool refuses to put a device on a second circuit (data and low-voltage pseudo-circuits keep their exception) | C3 (D7) | M | todo | |
-| G21 | Delete removes the selection whatever tool is armed | E4 (D8) | S | todo | |
+| G21 | Delete removes the selection whatever tool is armed | E4 (D8) | S | done | Falls through after the armed tool's own key handling |
 
 ## Decisions
 
@@ -57,5 +57,6 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-19 · **G21 done.** Delete and Backspace remove the selection under any armed tool, once the tool has no typed input to edit; arrow nudge stays Select-only. Left over: no test that Backspace still edits a tool's typed buffer first.
 - 2026-12-19 · **G2 done.** Deleting a wired device (Delete key or any Inspector delete) asks, in a bar under the canvas, whether to reconnect or delete its wires. Reconnect bridges each circuit's other ends to the source-side neighbour. Left over: deleting a *wall* still removes its devices' wires without asking; reconnecting assumes a wire's `from` end is the source side.
 - 2026-12-19 · **G1 done.** The plan engine reshapes a wire's control points whenever `updateDevice` or `updateWall` moves an endpoint; 1,206 frontend tests pass. Left over: the step where an endpoint can't be resolved (a host segment squeezed to zero) is untested.
