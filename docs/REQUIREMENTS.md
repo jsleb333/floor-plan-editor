@@ -320,7 +320,7 @@ follow their devices; only interior control points are absolute.
   | `swing`         | one leaf from the hinge jamb + quarter arc to the far jamb                                                                                                  | hinge, swing                            |
   | `double`        | two half-width leaves hinged at opposite jambs, each arcing to the opening centre, both swinging the same way                                               | swing                                   |
   | `sliding`       | two bypassing panels, one per half of the opening, on opposite faces within the wall thickness                                                              | hinge (which half slides on which face) |
-  | `bifold`        | a shallow V of two equal leaves from the stacking jamb to the opening centre                                                                                | hinge (stack side), swing (fold side)   |
+  | `bifold`        | a shallow V of two equal leaves spanning the whole opening, from the stacking jamb to the far jamb                                                          | hinge (stack side), swing (fold side)   |
   | `double_bifold` | two such Vs, one stacked at each jamb, each spanning half the opening and folding the same way, meeting at the opening centre — the four-panel closet front | swing (fold side)                       |
   | `pocket`        | the leaf on the wall's mid-thickness line, plus a dashed cavity running into the wall past the jamb                                                         | hinge (pocket side)                     |
 

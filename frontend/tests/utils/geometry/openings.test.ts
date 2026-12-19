@@ -242,15 +242,17 @@ describe('doorFigure', () => {
     }
   })
 
-  it('draws a bifold as a shallow V of two equal leaves from the stack jamb to the mid-point', () => {
+  it('draws a bifold as a shallow V of two equal leaves spanning the whole opening', () => {
     const figure = doorFigure(wall, makeOpening({ t: 60, width_in: 32, style: 'bifold' }))
 
+    // Jambs at x=44/76: stacked at the hinge jamb, closing on the far one, and
+    // folding a quarter of the width (8") into the room like a double bifold.
     expect(figure?.strokes).toEqual([
       {
         points: [
           { x: 44, y: 0 },
-          { x: 52, y: -8 },
-          { x: 60, y: 0 },
+          { x: 60, y: -8 },
+          { x: 76, y: 0 },
         ],
         arc: null,
         dashed: false,
@@ -266,8 +268,8 @@ describe('doorFigure', () => {
 
     expect(figure?.strokes[0].points).toEqual([
       { x: 76, y: 0 },
-      { x: 68, y: 8 },
-      { x: 60, y: 0 },
+      { x: 60, y: 8 },
+      { x: 44, y: 0 },
     ])
   })
 
@@ -299,17 +301,15 @@ describe('doorFigure', () => {
     ])
   })
 
-  it('builds each half of a double bifold exactly like the single bifold V', () => {
+  it('folds a single bifold as deep as a double bifold of the same width, jamb to jamb', () => {
     const options = { t: 60, width_in: 60 } as const
     const pair = doorFigure(wall, makeOpening({ ...options, style: 'double_bifold' }))
-    const stackedLeft = doorFigure(wall, makeOpening({ ...options, style: 'bifold' }))
-    const stackedRight = doorFigure(
-      wall,
-      makeOpening({ ...options, style: 'bifold', hinge: 'right' }),
-    )
+    const single = doorFigure(wall, makeOpening({ ...options, style: 'bifold' }))
 
-    expect(pair?.strokes[0]).toEqual(stackedLeft?.strokes[0])
-    expect(pair?.strokes[1]).toEqual(stackedRight?.strokes[0])
+    const [stack, fold, far] = single?.strokes[0].points ?? []
+    expect(fold.y).toBe(pair?.strokes[0].points[1].y)
+    expect(stack).toEqual(pair?.strokes[0].points[0])
+    expect(far).toEqual(pair?.strokes[1].points[0])
   })
 
   it('folds both pairs of a double bifold to the swing side and ignores the hinge side', () => {
@@ -404,8 +404,8 @@ describe('doorFigure', () => {
     // Travel is +y, so 'left of travel' (swing 'in') is +x in y-down space.
     expect(figure?.strokes[0].points).toEqual([
       { x: 10, y: 84 },
-      { x: 18, y: 92 },
-      { x: 10, y: 100 },
+      { x: 18, y: 100 },
+      { x: 10, y: 116 },
     ])
 
     const pair = doorFigure(vertical, makeOpening({ t: 100, width_in: 60, style: 'double_bifold' }))
