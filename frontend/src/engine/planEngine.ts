@@ -2,10 +2,12 @@ import { applyCommand, invertCommand } from '@/engine/commands'
 import type { EditorCommand } from '@/engine/commands'
 import { planJoinWalls, planSplitWall } from '@/engine/wallSplitJoin'
 import type { WallEditPlan } from '@/engine/wallSplitJoin'
-import type { Guide, PlanDocument, Point } from '@/types/plan'
+import type { Dimension, Guide, PlanDocument, Point } from '@/types/plan'
 import {
   deriveJoints,
   followEndpoints,
+  resolveDimension,
+  resolveDimensionAnchor,
   resolveGuideLine,
   resolveWallNetwork,
   solveConstraints,
@@ -190,6 +192,10 @@ function expand(run: Run, command: EditorCommand): boolean {
       return applyPlan(run, planSplitWall(run.document, command))
     case 'joinWalls':
       return applyPlan(run, planJoinWalls(run.document, command))
+    case 'addDimension':
+    case 'updateDimension':
+      applyPrimitive(run, { ...command, dimension: withLiveEnds(run.document, command.dimension) })
+      return false
     case 'updateWire':
       // A direct edit of the curve is the shape later device moves start from.
       run.wireBaselines.delete(command.wireId)
@@ -218,8 +224,8 @@ function applyPlan(run: Run, plan: WallEditPlan): boolean {
 /**
  * A wall takes its openings and attached devices with it (spec §4.2: nothing
  * floats); each device goes through its own cascade, so its wires and links go
- * too. Guides anchored to the wall are the exception: they degrade instead of
- * dying with it.
+ * too. Guides and dimension ends anchored to the wall are the exception: they
+ * degrade instead of dying with it.
  */
 function expandRemoveWall(
   run: Run,
@@ -232,7 +238,12 @@ function expandRemoveWall(
     (device) => device.attachment?.wall_id === command.wallId,
   )
   const freedGuides = guidesFreedBy(run.document, command.wallId)
-  const compound = hostedOpenings.length > 0 || hostedDevices.length > 0 || freedGuides.length > 0
+  const freedDimensions = dimensionsFreedBy(run.document, command.wallId)
+  const compound =
+    hostedOpenings.length > 0 ||
+    hostedDevices.length > 0 ||
+    freedGuides.length > 0 ||
+    freedDimensions.length > 0
   for (const opening of hostedOpenings) {
     applyPrimitive(run, { type: 'removeOpening', openingId: opening.id })
   }
@@ -241,6 +252,9 @@ function expandRemoveWall(
   }
   for (const guide of freedGuides) {
     applyPrimitive(run, { type: 'updateGuide', guideId: guide.id, guide })
+  }
+  for (const dimension of freedDimensions) {
+    applyPrimitive(run, { type: 'updateDimension', dimensionId: dimension.id, dimension })
   }
   applyPrimitive(run, command)
   return compound
@@ -412,4 +426,40 @@ function guidesFreedBy(document: PlanDocument, wallId: string): Guide[] {
     })
   }
   return freed
+}
+
+/**
+ * `dimension` with the stored point of each anchored end set to where that end
+ * resolves now (spec S8). The anchor stays the truth; this only keeps the
+ * stored point a faithful fallback — the position the end had when the
+ * dimension was last written — whoever wrote it, the editor or the CLI.
+ */
+function withLiveEnds(document: PlanDocument, dimension: Dimension): Dimension {
+  const needsNetwork =
+    dimension.anchor1?.kind === 'face_end' || dimension.anchor2?.kind === 'face_end'
+  const network = needsNetwork ? resolveWallNetwork(document.walls, document.joints) : undefined
+  return resolveDimension(dimension, document.walls, network)
+}
+
+/**
+ * The dimensions with an end anchored to `wallId`, rewritten with those ends
+ * FREE at the point they resolve to right now (spec S8): deleting a wall must
+ * neither delete the dimensions measured from it nor leave them naming a wall
+ * that is gone. An anchor that already resolves nowhere keeps its stored point.
+ */
+function dimensionsFreedBy(document: PlanDocument, wallId: string): Dimension[] {
+  const anchored = document.dimensions.filter(
+    (dimension) => dimension.anchor1?.wall_id === wallId || dimension.anchor2?.wall_id === wallId,
+  )
+  if (anchored.length === 0) return []
+  const network = resolveWallNetwork(document.walls, document.joints)
+  const freeEnd = (dimension: Dimension, end: 1 | 2): Dimension => {
+    const anchor = end === 1 ? dimension.anchor1 : dimension.anchor2
+    if (anchor?.wall_id !== wallId) return dimension
+    const point = resolveDimensionAnchor(anchor, document.walls, network)
+    return end === 1
+      ? { ...dimension, anchor1: null, p1: point ?? dimension.p1 }
+      : { ...dimension, anchor2: null, p2: point ?? dimension.p2 }
+  }
+  return anchored.map((dimension) => freeEnd(freeEnd(dimension, 1), 2))
 }

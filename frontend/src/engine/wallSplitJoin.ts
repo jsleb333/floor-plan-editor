@@ -3,6 +3,8 @@ import type { EditorCommand, WallSplitPoint } from '@/engine/commands'
 import type {
   CornerJoint,
   Device,
+  Dimension,
+  DimensionAnchor,
   FlushParty,
   Guide,
   Joint,
@@ -31,6 +33,7 @@ import {
   normalize,
   perpendicular,
   projectPointOnSegment,
+  resolveDimensionAnchor,
   resolveGuideLine,
   resolveWallNetwork,
   scale,
@@ -101,8 +104,9 @@ interface SplitLocation {
  * ONE open wall that starts and ends at the split point: it still draws as a
  * ring, since its ends coincide, but those ends can now be moved apart or split
  * again. Openings and devices move to the piece and segment that contain them
- * (spec §4.2), relations and guides naming the wall to the piece that holds
- * their end or segment, and wires follow their devices on their own.
+ * (spec §4.2), relations, guides and dimension anchors naming the wall to the
+ * piece that holds their end, vertex or segment, and wires follow their devices
+ * on their own.
  *
  * Refused when the cut would change the drawing: through an opening (a pocket
  * door's cavity included) or a baseboard-style footprint, at a corner sharp
@@ -256,6 +260,41 @@ export function planSplitWall(document: PlanDocument, command: SplitWallCommand)
       commands.push({ type: 'updateDevice', deviceId: device.id, device: next })
   }
   commands.push(...guideCommands(document, mapper, new Set()))
+  commands.push(
+    ...dimensionCommands(document, (anchor) => {
+      if (anchor.wall_id !== wall.id) return anchor
+      switch (anchor.kind) {
+        case 'vertex': {
+          if (anchor.vertex_index >= wall.vertices.length) return null
+          const cutBefore = location.cut !== null && anchor.vertex_index > location.cut.segment
+          const v = anchor.vertex_index + (cutBefore ? 1 : 0)
+          if (wall.closed) return { ...anchor, vertex_index: (v - k + count) % count }
+          return v <= k
+            ? { ...anchor, vertex_index: v }
+            : { ...anchor, wall_id: newWallId, vertex_index: v - k }
+        }
+        case 'face_end': {
+          const ref = mapper.end({ wall_id: anchor.wall_id, end: anchor.end })
+          return { ...anchor, wall_id: ref.wall_id, end: ref.end }
+        }
+        case 'segment': {
+          const span = wallSegmentSpan(wall, anchor.segment_index)
+          if (!span) return null
+          const onCut = location.cut?.segment === anchor.segment_index
+          const placement = place(
+            anchor.segment_index,
+            onCut ? clamp(anchor.t, span.lengthIn) : anchor.t,
+          )
+          return {
+            ...anchor,
+            wall_id: placement.wallId,
+            segment_index: placement.segmentIndex,
+            t: placement.t,
+          }
+        }
+      }
+    }),
+  )
   return { ok: true, commands }
 }
 
@@ -263,7 +302,9 @@ export function planSplitWall(document: PlanDocument, command: SplitWallCommand)
  * Plans merging two walls that meet end to end into one (spec S3), without
  * moving anything that is drawn. The first wall (`wallId`) survives with its
  * id, colour and other properties; the second's vertices, locks, openings,
- * devices, relations and guides move onto it. A second wall drawn the other way
+ * devices, relations, guides and dimension anchors move onto it; a dimension
+ * end on a face corner where the two met becomes a free point there, since
+ * that corner is now inside one wall. A second wall drawn the other way
  * is reversed first, which flips what is measured along it (`t` from the other
  * end, left and right swapped, door hinge and swing mirrored). When the far ends
  * meet as well the result is a closed wall. The shared vertex stays, even where
@@ -422,6 +463,51 @@ export function planJoinWalls(document: PlanDocument, command: JoinWallsCommand)
       commands.push({ type: 'updateDevice', deviceId: device.id, device: next })
   }
   commands.push(...guideCommands(document, mapper, consumedEnds))
+  const lastIndex = chain.length - 1
+  commands.push(
+    ...dimensionCommands(document, (anchor) => {
+      if (anchor.wall_id !== first.id && anchor.wall_id !== second.id) return anchor
+      const source = anchor.wall_id === first.id ? first : second
+      const flipped = flips(anchor.wall_id)
+      switch (anchor.kind) {
+        case 'vertex': {
+          const v = anchor.vertex_index
+          if (v >= source.vertices.length) return null
+          const index =
+            source === first
+              ? v + (firstLeads ? 0 : secondSegments)
+              : (reversed ? secondSegments - v : v) + (firstLeads ? firstSegments : 0)
+          return {
+            kind: 'vertex',
+            wall_id: first.id,
+            vertex_index: loop && index === lastIndex ? 0 : index,
+          }
+        }
+        case 'face_end': {
+          if (consumedEnds.has(endKey(anchor.wall_id, anchor.end))) return null
+          const ref = mapper.end({ wall_id: anchor.wall_id, end: anchor.end })
+          return {
+            ...anchor,
+            wall_id: ref.wall_id,
+            end: ref.end,
+            side: flipped ? oppositeSide(anchor.side) : anchor.side,
+          }
+        }
+        case 'segment': {
+          const span = wallSegmentSpan(source, anchor.segment_index)
+          if (!span) return null
+          const t = flipped ? clamp(anchor.t, span.lengthIn) : anchor.t
+          return {
+            ...anchor,
+            wall_id: first.id,
+            segment_index: segmentOf(anchor.wall_id, anchor.segment_index),
+            t: tOf(anchor.wall_id, anchor.segment_index, t),
+            side: flipped && anchor.side ? oppositeSide(anchor.side) : anchor.side,
+          }
+        }
+      }
+    }),
+  )
   commands.push(
     { type: 'updateWall', wallId: first.id, wall: merged },
     { type: 'removeWall', wallId: second.id },
@@ -721,6 +807,39 @@ function guideCommands(
     }
     if (!sameJson(next, guide))
       commands.push({ type: 'updateGuide', guideId: guide.id, guide: next })
+  }
+  return commands
+}
+
+/**
+ * Dimension commands of an edit (spec S8): each anchored end is rewritten by
+ * `mapAnchor`, which returns the anchor unchanged for a wall the edit leaves
+ * alone, or `null` to free the end at the point it resolves to now (an end on a
+ * corner the edit dissolves, or an anchor already naming nothing).
+ */
+function dimensionCommands(
+  document: PlanDocument,
+  mapAnchor: (anchor: DimensionAnchor) => DimensionAnchor | null,
+): EditorCommand[] {
+  let network: ResolvedNetwork | null = null
+  const pointOf = (anchor: DimensionAnchor): Point | null => {
+    network ??= resolveWallNetwork(document.walls, document.joints)
+    return resolveDimensionAnchor(anchor, document.walls, network)
+  }
+  const commands: EditorCommand[] = []
+  for (const dimension of document.dimensions) {
+    let next: Dimension = dimension
+    if (dimension.anchor1) {
+      const anchor1 = mapAnchor(dimension.anchor1)
+      next = { ...next, anchor1, p1: anchor1 ? next.p1 : (pointOf(dimension.anchor1) ?? next.p1) }
+    }
+    if (dimension.anchor2) {
+      const anchor2 = mapAnchor(dimension.anchor2)
+      next = { ...next, anchor2, p2: anchor2 ? next.p2 : (pointOf(dimension.anchor2) ?? next.p2) }
+    }
+    if (!sameJson(next, dimension)) {
+      commands.push({ type: 'updateDimension', dimensionId: dimension.id, dimension: next })
+    }
   }
   return commands
 }

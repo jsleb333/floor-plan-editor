@@ -11,6 +11,7 @@ import {
   pointInPolygon,
   pointInRings,
   projectPointOnSegment,
+  resolveDimension,
   resolveWallNetwork,
 } from '@/utils/geometry'
 import type { ResolvedNetwork } from '@/utils/geometry'
@@ -42,9 +43,10 @@ export function expectSameWallDrawing(before: PlanDocument, after: PlanDocument)
 }
 
 /**
- * Asserts every opening and device of `before` is drawn at the same place in
- * `after`: opening rectangles and door figures, device anchors and footprints.
- * Compared as point sets, since reversing a host wall reorders the corners.
+ * Asserts every opening, device and dimension of `before` is drawn at the same
+ * place in `after`: opening rectangles and door figures, device anchors and
+ * footprints, the two measured ends of each dimension. Compared as point sets,
+ * since reversing a host wall reorders the corners.
  */
 export function expectSameAttachmentDrawing(before: PlanDocument, after: PlanDocument): void {
   for (const opening of before.openings) {
@@ -73,6 +75,16 @@ export function expectSameAttachmentDrawing(before: PlanDocument, after: PlanDoc
       9,
     )
     expectSamePoints(placedAfter.footprintRect ?? [], placedBefore.footprintRect ?? [])
+  }
+  const networkBefore = resolveWallNetwork(before.walls, before.joints)
+  const networkAfter = resolveWallNetwork(after.walls, after.joints)
+  for (const dimension of before.dimensions) {
+    const moved = after.dimensions.find((candidate) => candidate.id === dimension.id)
+    if (!moved) throw new Error(`dimension ${dimension.id} disappeared`)
+    const drawnBefore = resolveDimension(dimension, before.walls, networkBefore)
+    const drawnAfter = resolveDimension(moved, after.walls, networkAfter)
+    expectSamePoint(drawnAfter.p1, drawnBefore.p1)
+    expectSamePoint(drawnAfter.p2, drawnBefore.p2)
   }
 }
 

@@ -5,10 +5,22 @@ import type { EditorCommand } from '@/engine/commands'
 import { adoptRelations, executeCommand } from '@/engine/planEngine'
 import type { AppliedCommand } from '@/engine/planEngine'
 import { planJoinWalls, planSplitWall } from '@/engine/wallSplitJoin'
-import type { Guide, Joint, PlanDocument, Wall } from '@/types/plan'
-import { cornerJointId, deriveJoints, resolveGuideLine, resolveWallNetwork } from '@/utils/geometry'
+import type { Dimension, DimensionAnchor, Guide, Joint, PlanDocument, Wall } from '@/types/plan'
+import {
+  cornerJointId,
+  deriveJoints,
+  resolveDimension,
+  resolveGuideLine,
+  resolveWallNetwork,
+} from '@/utils/geometry'
 import { expectSameAttachmentDrawing, expectSameWallDrawing } from '../helpers/drawnGeometry'
-import { makeDevice, makeDocument, makeOpening, makeWall } from '../helpers/planFactory'
+import {
+  makeDevice,
+  makeDimension,
+  makeDocument,
+  makeOpening,
+  makeWall,
+} from '../helpers/planFactory'
 
 /** Reverts what the engine applied, the way undo does: inverses in reverse order. */
 function revert(document: PlanDocument, applied: readonly AppliedCommand[]): PlanDocument {
@@ -805,5 +817,200 @@ describe('joinWalls', () => {
         refusal(document, { type: 'joinWalls', wallId: 'room', otherWallId: 'other' }),
       ).toMatch(/closed/i)
     })
+  })
+})
+
+describe('dimension anchors through a split or a join (spec S8)', () => {
+  /** `document` plus the given dimensions, each end's stored point where its anchor resolves. */
+  function withDimensions(
+    document: PlanDocument,
+    dimensions: readonly Partial<Dimension>[],
+  ): PlanDocument {
+    const network = resolveWallNetwork(document.walls, document.joints)
+    return {
+      ...document,
+      dimensions: dimensions.map((overrides) =>
+        resolveDimension(makeDimension(overrides), document.walls, network),
+      ),
+    }
+  }
+
+  function anchorsOf(document: PlanDocument): [DimensionAnchor | null, DimensionAnchor | null][] {
+    return document.dimensions.map((dimension) => [dimension.anchor1, dimension.anchor2])
+  }
+
+  function uWithDimensions(): PlanDocument {
+    return withDimensions(uDocument(), [
+      {
+        id: 'corners',
+        anchor1: { kind: 'vertex', wall_id: 'u', vertex_index: 3 },
+        anchor2: { kind: 'vertex', wall_id: 'u', vertex_index: 2 },
+      },
+      {
+        id: 'faces',
+        anchor1: { kind: 'segment', wall_id: 'u', segment_index: 0, t: 50, side: 'right' },
+        anchor2: { kind: 'face_end', wall_id: 'u', end: 'end', side: 'left' },
+      },
+      { id: 'free', p1: { x: -30, y: 0 }, p2: { x: -30, y: 96 } },
+    ])
+  }
+
+  it('a split at a vertex re-addresses every anchored end on the piece that holds it', () => {
+    const before = uWithDimensions()
+    const after = run(before, {
+      type: 'splitWall',
+      wallId: 'u',
+      at: { vertex_index: 2 },
+      newWallId: 'u2',
+    })
+
+    expect(anchorsOf(after)).toEqual([
+      [
+        { kind: 'vertex', wall_id: 'u2', vertex_index: 1 },
+        { kind: 'vertex', wall_id: 'u', vertex_index: 2 },
+      ],
+      [
+        { kind: 'segment', wall_id: 'u', segment_index: 0, t: 50, side: 'right' },
+        { kind: 'face_end', wall_id: 'u2', end: 'end', side: 'left' },
+      ],
+      [null, null],
+    ])
+    expectSameAttachmentDrawing(before, after)
+  })
+
+  it('a split inside a segment measures a point on it from the start of its new segment', () => {
+    const before = uWithDimensions()
+    const after = run(before, {
+      type: 'splitWall',
+      wallId: 'u',
+      at: { segment_index: 0, t: 20 },
+      newWallId: 'u2',
+    })
+
+    expect(anchorsOf(after)).toEqual([
+      [
+        { kind: 'vertex', wall_id: 'u2', vertex_index: 3 },
+        { kind: 'vertex', wall_id: 'u2', vertex_index: 2 },
+      ],
+      [
+        { kind: 'segment', wall_id: 'u2', segment_index: 0, t: 30, side: 'right' },
+        { kind: 'face_end', wall_id: 'u2', end: 'end', side: 'left' },
+      ],
+      [null, null],
+    ])
+    expectSameAttachmentDrawing(before, after)
+  })
+
+  it('opening a closed wall renumbers its vertices and segments from the cut', () => {
+    const before = withDimensions(roomDocument(), [
+      {
+        anchor1: { kind: 'vertex', wall_id: 'room', vertex_index: 0 },
+        anchor2: { kind: 'segment', wall_id: 'room', segment_index: 3, t: 20, side: 'left' },
+      },
+    ])
+    const after = run(before, {
+      type: 'splitWall',
+      wallId: 'room',
+      at: { vertex_index: 2 },
+      newWallId: 'unused',
+    })
+
+    expect(anchorsOf(after)).toEqual([
+      [
+        { kind: 'vertex', wall_id: 'room', vertex_index: 2 },
+        { kind: 'segment', wall_id: 'room', segment_index: 1, t: 20, side: 'left' },
+      ],
+    ])
+    expectSameAttachmentDrawing(before, after)
+  })
+
+  /** `east` ends where `south` starts, at (100, 0); `south` may be drawn the other way. */
+  function cornerWithDimensions(reversed: boolean): PlanDocument {
+    const south = makeWall({
+      id: 'south',
+      vertices: reversed
+        ? [
+            { x: 100, y: 80 },
+            { x: 100, y: 0 },
+          ]
+        : [
+            { x: 100, y: 0 },
+            { x: 100, y: 80 },
+          ],
+      reference: reversed ? 'right' : 'left',
+    })
+    const document = healed(
+      makeDocument({
+        walls: [
+          makeWall({
+            id: 'east',
+            vertices: [
+              { x: 0, y: 0 },
+              { x: 100, y: 0 },
+            ],
+            reference: 'left',
+          }),
+          south,
+        ],
+      }),
+    )
+    const southFar = reversed ? 'start' : 'end'
+    const southMeet = reversed ? 'end' : 'start'
+    return withDimensions(document, [
+      {
+        id: 'along',
+        anchor1: { kind: 'vertex', wall_id: 'south', vertex_index: reversed ? 0 : 1 },
+        anchor2: { kind: 'segment', wall_id: 'south', segment_index: 0, t: 20, side: 'left' },
+      },
+      {
+        id: 'corners',
+        anchor1: { kind: 'face_end', wall_id: 'east', end: 'end', side: 'right' },
+        anchor2: { kind: 'face_end', wall_id: 'south', end: southFar, side: 'right' },
+      },
+      {
+        id: 'meet',
+        anchor1: { kind: 'face_end', wall_id: 'south', end: southMeet, side: 'left' },
+        anchor2: { kind: 'vertex', wall_id: 'east', vertex_index: 0 },
+      },
+    ])
+  }
+
+  const join: EditorCommand = { type: 'joinWalls', wallId: 'east', otherWallId: 'south' }
+
+  it('a join moves anchors onto the merged wall and frees a corner it dissolves', () => {
+    const before = cornerWithDimensions(false)
+    const after = run(before, join)
+
+    expect(anchorsOf(after)).toEqual([
+      [
+        { kind: 'vertex', wall_id: 'east', vertex_index: 2 },
+        { kind: 'segment', wall_id: 'east', segment_index: 1, t: 20, side: 'left' },
+      ],
+      [null, { kind: 'face_end', wall_id: 'east', end: 'end', side: 'right' }],
+      [null, { kind: 'vertex', wall_id: 'east', vertex_index: 0 }],
+    ])
+    expectSameAttachmentDrawing(before, after)
+  })
+
+  it('a join reversing the second wall measures from the other end and swaps its faces', () => {
+    const before = cornerWithDimensions(true)
+    const after = run(before, join)
+
+    expect(anchorsOf(after)).toEqual([
+      [
+        { kind: 'vertex', wall_id: 'east', vertex_index: 2 },
+        { kind: 'segment', wall_id: 'east', segment_index: 1, t: 60, side: 'right' },
+      ],
+      [null, { kind: 'face_end', wall_id: 'east', end: 'end', side: 'left' }],
+      [null, { kind: 'vertex', wall_id: 'east', vertex_index: 0 }],
+    ])
+    expectSameAttachmentDrawing(before, after)
+  })
+
+  it('a join inverts back to the anchors it rewrote', () => {
+    const before = cornerWithDimensions(true)
+    const result = executeCommand(before, join)
+
+    expect(canonical(revert(result.document, result.applied))).toEqual(canonical(before))
   })
 })

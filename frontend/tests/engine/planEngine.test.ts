@@ -10,6 +10,7 @@ import {
   makeCircuit,
   makeControlLink,
   makeDevice,
+  makeDimension,
   makeDocument,
   makeOpening,
   makeWall,
@@ -591,5 +592,60 @@ describe('replayCommands', () => {
 
     expect(replayed.document.openings).toEqual([makeOpening()])
     expect(replayed.applied).toHaveLength(1)
+  })
+})
+
+describe('dimension ends anchored to walls (spec S8)', () => {
+  /** A wall moved since its dimension was drawn, so the stored points are stale. */
+  function anchoredDocument(): PlanDocument {
+    return makeDocument({
+      walls: [
+        makeWall({
+          vertices: [
+            { x: 0, y: 24 },
+            { x: 144, y: 24 },
+          ],
+          thickness_in: 4,
+        }),
+      ],
+      dimensions: [
+        makeDimension({
+          id: 'anchored',
+          anchor1: { kind: 'vertex', wall_id: 'wall-1', vertex_index: 0 },
+          anchor2: { kind: 'face_end', wall_id: 'wall-1', end: 'end', side: 'left' },
+        }),
+        makeDimension({ id: 'free', p1: { x: 0, y: 60 }, p2: { x: 50, y: 60 } }),
+      ],
+    })
+  }
+
+  it('frees the ends anchored to a deleted wall where they were, in the same compound edit', () => {
+    const document = anchoredDocument()
+
+    const result = executeCommand(document, { type: 'removeWall', wallId: 'wall-1' })
+
+    expect(commandsOf(result.applied).map((command) => command.type)).toEqual([
+      'updateDimension',
+      'removeWall',
+    ])
+    expect(result.document.dimensions).toEqual([
+      makeDimension({ id: 'anchored', p1: { x: 0, y: 24 }, p2: { x: 144, y: 22 } }),
+      document.dimensions[1],
+    ])
+    expect(result.compound).toBe(true)
+    expect(revert(result.document, result.applied)).toEqual(document)
+  })
+
+  it('stores where an anchored end resolves whenever a dimension is written', () => {
+    const document = anchoredDocument()
+    const dimension = { ...document.dimensions[0], id: 'added' }
+
+    const added = executeCommand(document, { type: 'addDimension', dimension }).document
+
+    expect(added.dimensions[2]).toEqual({
+      ...dimension,
+      p1: { x: 0, y: 24 },
+      p2: { x: 144, y: 22 },
+    })
   })
 })
