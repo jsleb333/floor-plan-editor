@@ -335,6 +335,21 @@ records the joints a gesture's final geometry implies. The store wraps a
 compound edit in a single transaction and calls `adoptRelations` when the
 transaction commits.
 
+Two commands have no primitive reading at all: `splitWall` and `joinWalls`
+(spec S3). `engine/wallSplitJoin.ts` plans each one — `planSplitWall` /
+`planJoinWalls`, pure — into primitives (`updateWall`, `addWall`/`removeWall`,
+`removeJoints`/`addJoints`, `updateOpening`, `updateDevice`, `updateGuide`)
+that move nothing that is drawn: attachments are re-addressed to the piece and
+segment that contain them, relations and guides naming the wall are rewritten
+with ids re-derived from their new parties, and the split point gets the corner
+the coincidence pass would derive there, so the commit-time adoption finds
+nothing to add. A plan that would change the drawing is refused with a reason
+instead, which the engine reports in `EngineResult.refusals` and the UI shows
+before the click (the rules are in
+[WALL_NETWORK.md](WALL_NETWORK.md#12-split-and-join)). The new wall's id rides
+in the command (`newWallId`), as a reconnect's bridge wire ids do, so the
+engine stays deterministic.
+
 Undo/redo is **command-based with inverses computed at apply time** (not
 snapshots): each history entry stores the applied commands and their
 inverses; undo replays inverses in reverse. History is capped at 100 entries
@@ -396,6 +411,15 @@ Three pieces:
    Previews flow back out as computed props into overlay components
    (`WallToolOverlay.vue`, `DeviceToolOverlay.vue`, `SelectionOverlay.vue`)
    rendered in the canvas slot.
+
+Two picks are armed from the Inspector rather than the rail, and take the next
+canvas click before any tool does: a switch's control-link target (spec D6) and
+a wall's split point (`useWallSplitPick.ts`, spec S3; also armed with
+<kbd>K</kbd> under Select, Esc cancels). The split pick previews the cut in
+`WallSplitOverlay.vue` and says in the Inspector, before the click, when the
+engine would refuse it. <kbd>J</kbd> and the Inspector's "Join walls" merge two
+selected walls; both letters live in `WALL_ACTION_KEYS` (`tools.ts`), which a
+test keeps clear of every tool and mode letter.
 
 The full add-a-tool checklist is in
 [RECIPES.md](RECIPES.md#add-an-editor-tool).

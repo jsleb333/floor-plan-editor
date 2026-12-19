@@ -300,6 +300,11 @@ browser's own PNG export, which needs a browser.
 
 - `executeCommand` keeps today's recursion: a `removeWall` cascade routes each
   hosted device through the device cascade, so its wires and links go too.
+- `splitWall` and `joinWalls` exist only as engine commands: `applyCommand`
+  gives them no primitive meaning, so a `"primitive": true` batch ignores them.
+  When the engine refuses one (a cut through a door, walls that do not meet),
+  `apply` lists the reason under `Refused:` (`refusals` in `--json`) and the
+  rest of the batch still applies.
 - The constraint step needs the document _after_ the `updateWall`, so the engine
   applies commands as it expands them rather than expanding first.
 - `index` fields on `add*` commands stay optional; the CLI never needs them.

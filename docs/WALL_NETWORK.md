@@ -397,3 +397,67 @@ Enumerated now so they are cases in the resolver rather than later patches:
 - Moving a host wall with several attached ends — one propagation, one undo entry.
 - Hit-test tolerance at resolved ends, so clicking a mitre picks the wall the
   user sees.
+
+## 12. Split and join
+
+Spec S3's "split, joined" are two engine commands, `splitWall` and `joinWalls`,
+planned by `engine/wallSplitJoin.ts`. Both obey one rule: **the drawing does not
+change**. Wall bodies, outline strokes, openings, devices, wires and guides are
+where they were; only how the walls are recorded changes. A plan that would
+break the rule is refused with a reason rather than approximated, and the editor
+shows that reason before the click (the split pick's preview, the Inspector's
+join button).
+
+**Which joint holds two pieces together.** Two walls meeting end to end are a
+`corner`, whatever the angle, including dead straight: the coincidence pass
+claims coincident ends as a corner before the flush pass looks at them (§9), and
+a split records exactly the joint that pass would derive, id included
+(`cornerJointId`). Adoption at commit therefore finds nothing to add. A two-end
+corner reproduces `offsetPolyline`'s join of the same vertex in one chain — the
+mitre at an angle, two square caps meeting flush on a straight run — so the
+pieces draw as the wall did. `flush` stays what it is for: unequal thicknesses.
+
+**Split.** At an interior vertex, or `t` inches into a segment (a vertex is
+inserted there; `t` at either end is that end's vertex).
+
+- An open wall becomes two: the first keeps its id, the second takes the
+  command's `newWallId`. Both keep thickness, reference side and colour; each
+  keeps the locks of the segments it holds, and a locked segment cut in two
+  leaves both halves locked.
+- A **closed** wall becomes ONE open wall, same id, starting and ending at the
+  split point. Its ends coincide, so `wallSpine` still folds it into a ring and
+  it draws exactly as before; what changes is that those ends are now vertices
+  of their own, which a vertex drag can pull apart and a second split turns into
+  two walls with a corner at each meeting point. Two walls from one click would
+  need a second cut point the user never gave.
+- Openings and devices move to the piece and segment that contain their drawn
+  position (`t` clamped as drawn, then re-measured from the new segment start).
+  Tees and flush body parties hosted on the wall move to the piece their butting
+  end lands on; relations at the wall's far end follow it to the second piece;
+  surface and point guides follow their segment or end. Ids are re-derived from
+  the new parties (see the Phase 1 notes under §10).
+- Refused: a cut through an opening (a pocket door's cavity counts) or a device
+  footprint, which would re-clamp it; a vertex whose join bevels (past the 4×
+  mitre limit) or doubles back, where two walls would leave visible cap lines
+  across the wedge a chain draws clean; a point where another wall's free end
+  lies, which the derived corner would swallow; a wall end.
+
+**Join.** Two open walls whose ends share a two-end, mitred corner merge into the
+first; the second is removed.
+
+- The second is reversed first when it was drawn the other way. Everything
+  measured along it flips with it: `t` from the other end, attachment sides and
+  flush sides swap, a door's hinge and swing mirror, the reference side mirrors
+  (so `left` drawn east joins `right` drawn west — the same physical side).
+- The merged wall keeps the first wall's id and **colour**, even when the second
+  had a different override; the Inspector says so before the join. Refusing
+  would only make the user recolour one wall first.
+- The shared vertex stays, even on a straight run, so no segment changes length
+  and no lock or address needs merging. Splitting there later is free.
+- When the far ends meet too, the result is a closed wall.
+- A point guide anchored at an end that disappears becomes a free guide on the
+  same line, as deleting its wall would leave it.
+- Refused: different thickness or reference side; no shared corner; a third wall
+  at that corner; a `square` corner (a single chain always mitres); another
+  relation holding the ends that meet, or relating the two walls elsewhere
+  (merging would relate a wall to itself); a closed or folded wall.

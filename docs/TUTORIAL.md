@@ -143,7 +143,9 @@ exact-length checks.
 | 2 | task | Select a wall segment (Select tool, <kbd>V</kbd>) | `editor.selectedWallIds.size > 0` |
 | 3 | task | Set its exact length from the Inspector: make it 12' | `someSegment(doc, len => abs(len - 144) < EPS)` |
 | 4 | task | Lock that segment (padlock in the Inspector) | `doc.walls.some(w => w.locked_segments.length > 0)` |
-| 5 | task | Made a mistake? Undo it (<kbd>Ctrl+Z</kbd>) — anchor: top bar | event `undo` |
+| 5 | task | Split a wall: with it selected, press <kbd>K</kbd> and click where it splits, or use a vertex button under "Split" in the Inspector — the drawing does not change, the wall becomes two connected walls (a closed wall opens instead) | event `command` `splitWall`, and `doc !== entry` (a refused split changes nothing) |
+| 6 | task | Join them back: select both pieces (Shift-click) and press <kbd>J</kbd>, or "Join walls" in the Inspector | event `command` `joinWalls`, and `doc.walls.length < entry.walls.length` |
+| 7 | task | Made a mistake? Undo it (<kbd>Ctrl+Z</kbd>) — anchor: top bar | event `undo` |
 
 ### Chapter 4 — Doors, windows, stairs
 
