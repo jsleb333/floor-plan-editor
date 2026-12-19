@@ -138,6 +138,7 @@ cd frontend
 npm run lint     # eslint
 npm run format   # prettier
 npm run test     # vitest
+npm run plan -- --help   # plan CLI: show, validate, render and edit plans (docs/RECIPES.md)
 npm run build    # type-check (vue-tsc) + production build
 ```
 

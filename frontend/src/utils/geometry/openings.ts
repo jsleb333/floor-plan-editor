@@ -92,6 +92,11 @@ export function wallSegmentSpan(wall: Wall, segmentIndex: number): WallSegmentSp
   return { a, b, lengthIn: distance(a, b) }
 }
 
+/** Default door width (spec S4): the common Québec residential interior door. */
+export const DEFAULT_DOOR_WIDTH_IN = 30
+/** Default window width (spec S5). */
+export const DEFAULT_WINDOW_WIDTH_IN = 36
+
 /**
  * Clamps an opening centre so the whole opening stays within its segment
  * (spec §4.2: attachments clamp, nothing floats). A segment shorter than the

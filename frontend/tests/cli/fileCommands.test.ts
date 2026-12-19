@@ -167,6 +167,40 @@ describe('plan CLI on a plan file', () => {
     expect((await readPlanFileDocument(planFile)).walls.map((wall) => wall.id)).toEqual(['wall-1'])
   })
 
+  it('passes a device removal its wire option, reconnecting what the device joined', async () => {
+    await writePlanFile(
+      planFile,
+      'Chain',
+      makeDocument({
+        walls: [makeWall()],
+        devices: [
+          makeDevice({ id: 'panel', type: 'panel', attachment: null, position: { x: 0, y: 40 } }),
+          makeDevice({ id: 'middle' }),
+          makeDevice({
+            id: 'end',
+            attachment: { wall_id: 'wall-1', segment_index: 0, t: 100, side: 'left' },
+          }),
+        ],
+        circuits: [makeCircuit()],
+        wires: [
+          makeWire({ id: 'first', from_device_id: 'panel', to_device_id: 'middle' }),
+          makeWire({ id: 'second', from_device_id: 'middle', to_device_id: 'end' }),
+        ],
+      }),
+    )
+    const batch = await writeBatch('bridge.json', [
+      { type: 'removeDevice', deviceId: 'middle', wires: 'reconnect', bridgeWireIds: ['bridge'] },
+    ])
+
+    const outcome = await runCli(['apply', planFile, batch])
+
+    expect(outcome.status).toBe(0)
+    const wires = (await readPlanFileDocument(planFile)).wires
+    expect(wires.map((wire) => [wire.id, wire.from_device_id, wire.to_device_id])).toEqual([
+      ['bridge', 'panel', 'end'],
+    ])
+  })
+
   it('reads the batch from standard input', async () => {
     const stdin = JSON.stringify({ commands: [{ type: 'removeWire', wireId: 'feed' }] })
 
@@ -187,6 +221,25 @@ describe('plan CLI on a plan file', () => {
 
     expect(outcome.status).toBe(1)
     expect(outcome.stderr).toContain('commands.1.wall.vertices')
+    expect(await readFile(planFile, 'utf-8')).toBe(before)
+  })
+
+  it('rejects a value the schema would quietly repair, and a field it would drop', async () => {
+    const before = await readFile(planFile, 'utf-8')
+    const batch = await writeBatch('typos.json', [
+      {
+        type: 'updateCircuit',
+        circuitId: 'circuit-1',
+        circuit: { ...makeCircuit(), voltage_v: 999 },
+      },
+      { type: 'addWall', wall: { ...makeWall({ id: 'w2' }), thickness: 6 } },
+    ])
+
+    const outcome = await runCli(['apply', planFile, batch])
+
+    expect(outcome.status).toBe(1)
+    expect(outcome.stderr).toContain('commands.0.circuit.voltage_v: 999 is not allowed')
+    expect(outcome.stderr).toContain('commands.1.wall.thickness: is not a field of this command')
     expect(await readFile(planFile, 'utf-8')).toBe(before)
   })
 

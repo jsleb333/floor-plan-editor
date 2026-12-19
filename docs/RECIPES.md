@@ -120,6 +120,9 @@ first — `useDimensionTool.ts` (two-click) or `useStairsTool.ts`
      [Add a plan schema migration](#add-a-plan-schema-migration) too;
    - `frontend/src/engine/commands.ts`: `add/update/removeFoo` variants in
      `EditorCommand`, handled in `applyCommand` and `invertCommand`;
+   - `frontend/src/engine/commandSchema.ts`: a schema per new variant and
+     field, so the plan CLI accepts it (the build fails until every variant
+     and field has one);
    - `frontend/src/engine/planEngine.ts`: cascade rules in `executeCommand`
      if other elements can reference it;
    - `frontend/src/stores/editor.ts`: `updateKeyOf` for the update variant;
@@ -130,3 +133,53 @@ first — `useDimensionTool.ts` (two-click) or `useStairsTool.ts`
 7. **Tests** — `frontend/tests/composables/useFooTool.test.ts` driving the
    composable headlessly (see `useWireTool.test.ts` for the pattern:
    construct with plain refs, call `setCursor`/`onClick`, assert commits).
+
+## Edit a plan from the terminal
+
+The plan CLI reads, edits, validates and renders plans under the editor's own
+rules (cascades, wall constraints, joint adoption), without a browser. Design
+and limits: [PLAN_ENGINE_CLI.md](PLAN_ENGINE_CLI.md). Run it from `frontend/`;
+`npm run plan -- --help` lists every command and option.
+
+1. **Pick the plan.** A backend plan is named by its id, a unique id prefix or
+   its exact name, and needs the backend running (`poe api`). A path ending in
+   `.json` is a plan file in the editor's JSON export format: export a plan
+   from the editor, or start one with `npm run plan -- create Basement --out basement.json`.
+   Plans in the browser build's IndexedDB are reached the same way: export,
+   edit the file, import.
+2. **Read it.** `show <plan>` lists every element with its id (lengths in
+   inches, y growing down), and says which face of each closed wall is left.
+   `validate <plan>` lists the circuit findings the editor shows.
+3. **Edit it.** The shortcut commands build elements the way the editor's
+   tools do:
+
+   ```bash
+   npm run plan -- wall add basement.json --points "0,0 240,0 240,180 0,180" --closed --id shell
+   npm run plan -- device add basement.json --type panel --wall shell --segment 3 --at 90 --id panel
+   npm run plan -- device add basement.json --type outlet --wall shell --segment 0 --at 60 --id o1
+   npm run plan -- device add basement.json --type outlet --wall shell --segment 0 --at 180 --id o2
+   npm run plan -- circuit add basement.json --name Outlets --breaker 15
+   npm run plan -- wire add basement.json --circuit Outlets --chain panel,o1,o2
+   ```
+
+   `--at` is where the element's centre sits, in inches from the start
+   vertex of the wall segment; `--side`/`--swing` take `inside`/`outside`
+   on a closed wall. Anything else goes through `apply <plan> <batch.json>`
+   with raw `EditorCommand`s (or `-` to read them from stdin); a batch is one
+   transaction, and a typo in it is refused rather than repaired.
+4. **Check it.** `render <plan> --out plan.png` draws the editor's SVG export
+   (`.svg` writes it as is).
+
+Every edit takes `--dry-run` (report, save nothing) and `--inverse-out
+<file>` (write the batch that undoes it, applied with `apply`). Before
+experimenting on a real plan, duplicate it in the editor. Do not edit a plan
+the editor has open: its next autosave conflicts, reloads the CLI's version
+and drops the last couple of seconds of editor edits. Reload the editor after
+a CLI edit.
+
+To add a CLI command: a module in `frontend/cli/commands/` registered in
+`COMMANDS` (`cli/run.ts`) and the usage text; an edit builds its commands in
+a pure function (see `cli/shortcuts.ts`) and hands them to `editPlan`
+(`cli/editPlan.ts`), which applies, checks, saves and reports. Test it under
+`frontend/tests/cli/` with `// @vitest-environment node` and the `runCli`
+helper, on a temporary plan file.

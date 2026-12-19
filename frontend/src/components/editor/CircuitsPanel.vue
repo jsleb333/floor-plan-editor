@@ -18,11 +18,10 @@ import { useEditorStore } from '@/stores/editor'
 import { useLayersStore } from '@/stores/layers'
 import type { CircuitAxis } from '@/stores/layers'
 import type { Circuit, CircuitLoad } from '@/types/plan'
+import { NEW_CIRCUIT_BREAKER_A, NEW_CIRCUIT_VOLTAGE_V } from '@/utils/circuits'
 
 /** Breaker ratings offered when creating or editing a circuit (spec C1). */
 const BREAKER_RATINGS: readonly number[] = [15, 20, 30, 40]
-const NEW_CIRCUIT_BREAKER_A = 15
-const NEW_CIRCUIT_VOLTAGE_V = 120
 
 /**
  * The two independent visibility toggles every circuit row carries (spec C6) —
