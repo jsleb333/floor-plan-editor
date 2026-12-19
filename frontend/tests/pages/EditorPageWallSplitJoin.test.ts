@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { getPlan } from '@/persistence/plans'
+import ViewportCanvas from '@/components/editor/ViewportCanvas.vue'
 import EditorPage from '@/pages/EditorPage.vue'
 import { useEditorStore } from '@/stores/editor'
 import { deriveJoints } from '@/utils/geometry'
@@ -100,6 +101,29 @@ describe('EditorPage wall split and join (spec S3)', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Pick a point on the wall')
     expect(store.selectedWallIds.has('l')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('previews the cut under the cursor once armed, and splits there on click', async () => {
+    const { wrapper, store } = await mountEditor()
+    store.select([{ kind: 'wall', id: 'l' }])
+    await flushPromises()
+    press('k')
+    const canvas = wrapper.findComponent(ViewportCanvas)
+
+    canvas.vm.$emit('cursor-move', { x: 60, y: 1 })
+    await flushPromises()
+    expect(wrapper.find('g[aria-label="Split point"]').exists()).toBe(true)
+
+    canvas.vm.$emit('canvas-press', { x: 60, y: 1 }, { shift: false, alt: false })
+    await flushPromises()
+
+    expect(store.document?.walls).toHaveLength(3)
+    expect(store.document?.walls[0].vertices).toEqual([
+      { x: 0, y: 0 },
+      { x: 60, y: 0 },
+    ])
+    expect(wrapper.find('g[aria-label="Split point"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
