@@ -97,8 +97,10 @@ export interface UnderlayEmbed extends UnderlayPixelSize {
 export interface SvgExportOptions {
   /** Embed the underlay image group (spec U4); requires `underlay` to be resolved. */
   includeUnderlay?: boolean
-  /** Emit the labels + dimensions group (spec X4). Defaults to true. */
-  includeAnnotations?: boolean
+  /** Emit the room labels into the annotations group (spec X4). Defaults to true. */
+  includeLabels?: boolean
+  /** Emit the dimension annotations into the annotations group (spec X4). Defaults to true. */
+  includeDimensions?: boolean
   /**
    * Emit the custom guides group (spec S9/X4). Defaults to FALSE: guides are
    * working geometry, like the underlay. Included guides are clipped to the
@@ -387,7 +389,9 @@ function contentBounds(
   document: PlanDocument,
   wallsById: ReadonlyMap<string, Wall>,
   network: ResolvedNetwork,
-  options: Required<Pick<SvgExportOptions, 'includeUnderlay' | 'includeAnnotations'>>,
+  options: Required<
+    Pick<SvgExportOptions, 'includeUnderlay' | 'includeLabels' | 'includeDimensions'>
+  >,
   underlay: UnderlayPixelSize | null,
 ): Bounds | null {
   let bounds: Bounds | null = null
@@ -416,7 +420,7 @@ function contentBounds(
     const to = wireEndpoint(devicesById.get(wire.to_device_id), document.walls)
     if (from && to) bounds = mergeBounds(bounds, [from, ...wire.control_points, to])
   }
-  if (options.includeAnnotations) {
+  if (options.includeLabels) {
     for (const label of document.labels) {
       const b = labelBounds(label)
       bounds = mergeBounds(bounds, [
@@ -424,6 +428,8 @@ function contentBounds(
         { x: b.maxX, y: b.maxY },
       ])
     }
+  }
+  if (options.includeDimensions) {
     for (const dimension of document.dimensions) {
       const layout = dimensionLayout(dimension)
       if (layout)
@@ -460,7 +466,7 @@ export function planContentBounds(
     document,
     wallsById,
     wallNetworkOf(document),
-    { includeUnderlay: underlaySize !== null, includeAnnotations: true },
+    { includeUnderlay: underlaySize !== null, includeLabels: true, includeDimensions: true },
     underlaySize,
   )
 }
@@ -507,7 +513,8 @@ export function planViewBox(document: PlanDocument, options: SvgExportOptions = 
       wallNetworkOf(document),
       {
         includeUnderlay: options.includeUnderlay ?? false,
-        includeAnnotations: options.includeAnnotations ?? true,
+        includeLabels: options.includeLabels ?? true,
+        includeDimensions: options.includeDimensions ?? true,
       },
       options.underlay ?? null,
     ) ?? EMPTY_BOUNDS
@@ -535,7 +542,8 @@ export function planViewBox(document: PlanDocument, options: SvgExportOptions = 
  */
 export function buildPlanSvg(document: PlanDocument, options: SvgExportOptions = {}): string {
   const includeUnderlay = options.includeUnderlay ?? false
-  const includeAnnotations = options.includeAnnotations ?? true
+  const includeLabels = options.includeLabels ?? true
+  const includeDimensions = options.includeDimensions ?? true
   const includeGuides = options.includeGuides ?? false
   const background = options.background === undefined ? EXPORT_CANVAS : options.background
   const underlayEmbed = options.underlay ?? null
@@ -600,14 +608,16 @@ export function buildPlanSvg(document: PlanDocument, options: SvgExportOptions =
     if (guides.length > 0) groups.push(`<g id="guides">${guides.join('')}</g>`)
   }
 
-  if (includeAnnotations) {
+  if (includeLabels || includeDimensions) {
     // Dimension texts honour the plan's display precision (spec §5.9 tier 2)
     // so the export matches the on-canvas annotations.
     const annotations = [
-      ...document.labels.map(renderLabel),
-      ...document.dimensions.flatMap((dimension) =>
-        renderDimension(dimension, document.display_precision_in ?? undefined),
-      ),
+      ...(includeLabels ? document.labels.map(renderLabel) : []),
+      ...(includeDimensions
+        ? document.dimensions.flatMap((dimension) =>
+            renderDimension(dimension, document.display_precision_in ?? undefined),
+          )
+        : []),
     ]
     groups.push(`<g id="annotations">${annotations.join('')}</g>`)
   }

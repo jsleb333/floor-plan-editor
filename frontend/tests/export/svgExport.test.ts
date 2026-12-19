@@ -440,9 +440,23 @@ describe('buildPlanSvg', () => {
     expect(svg).not.toContain('Réseau')
   })
 
-  it('excludes the annotations group when includeAnnotations is false', () => {
-    const svg = buildPlanSvg(makeRichDocument(), { includeAnnotations: false })
+  it('excludes the annotations group when both labels and dimensions are off', () => {
+    const svg = buildPlanSvg(makeRichDocument(), { includeLabels: false, includeDimensions: false })
     expect(svg).not.toContain('<g id="annotations">')
+  })
+
+  it('X4: dimensions and labels are exported independently', () => {
+    const document = makeRichDocument()
+    const all = buildPlanSvg(document)
+    const noDimensions = buildPlanSvg(document, { includeDimensions: false })
+    const noLabels = buildPlanSvg(document, { includeLabels: false })
+
+    const label = document.labels[0].text
+    expect(all).toContain(`>${label}<`)
+    expect(noDimensions).toContain(`>${label}<`)
+    expect(noLabels).not.toContain(`>${label}<`)
+    expect(noDimensions.length).toBeLessThan(all.length)
+    expect(noLabels).toContain('<g id="annotations">')
   })
 
   it('X4: guides are working geometry — excluded unless asked for (spec S9)', () => {

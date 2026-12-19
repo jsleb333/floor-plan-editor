@@ -36,7 +36,8 @@ const FORMATS: readonly ExportFormat[] = ['svg', 'png', 'json']
 
 const format = ref<ExportFormat>('svg')
 const includeUnderlay = ref(false)
-const includeAnnotations = ref(true)
+const includeLabels = ref(true)
+const includeDimensions = ref(true)
 const includeGuides = ref(false)
 const includeLegend = ref(true)
 const legendLanguage = ref<ExportLanguage>(preferredExportLanguage(navigator.languages ?? []))
@@ -78,7 +79,8 @@ async function resolveUnderlay(): Promise<UnderlayEmbed | null> {
 function sharedSvgOptions(underlay: UnderlayEmbed | null): SvgExportOptions {
   return {
     includeUnderlay: includeUnderlay.value && hasUnderlay.value,
-    includeAnnotations: includeAnnotations.value,
+    includeLabels: includeLabels.value,
+    includeDimensions: includeDimensions.value,
     includeGuides: includeGuides.value && hasGuides.value,
     circuitIds: circuitIdsOption(),
     underlay,
@@ -195,8 +197,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown, true))
 
           <template v-if="showLayerOptions">
             <label class="flex items-center gap-2 text-sm">
-              <input v-model="includeAnnotations" type="checkbox" class="accent-accent" />
-              Include dimensions &amp; labels
+              <input v-model="includeDimensions" type="checkbox" class="accent-accent" />
+              Include dimensions
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+              <input v-model="includeLabels" type="checkbox" class="accent-accent" />
+              Include room labels
             </label>
 
             <div>

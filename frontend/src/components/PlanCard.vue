@@ -46,7 +46,8 @@ function buildThumbnail(document: PlanDocument): ThumbnailState {
   if (!documentHasContent(document)) return { status: 'empty' }
   const svg = buildPlanSvg(document, {
     includeUnderlay: false,
-    includeAnnotations: false,
+    includeLabels: false,
+    includeDimensions: false,
     background: EXPORT_SURFACE,
   })
   return { status: 'ready', src: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` }
