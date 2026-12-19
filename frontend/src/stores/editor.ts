@@ -1,90 +1,38 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 
+import { applyCommand } from '@/engine/commands'
+import type { EditorCommand } from '@/engine/commands'
+import { adoptRelations, executeCommand, wallsTouchedBy } from '@/engine/planEngine'
+import type { EngineResult } from '@/engine/planEngine'
 import { getPlan, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
 import { ApiError } from '@/persistence/ports'
 import type { PlanMetadataPatch } from '@/persistence/plans'
 import { healJoints } from '@/schema/jointHealing'
 import type {
-  Circuit,
-  ControlLink,
   Device,
   Dimension,
   Guide,
-  Joint,
   Label,
   Opening,
   Plan,
   PlanDocument,
   Stairs,
   Underlay,
-  Viewport,
   Wall,
   Wire,
 } from '@/types/plan'
 import { pickNextCircuitColor } from '@/utils/circuits'
-import {
-  deriveJoints,
-  resolveGuideLine,
-  resolveGuideLines,
-  resolveWallNetwork,
-  solveConstraints,
-  wallIdsOf,
-  wallSegmentSpan,
-} from '@/utils/geometry'
+import { resolveGuideLines, resolveWallNetwork, wallSegmentSpan } from '@/utils/geometry'
 import type { GuideLine, ResolvedNetwork } from '@/utils/geometry'
-import type { PresetListName } from '@/utils/presetLists'
 import { DEFAULT_DISPLAY_PRECISION_IN } from '@/utils/units'
 
 const AUTOSAVE_DEBOUNCE_MS = 2000
 const HTTP_CONFLICT = 409
 /** Practical undo history depth (spec E3: >= 100 steps). */
 const HISTORY_LIMIT = 100
-/** Guides store their angle in degrees; the resolved geometry reports directions. */
-const RAD_TO_DEG = 180 / Math.PI
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error'
-
-/** The only way to change the plan document; grows one variant per mutating action. */
-export type EditorCommand =
-  | { type: 'setViewport'; viewport: Viewport }
-  | { type: 'setActiveTool'; toolId: string }
-  | { type: 'setActiveMode'; modeId: string }
-  | { type: 'setThicknessPresets'; presetsIn: number[] }
-  | { type: 'setDisplayPrecision'; precisionIn: number | null }
-  | { type: 'setPresetList'; name: PresetListName; valuesIn: number[] }
-  | { type: 'addWall'; wall: Wall; joints?: Joint[]; index?: number }
-  | { type: 'addJoints'; joints: Joint[] }
-  | { type: 'removeJoints'; jointIds: string[] }
-  | { type: 'updateWall'; wallId: string; wall: Wall }
-  | { type: 'removeWall'; wallId: string }
-  | { type: 'addGuide'; guide: Guide; index?: number }
-  | { type: 'updateGuide'; guideId: string; guide: Guide }
-  | { type: 'removeGuide'; guideId: string }
-  | { type: 'addOpening'; opening: Opening; index?: number }
-  | { type: 'updateOpening'; openingId: string; opening: Opening }
-  | { type: 'removeOpening'; openingId: string }
-  | { type: 'addStairs'; stairs: Stairs; index?: number }
-  | { type: 'updateStairs'; stairsId: string; stairs: Stairs }
-  | { type: 'removeStairs'; stairsId: string }
-  | { type: 'addLabel'; label: Label; index?: number }
-  | { type: 'updateLabel'; labelId: string; label: Label }
-  | { type: 'removeLabel'; labelId: string }
-  | { type: 'addDimension'; dimension: Dimension; index?: number }
-  | { type: 'updateDimension'; dimensionId: string; dimension: Dimension }
-  | { type: 'removeDimension'; dimensionId: string }
-  | { type: 'addDevice'; device: Device; index?: number }
-  | { type: 'updateDevice'; deviceId: string; device: Device }
-  | { type: 'removeDevice'; deviceId: string }
-  | { type: 'addCircuit'; circuit: Circuit; index?: number }
-  | { type: 'updateCircuit'; circuitId: string; circuit: Circuit }
-  | { type: 'removeCircuit'; circuitId: string }
-  | { type: 'addWire'; wire: Wire; index?: number }
-  | { type: 'updateWire'; wireId: string; wire: Wire }
-  | { type: 'removeWire'; wireId: string }
-  | { type: 'addControlLink'; link: ControlLink; index?: number }
-  | { type: 'removeControlLink'; linkId: string }
-  | { type: 'setUnderlay'; underlay: Underlay | null }
 
 /** Distance in inches a pasted/duplicated device is offset from its source (spec D3). */
 export const PASTE_OFFSET_IN = 12
@@ -114,312 +62,6 @@ export function selectionKeyOf(elementRef: ElementRef): string {
 interface HistoryEntry {
   commands: EditorCommand[]
   inverses: EditorCommand[]
-}
-
-function insertAt<T>(items: readonly T[], item: T, index: number | undefined): T[] {
-  const next = [...items]
-  next.splice(index ?? next.length, 0, item)
-  return next
-}
-
-function replaceById<T extends { id: string }>(items: readonly T[], id: string, item: T): T[] {
-  return items.map((existing) => (existing.id === id ? item : existing))
-}
-
-function removeById<T extends { id: string }>(items: readonly T[], id: string): T[] {
-  return items.filter((existing) => existing.id !== id)
-}
-
-/** Whether a guide's geometry is derived from the given wall (spec S9). */
-function guideAnchorsTo(guide: Guide, wallId: string): boolean {
-  switch (guide.kind) {
-    case 'surface':
-      return guide.wall_id === wallId
-    case 'point':
-      return guide.anchor.wall_id === wallId
-    case 'free':
-      return false
-  }
-}
-
-function applyCommand(document: PlanDocument, command: EditorCommand): PlanDocument {
-  switch (command.type) {
-    case 'setViewport':
-      return {
-        ...document,
-        viewport: {
-          center: { ...command.viewport.center },
-          zoom: command.viewport.zoom,
-        },
-      }
-    case 'setActiveTool':
-      return { ...document, active_tool: command.toolId }
-    case 'setActiveMode':
-      return { ...document, active_mode: command.modeId }
-    case 'setThicknessPresets':
-      return { ...document, thickness_presets_in: [...command.presetsIn] }
-    case 'setDisplayPrecision':
-      return { ...document, display_precision_in: command.precisionIn }
-    case 'setPresetList':
-      return {
-        ...document,
-        preset_lists: { ...document.preset_lists, [command.name]: [...command.valuesIn] },
-      }
-    case 'addWall':
-      return {
-        ...document,
-        walls: insertAt(document.walls, command.wall, command.index),
-        joints: [...document.joints, ...(command.joints ?? [])],
-      }
-    case 'updateWall':
-      return { ...document, walls: replaceById(document.walls, command.wallId, command.wall) }
-    case 'addJoints':
-      return { ...document, joints: [...document.joints, ...command.joints] }
-    case 'removeJoints': {
-      const dropped = new Set(command.jointIds)
-      return { ...document, joints: document.joints.filter((joint) => !dropped.has(joint.id)) }
-    }
-    case 'removeWall':
-      // A joint naming a wall that is gone would resolve to nothing; dropping
-      // them here keeps the graph a true description of the document.
-      return {
-        ...document,
-        walls: removeById(document.walls, command.wallId),
-        joints: document.joints.filter((joint) => !wallIdsOf(joint).includes(command.wallId)),
-      }
-    case 'addGuide':
-      return { ...document, guides: insertAt(document.guides, command.guide, command.index) }
-    case 'updateGuide':
-      return { ...document, guides: replaceById(document.guides, command.guideId, command.guide) }
-    case 'removeGuide':
-      return { ...document, guides: removeById(document.guides, command.guideId) }
-    case 'addOpening':
-      return { ...document, openings: insertAt(document.openings, command.opening, command.index) }
-    case 'updateOpening':
-      return {
-        ...document,
-        openings: replaceById(document.openings, command.openingId, command.opening),
-      }
-    case 'removeOpening':
-      return { ...document, openings: removeById(document.openings, command.openingId) }
-    case 'addStairs':
-      return { ...document, stairs: insertAt(document.stairs, command.stairs, command.index) }
-    case 'updateStairs':
-      return { ...document, stairs: replaceById(document.stairs, command.stairsId, command.stairs) }
-    case 'removeStairs':
-      return { ...document, stairs: removeById(document.stairs, command.stairsId) }
-    case 'addLabel':
-      return { ...document, labels: insertAt(document.labels, command.label, command.index) }
-    case 'updateLabel':
-      return { ...document, labels: replaceById(document.labels, command.labelId, command.label) }
-    case 'removeLabel':
-      return { ...document, labels: removeById(document.labels, command.labelId) }
-    case 'addDimension':
-      return {
-        ...document,
-        dimensions: insertAt(document.dimensions, command.dimension, command.index),
-      }
-    case 'updateDimension':
-      return {
-        ...document,
-        dimensions: replaceById(document.dimensions, command.dimensionId, command.dimension),
-      }
-    case 'removeDimension':
-      return { ...document, dimensions: removeById(document.dimensions, command.dimensionId) }
-    case 'addDevice':
-      return { ...document, devices: insertAt(document.devices, command.device, command.index) }
-    case 'updateDevice':
-      return {
-        ...document,
-        devices: replaceById(document.devices, command.deviceId, command.device),
-      }
-    case 'removeDevice':
-      return { ...document, devices: removeById(document.devices, command.deviceId) }
-    case 'addCircuit':
-      return { ...document, circuits: insertAt(document.circuits, command.circuit, command.index) }
-    case 'updateCircuit':
-      return {
-        ...document,
-        circuits: replaceById(document.circuits, command.circuitId, command.circuit),
-      }
-    case 'removeCircuit':
-      return { ...document, circuits: removeById(document.circuits, command.circuitId) }
-    case 'addWire':
-      return { ...document, wires: insertAt(document.wires, command.wire, command.index) }
-    case 'updateWire':
-      return { ...document, wires: replaceById(document.wires, command.wireId, command.wire) }
-    case 'removeWire':
-      return { ...document, wires: removeById(document.wires, command.wireId) }
-    case 'addControlLink':
-      return {
-        ...document,
-        control_links: insertAt(document.control_links, command.link, command.index),
-      }
-    case 'removeControlLink':
-      return {
-        ...document,
-        control_links: removeById(document.control_links, command.linkId),
-      }
-    case 'setUnderlay':
-      return { ...document, underlay: command.underlay }
-  }
-}
-
-/**
- * Inverse of `command` against the document it is ABOUT to be applied to.
- * `null` marks a valid but non-undoable command (viewport, active mode/tool
- * and plan-settings changes save but never enter the history, spec E3/P4/§5.9);
- * `undefined` marks a no-op whose target is missing, which the caller must
- * skip entirely.
- */
-function invertCommand(
-  document: PlanDocument,
-  command: EditorCommand,
-): EditorCommand | null | undefined {
-  switch (command.type) {
-    case 'setViewport':
-      return null
-    case 'setActiveTool':
-      return null
-    case 'setActiveMode':
-      return null
-    case 'setThicknessPresets':
-      return null
-    case 'setDisplayPrecision':
-      return null
-    case 'setPresetList':
-      return null
-    case 'addWall':
-      return { type: 'removeWall', wallId: command.wall.id }
-    case 'addJoints':
-      return { type: 'removeJoints', jointIds: command.joints.map((joint) => joint.id) }
-    case 'removeJoints': {
-      const dropped = new Set(command.jointIds)
-      return { type: 'addJoints', joints: document.joints.filter((joint) => dropped.has(joint.id)) }
-    }
-    case 'updateWall': {
-      const previous = document.walls.find((wall) => wall.id === command.wallId)
-      if (!previous) return undefined
-      return { type: 'updateWall', wallId: command.wallId, wall: previous }
-    }
-    case 'removeWall': {
-      const index = document.walls.findIndex((wall) => wall.id === command.wallId)
-      if (index === -1) return undefined
-      return {
-        type: 'addWall',
-        wall: document.walls[index],
-        joints: document.joints.filter((joint) => wallIdsOf(joint).includes(command.wallId)),
-        index,
-      }
-    }
-    case 'addGuide':
-      return { type: 'removeGuide', guideId: command.guide.id }
-    case 'updateGuide': {
-      const previous = document.guides.find((guide) => guide.id === command.guideId)
-      if (!previous) return undefined
-      return { type: 'updateGuide', guideId: command.guideId, guide: previous }
-    }
-    case 'removeGuide': {
-      const index = document.guides.findIndex((guide) => guide.id === command.guideId)
-      if (index === -1) return undefined
-      return { type: 'addGuide', guide: document.guides[index], index }
-    }
-    case 'addOpening':
-      return { type: 'removeOpening', openingId: command.opening.id }
-    case 'updateOpening': {
-      const previous = document.openings.find((opening) => opening.id === command.openingId)
-      if (!previous) return undefined
-      return { type: 'updateOpening', openingId: command.openingId, opening: previous }
-    }
-    case 'removeOpening': {
-      const index = document.openings.findIndex((opening) => opening.id === command.openingId)
-      if (index === -1) return undefined
-      return { type: 'addOpening', opening: document.openings[index], index }
-    }
-    case 'addStairs':
-      return { type: 'removeStairs', stairsId: command.stairs.id }
-    case 'updateStairs': {
-      const previous = document.stairs.find((stairs) => stairs.id === command.stairsId)
-      if (!previous) return undefined
-      return { type: 'updateStairs', stairsId: command.stairsId, stairs: previous }
-    }
-    case 'removeStairs': {
-      const index = document.stairs.findIndex((stairs) => stairs.id === command.stairsId)
-      if (index === -1) return undefined
-      return { type: 'addStairs', stairs: document.stairs[index], index }
-    }
-    case 'addLabel':
-      return { type: 'removeLabel', labelId: command.label.id }
-    case 'updateLabel': {
-      const previous = document.labels.find((label) => label.id === command.labelId)
-      if (!previous) return undefined
-      return { type: 'updateLabel', labelId: command.labelId, label: previous }
-    }
-    case 'removeLabel': {
-      const index = document.labels.findIndex((label) => label.id === command.labelId)
-      if (index === -1) return undefined
-      return { type: 'addLabel', label: document.labels[index], index }
-    }
-    case 'addDimension':
-      return { type: 'removeDimension', dimensionId: command.dimension.id }
-    case 'updateDimension': {
-      const previous = document.dimensions.find((dimension) => dimension.id === command.dimensionId)
-      if (!previous) return undefined
-      return { type: 'updateDimension', dimensionId: command.dimensionId, dimension: previous }
-    }
-    case 'removeDimension': {
-      const index = document.dimensions.findIndex(
-        (dimension) => dimension.id === command.dimensionId,
-      )
-      if (index === -1) return undefined
-      return { type: 'addDimension', dimension: document.dimensions[index], index }
-    }
-    case 'addDevice':
-      return { type: 'removeDevice', deviceId: command.device.id }
-    case 'updateDevice': {
-      const previous = document.devices.find((device) => device.id === command.deviceId)
-      if (!previous) return undefined
-      return { type: 'updateDevice', deviceId: command.deviceId, device: previous }
-    }
-    case 'removeDevice': {
-      const index = document.devices.findIndex((device) => device.id === command.deviceId)
-      if (index === -1) return undefined
-      return { type: 'addDevice', device: document.devices[index], index }
-    }
-    case 'addCircuit':
-      return { type: 'removeCircuit', circuitId: command.circuit.id }
-    case 'updateCircuit': {
-      const previous = document.circuits.find((circuit) => circuit.id === command.circuitId)
-      if (!previous) return undefined
-      return { type: 'updateCircuit', circuitId: command.circuitId, circuit: previous }
-    }
-    case 'removeCircuit': {
-      const index = document.circuits.findIndex((circuit) => circuit.id === command.circuitId)
-      if (index === -1) return undefined
-      return { type: 'addCircuit', circuit: document.circuits[index], index }
-    }
-    case 'addWire':
-      return { type: 'removeWire', wireId: command.wire.id }
-    case 'updateWire': {
-      const previous = document.wires.find((wire) => wire.id === command.wireId)
-      if (!previous) return undefined
-      return { type: 'updateWire', wireId: command.wireId, wire: previous }
-    }
-    case 'removeWire': {
-      const index = document.wires.findIndex((wire) => wire.id === command.wireId)
-      if (index === -1) return undefined
-      return { type: 'addWire', wire: document.wires[index], index }
-    }
-    case 'addControlLink':
-      return { type: 'removeControlLink', linkId: command.link.id }
-    case 'removeControlLink': {
-      const index = document.control_links.findIndex((link) => link.id === command.linkId)
-      if (index === -1) return undefined
-      return { type: 'addControlLink', link: document.control_links[index], index }
-    }
-    case 'setUnderlay':
-      return { type: 'setUnderlay', underlay: document.underlay }
-  }
 }
 
 /**
@@ -688,143 +330,38 @@ export const useEditorStore = defineStore('editor', () => {
     pushEntry({ commands: [command], inverses: [inverse] })
   }
 
-  function applySingle(command: EditorCommand): void {
-    if (!document.value) return
-    const inverse = invertCommand(document.value, command)
-    if (inverse === undefined) return
-    document.value = applyCommand(document.value, command)
+  /**
+   * Swaps in the document an engine call produced, records each applied command
+   * with its inverse (in the open transaction, if any) and schedules the
+   * autosave. An engine call that applied nothing changes nothing.
+   */
+  function applyResult(result: EngineResult): void {
+    if (result.applied.length === 0) return
+    document.value = result.document
     documentVersion.value += 1
-    if (inverse !== null) record(command, inverse)
+    for (const { command, inverse } of result.applied) {
+      if (inverse !== null) record(command, inverse)
+    }
     pruneSelection()
     scheduleSave()
   }
 
   /**
-   * The guides anchored to `wallId`, rewritten as FREE guides on the exact line
-   * they occupy right now (spec S9).
-   *
-   * Deleting a wall must neither take its construction lines with it — the user
-   * placed them deliberately, and they often outlive the wall they were measured
-   * from — nor leave them naming a wall the document no longer contains. Keeping
-   * the world line and dropping the relation is the only outcome that is both.
-   * A guide whose anchor is ALREADY broken resolves to nothing and is left
-   * untouched: there is no line to preserve.
+   * Applies `command` through the plan engine. A compound edit (a cascade, or a
+   * reshaped wall and the neighbours it pulls along) lands as ONE undo step: in
+   * the caller's transaction when one is open, else in its own.
    */
-  function guidesFreedBy(wallId: string): Guide[] {
-    const current = document.value
-    if (!current) return []
-    const network = wallNetwork.value
-    const freed: Guide[] = []
-    for (const guide of current.guides) {
-      if (!guideAnchorsTo(guide, wallId)) continue
-      const line = resolveGuideLine(guide, current.walls, network)
-      if (!line) continue
-      freed.push({
-        id: guide.id,
-        kind: 'free',
-        origin: { ...line.point },
-        angle_deg: Math.atan2(line.dir.y, line.dir.x) * RAD_TO_DEG,
-      })
-    }
-    return freed
-  }
-
   function mutate(command: EditorCommand): void {
     if (!document.value) return
-    if (command.type === 'removeWall') {
-      // Removing a wall cascades to its openings AND its attached devices
-      // (spec §4.2: nothing floats), coalesced into ONE undo step with the
-      // wall removal itself. Device removals route back through mutate so their
-      // own wire/link cascades run too. Guides anchored to the wall are the one
-      // exception: they degrade instead of dying with it.
-      const hostedOpenings = document.value.openings.filter(
-        (opening) => opening.wall_id === command.wallId,
-      )
-      const hostedDevices = document.value.devices.filter(
-        (device) => device.attachment?.wall_id === command.wallId,
-      )
-      const freedGuides = guidesFreedBy(command.wallId)
-      if (hostedOpenings.length > 0 || hostedDevices.length > 0 || freedGuides.length > 0) {
-        const ownTransaction = transaction === null
-        if (ownTransaction) beginTransaction()
-        for (const opening of hostedOpenings) {
-          applySingle({ type: 'removeOpening', openingId: opening.id })
-        }
-        for (const device of hostedDevices) {
-          mutate({ type: 'removeDevice', deviceId: device.id })
-        }
-        for (const guide of freedGuides) {
-          applySingle({ type: 'updateGuide', guideId: guide.id, guide })
-        }
-        applySingle(command)
-        if (ownTransaction) commitTransaction()
-        return
-      }
-    }
-    if (command.type === 'removeDevice') {
-      // Removing a device cascades to every wire touching it and every control
-      // link referencing it (spec W5), coalesced into ONE undo step.
-      const touchingWires = document.value.wires.filter(
-        (wire) =>
-          wire.from_device_id === command.deviceId || wire.to_device_id === command.deviceId,
-      )
-      const referencingLinks = document.value.control_links.filter(
-        (link) => link.switch_id === command.deviceId || link.target_id === command.deviceId,
-      )
-      if (touchingWires.length > 0 || referencingLinks.length > 0) {
-        const ownTransaction = transaction === null
-        if (ownTransaction) beginTransaction()
-        for (const wire of touchingWires) applySingle({ type: 'removeWire', wireId: wire.id })
-        for (const link of referencingLinks) {
-          applySingle({ type: 'removeControlLink', linkId: link.id })
-        }
-        applySingle(command)
-        if (ownTransaction) commitTransaction()
-        return
-      }
-    }
-    if (command.type === 'removeCircuit') {
-      // Removing a circuit cascades to its wires (spec C1/§5.6), coalesced into
-      // ONE undo step.
-      const circuitWires = document.value.wires.filter(
-        (wire) => wire.circuit_id === command.circuitId,
-      )
-      if (circuitWires.length > 0) {
-        const ownTransaction = transaction === null
-        if (ownTransaction) beginTransaction()
-        for (const wire of circuitWires) applySingle({ type: 'removeWire', wireId: wire.id })
-        applySingle(command)
-        if (ownTransaction) commitTransaction()
-        return
-      }
-    }
-    if (command.type === 'updateWall') {
-      // Reshaping a wall pulls its relations back into truth (spec S1b/S3a): the
-      // neighbours a corner, T or shared surface binds to it move to suit, in
-      // ONE undo step with the edit itself. The document stays the truth about
-      // where every wall is, so nothing downstream needs a correction pass
-      // (docs/WALL_NETWORK.md section 5).
-      const ownTransaction = transaction === null
-      if (ownTransaction) beginTransaction()
-      applySingle(command)
-      applyConstraints([command.wallId])
-      if (ownTransaction) commitTransaction()
+    const result = executeCommand(document.value, command)
+    if (!result.compound) {
+      applyResult(result)
       return
     }
-    applySingle(command)
-  }
-
-  /**
-   * Restores the wall relations disturbed by an edit to `seedWallIds`, as
-   * further `updateWall` commands inside the caller's transaction.
-   */
-  function applyConstraints(seedWallIds: readonly string[]): void {
-    const current = document.value
-    if (!current) return
-    const solution = solveConstraints(current.walls, current.joints, seedWallIds)
-    for (const [wallId, wall] of solution.moved) {
-      applySingle({ type: 'updateWall', wallId, wall })
-    }
+    const ownTransaction = transaction === null
+    if (ownTransaction) beginTransaction()
+    applyResult(result)
+    if (ownTransaction) commitTransaction()
   }
 
   /** Starts coalescing mutations into a single undo step (no-op when one is open). */
@@ -843,40 +380,12 @@ export const useEditorStore = defineStore('editor', () => {
    */
   function commitTransaction(): void {
     if (!transaction) return
-    adoptNewRelations(wallsTouchedBy(transaction.commands))
+    if (document.value) {
+      applyResult(adoptRelations(document.value, wallsTouchedBy(transaction.commands)))
+    }
     const entry = transaction
     transaction = null
     if (entry.commands.length > 0) pushEntry(entry)
-  }
-
-  /** Wall ids any command in the batch created or reshaped. */
-  function wallsTouchedBy(commands: readonly EditorCommand[]): string[] {
-    const ids = new Set<string>()
-    for (const command of commands) {
-      if (command.type === 'updateWall') ids.add(command.wallId)
-      else if (command.type === 'addWall') ids.add(command.wall.id)
-    }
-    return [...ids]
-  }
-
-  /**
-   * Records relations the edited geometry now implies but the document does not
-   * yet hold — a wall dragged onto another one becomes attached to it.
-   *
-   * Merge only: a relation the derivation no longer sees is left in place, since
-   * keeping connected walls connected is the point (spec S3) and the solver is
-   * what re-satisfies it. Ids are derived from the parties, so a relation the
-   * document already has is recognised rather than duplicated.
-   */
-  function adoptNewRelations(touchedWallIds: readonly string[]): void {
-    const current = document.value
-    if (!current || touchedWallIds.length === 0) return
-    const touched = new Set(touchedWallIds)
-    const known = new Set(current.joints.map((joint) => joint.id))
-    const added = deriveJoints(current.walls).filter(
-      (joint) => !known.has(joint.id) && wallIdsOf(joint).some((id) => touched.has(id)),
-    )
-    if (added.length > 0) applySingle({ type: 'addJoints', joints: added })
   }
 
   /** Reverts every mutation of the open transaction and discards it. */

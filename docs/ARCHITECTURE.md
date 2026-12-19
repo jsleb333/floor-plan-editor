@@ -308,10 +308,19 @@ one geometry source.
 
 All document changes flow through `editorStore.mutate(command)`.
 `EditorCommand` is a discriminated union — `setViewport`, `setUnderlay`, and
-`add/update/remove` per element kind. `mutate` applies cascade rules as a
-single transaction (removing a wall removes its openings and attached
-devices; removing a device removes its wires and control links; removing a
-circuit removes its wires).
+`add/update/remove` per element kind — defined with the primitive
+`applyCommand`/`invertCommand` in `frontend/src/engine/commands.ts`.
+
+The rules that keep an edit consistent live in the **plan engine**,
+`frontend/src/engine/planEngine.ts`: pure functions with no Vue, Pinia or
+persistence, so they run outside the editor too.
+`executeCommand` applies cascade rules (removing a wall removes its openings
+and attached devices; removing a device removes its wires and control links;
+removing a circuit removes its wires) and the wall constraint step, and
+returns the primitive commands applied with their inverses. `adoptRelations`
+records the joints a gesture's final geometry implies. The store wraps a
+compound edit in a single transaction and calls `adoptRelations` when the
+transaction commits.
 
 Undo/redo is **command-based with inverses computed at apply time** (not
 snapshots): each history entry stores the applied commands and their

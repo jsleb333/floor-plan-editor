@@ -29,6 +29,7 @@ frontend/src/
   api/           # Centralized fetch client, one module per domain
   persistence/   # Storage ports + REST and IndexedDB adapters (chosen at build time)
   schema/        # Zod document schemas, schema version and migrations
+  engine/        # Plan engine: commands, cascades, wall constraints (pure, no Vue)
   types/         # Shared TypeScript domain types
   pages/         # Route-level components
   components/    # Editor + panel components
@@ -194,6 +195,8 @@ frontend/src/
                        # (IndexedDB) adapters; the backend is picked at build
                        # time from `VITE_PERSISTENCE`
   schema/              # Zod document schemas, schema version and migrations
+  engine/              # Plan engine: commands and editing rules, pure (no Vue,
+                       # Pinia or persistence) so it also runs outside the editor
   types/               # Shared TypeScript interfaces and types
   pages/               # Route-level components (one per route)
   components/          # Reusable UI components

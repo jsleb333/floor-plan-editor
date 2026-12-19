@@ -118,10 +118,12 @@ first — `useDimensionTool.ts` (two-click) or `useStairsTool.ts`
    - `frontend/src/types/plan.ts`: element interface + `PlanDocument` field —
      this changes the schema, so follow
      [Add a plan schema migration](#add-a-plan-schema-migration) too;
-   - `frontend/src/stores/editor.ts`: `add/update/removeFoo` variants in
-     `EditorCommand`, handled in `applyCommand`, `invertCommand` and
-     `updateKeyOf`; selection kind + `pruneSelection` if selectable; cascade
-     rules in `mutate` if other elements can reference it;
+   - `frontend/src/engine/commands.ts`: `add/update/removeFoo` variants in
+     `EditorCommand`, handled in `applyCommand` and `invertCommand`;
+   - `frontend/src/engine/planEngine.ts`: cascade rules in `executeCommand`
+     if other elements can reference it;
+   - `frontend/src/stores/editor.ts`: `updateKeyOf` for the update variant;
+     selection kind + `pruneSelection` if selectable;
    - a layer component to render it, plus hit-testing in `useSelectTool.ts`
      and export support in `frontend/src/export/svgExport.ts`;
    - geometry helpers go in `frontend/src/utils/geometry/` as pure functions.

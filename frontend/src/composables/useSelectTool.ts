@@ -1,8 +1,9 @@
 import { computed, ref, shallowRef } from 'vue'
 import type { ComputedRef, Ref, ShallowRef } from 'vue'
 
+import type { EditorCommand } from '@/engine/commands'
 import { UNDERLAY_ELEMENT_ID } from '@/stores/editor'
-import type { EditorCommand, ElementRef, SelectionMode } from '@/stores/editor'
+import type { ElementRef, SelectionMode } from '@/stores/editor'
 import type {
   Device,
   Dimension,
