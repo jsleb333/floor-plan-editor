@@ -47,6 +47,16 @@ const commandUnion = z.discriminatedUnion('type', [
   z.object({ type: z.literal('removeJoints'), jointIds: z.array(z.string()) }),
   z.object({ type: z.literal('updateWall'), wallId: z.string(), wall: wallSchema }),
   z.object({ type: z.literal('removeWall'), wallId: z.string() }),
+  z.object({
+    type: z.literal('splitWall'),
+    wallId: z.string(),
+    at: z.union([
+      z.object({ vertex_index: z.number().int().nonnegative() }),
+      z.object({ segment_index: z.number().int().nonnegative(), t: z.number() }),
+    ]),
+    newWallId: z.string(),
+  }),
+  z.object({ type: z.literal('joinWalls'), wallId: z.string(), otherWallId: z.string() }),
   z.object({ type: z.literal('addGuide'), guide: guideSchema, index }),
   z.object({ type: z.literal('updateGuide'), guideId: z.string(), guide: guideSchema }),
   z.object({ type: z.literal('removeGuide'), guideId: z.string() }),

@@ -71,6 +71,7 @@ export async function applyCommandBatch(context: CommandContext): Promise<number
         {
           plan: { id: plan.id, name: plan.name },
           applied,
+          refusals: result.refusals,
           saved: willSave,
           revision,
           findings,
@@ -85,6 +86,7 @@ export async function applyCommandBatch(context: CommandContext): Promise<number
   reportText(context.io, {
     requested: batch.commands.length,
     applied,
+    refusals: result.refusals,
     findings,
     saved: willSave,
     dryRun: context.dryRun,
@@ -168,6 +170,7 @@ async function writeInverse(target: string, result: EngineResult): Promise<strin
 interface ApplyReport {
   requested: number
   applied: EditorCommand[]
+  refusals: string[]
   findings: string[]
   saved: boolean
   dryRun: boolean
@@ -178,9 +181,14 @@ interface ApplyReport {
 }
 
 function reportText(io: CliIo, report: ApplyReport): void {
+  if (report.refusals.length > 0) {
+    io.out(`Refused:\n  ${report.refusals.join('\n  ')}`)
+  }
   if (report.applied.length === 0) {
     io.out(
-      'Nothing applied: the batch is empty, or its commands target elements that do not exist.',
+      report.refusals.length > 0
+        ? 'Nothing applied.'
+        : 'Nothing applied: the batch is empty, or its commands target elements that do not exist.',
     )
     return
   }

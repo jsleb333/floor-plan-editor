@@ -1152,6 +1152,60 @@ describe('useEditorStore wall joints', () => {
     expect(store.document?.joints).toEqual([])
   })
 
+  it('splits a wall as one undo step, and redoes it', () => {
+    const store = useEditorStore()
+    const wall = makeWall({ id: 'w' })
+    store.document = makeDocument({
+      walls: [wall],
+      devices: [
+        makeDevice({
+          id: 'outlet',
+          attachment: { wall_id: 'w', segment_index: 0, t: 90, side: 'left' },
+        }),
+      ],
+    })
+
+    store.mutate({
+      type: 'splitWall',
+      wallId: 'w',
+      at: { segment_index: 0, t: 40 },
+      newWallId: 'w2',
+    })
+    expect(store.document?.walls.map((piece) => piece.id)).toEqual(['w', 'w2'])
+    expect(store.document?.joints).toHaveLength(1)
+    expect(store.document?.devices[0].attachment).toMatchObject({ wall_id: 'w2', t: 50 })
+
+    store.undo()
+    expect(store.document?.walls).toEqual([wall])
+    expect(store.document?.joints).toEqual([])
+    expect(store.document?.devices[0].attachment).toMatchObject({ wall_id: 'w', t: 90 })
+    expect(store.canUndo).toBe(false)
+
+    store.redo()
+    expect(store.document?.walls.map((piece) => piece.id)).toEqual(['w', 'w2'])
+  })
+
+  it('records nothing when a join is refused', () => {
+    const store = useEditorStore()
+    store.document = makeDocument({
+      walls: [
+        makeWall({ id: 'a' }),
+        makeWall({
+          id: 'b',
+          vertices: [
+            { x: 0, y: 50 },
+            { x: 9, y: 50 },
+          ],
+        }),
+      ],
+    })
+
+    store.mutate({ type: 'joinWalls', wallId: 'a', otherWallId: 'b' })
+
+    expect(store.document?.walls).toHaveLength(2)
+    expect(store.canUndo).toBe(false)
+  })
+
   it('drops the relations of a removed wall and restores them on undo', () => {
     const store = useEditorStore()
     const tee: Joint = {

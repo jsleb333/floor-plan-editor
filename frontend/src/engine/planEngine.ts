@@ -1,5 +1,7 @@
 import { applyCommand, invertCommand } from '@/engine/commands'
 import type { EditorCommand } from '@/engine/commands'
+import { planJoinWalls, planSplitWall } from '@/engine/wallSplitJoin'
+import type { WallEditPlan } from '@/engine/wallSplitJoin'
 import type { Guide, PlanDocument, Point } from '@/types/plan'
 import {
   deriveJoints,
@@ -30,6 +32,11 @@ export interface AppliedCommand {
 export interface EngineResult {
   document: PlanDocument
   applied: AppliedCommand[]
+  /**
+   * Why commands that applied nothing were refused (a split through a door, a
+   * join of walls that do not meet), in order. Empty when everything applied.
+   */
+  refusals: string[]
 }
 
 /** The outcome of one command run through the engine. */
@@ -63,6 +70,7 @@ export type WireBaselines = Map<string, WireBaseline>
 interface Run {
   document: PlanDocument
   applied: AppliedCommand[]
+  refusals: string[]
   wireBaselines: WireBaselines
 }
 
@@ -85,9 +93,9 @@ export function executeCommand(
   command: EditorCommand,
   wireBaselines: WireBaselines = new Map(),
 ): CommandResult {
-  const run: Run = { document, applied: [], wireBaselines }
+  const run: Run = { document, applied: [], refusals: [], wireBaselines }
   const compound = expand(run, command)
-  return { document: run.document, applied: run.applied, compound }
+  return { document: run.document, applied: run.applied, refusals: run.refusals, compound }
 }
 
 /**
@@ -106,7 +114,7 @@ export function adoptRelations(
   document: PlanDocument,
   touchedWallIds: readonly string[],
 ): EngineResult {
-  const run: Run = { document, applied: [], wireBaselines: new Map() }
+  const run: Run = { document, applied: [], refusals: [], wireBaselines: new Map() }
   adoptInto(run, touchedWallIds)
   return run
 }
@@ -129,7 +137,7 @@ export function applyBatch(
   document: PlanDocument,
   commands: readonly EditorCommand[],
 ): EngineResult {
-  const run: Run = { document, applied: [], wireBaselines: new Map() }
+  const run: Run = { document, applied: [], refusals: [], wireBaselines: new Map() }
   for (const command of commands) expand(run, command)
   adoptInto(run, wallsTouchedBy(run.applied.map((entry) => entry.command)))
   return run
@@ -145,7 +153,7 @@ export function replayCommands(
   document: PlanDocument,
   commands: readonly EditorCommand[],
 ): EngineResult {
-  const run: Run = { document, applied: [], wireBaselines: new Map() }
+  const run: Run = { document, applied: [], refusals: [], wireBaselines: new Map() }
   for (const command of commands) applyPrimitive(run, command)
   return run
 }
@@ -178,6 +186,10 @@ function expand(run: Run, command: EditorCommand): boolean {
       applyPrimitive(run, command)
       return followMovedDevices(run, endsBefore)
     }
+    case 'splitWall':
+      return applyPlan(run, planSplitWall(run.document, command))
+    case 'joinWalls':
+      return applyPlan(run, planJoinWalls(run.document, command))
     case 'updateWire':
       // A direct edit of the curve is the shape later device moves start from.
       run.wireBaselines.delete(command.wireId)
@@ -187,6 +199,20 @@ function expand(run: Run, command: EditorCommand): boolean {
       applyPrimitive(run, command)
       return false
   }
+}
+
+/**
+ * Applies a planned wall edit's primitives exactly as planned: a split or join
+ * moves nothing that is drawn, so neither the constraint step nor the wire
+ * reshaping has anything to do. A refused plan applies nothing and records why.
+ */
+function applyPlan(run: Run, plan: WallEditPlan): boolean {
+  if (!plan.ok) {
+    run.refusals.push(plan.reason)
+    return false
+  }
+  for (const command of plan.commands) applyPrimitive(run, command)
+  return true
 }
 
 /**

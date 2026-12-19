@@ -139,6 +139,34 @@ describe('plan CLI on a plan file', () => {
     )
   })
 
+  it('splits and joins walls, and says why a split is refused', async () => {
+    const refusedBatch = await writeBatch('cut-door.json', [
+      { type: 'splitWall', wallId: 'wall-1', at: { segment_index: 0, t: 30 }, newWallId: 'w2' },
+    ])
+    const refused = await runCli(['apply', planFile, refusedBatch])
+
+    expect(refused.status).toBe(0)
+    expect(refused.stdout).toContain('Refused:\n  The cut goes through a door.')
+    expect(refused.stdout).toContain('Nothing applied.')
+
+    const splitBatch = await writeBatch('split.json', [
+      { type: 'splitWall', wallId: 'wall-1', at: { segment_index: 0, t: 90 }, newWallId: 'w2' },
+    ])
+    expect((await runCli(['apply', planFile, splitBatch])).status).toBe(0)
+    const split = await readPlanFileDocument(planFile)
+    expect(split.walls.map((wall) => wall.id)).toEqual(['wall-1', 'w2'])
+    expect(split.devices.find((device) => device.id === 'outlet')?.attachment).toMatchObject({
+      wall_id: 'wall-1',
+      t: 60,
+    })
+
+    const joinBatch = await writeBatch('join.json', [
+      { type: 'joinWalls', wallId: 'wall-1', otherWallId: 'w2' },
+    ])
+    expect((await runCli(['apply', planFile, joinBatch])).status).toBe(0)
+    expect((await readPlanFileDocument(planFile)).walls.map((wall) => wall.id)).toEqual(['wall-1'])
+  })
+
   it('reads the batch from standard input', async () => {
     const stdin = JSON.stringify({ commands: [{ type: 'removeWire', wireId: 'feed' }] })
 

@@ -24,6 +24,13 @@ import type { PresetListName } from '@/utils/presetLists'
  */
 export type DeviceWireDisposition = 'delete' | 'reconnect'
 
+/**
+ * Where `splitWall` cuts a wall (spec S3): at one of its vertices, or `t`
+ * inches along a segment's reference line from its start, which inserts a
+ * vertex there. A `t` at either end of the segment is that end's vertex.
+ */
+export type WallSplitPoint = { vertex_index: number } | { segment_index: number; t: number }
+
 /** The only way to change the plan document; grows one variant per mutating action. */
 export type EditorCommand =
   | { type: 'setViewport'; viewport: Viewport }
@@ -37,6 +44,20 @@ export type EditorCommand =
   | { type: 'removeJoints'; jointIds: string[] }
   | { type: 'updateWall'; wallId: string; wall: Wall }
   | { type: 'removeWall'; wallId: string }
+  /**
+   * Breaks a wall in two at `at` (spec S3); the second piece gets `newWallId`.
+   * A closed wall opens there instead and keeps its id. Expanded by the plan
+   * engine (`planSplitWall`); refused, applying nothing, when the cut would move
+   * anything that is drawn.
+   */
+  | { type: 'splitWall'; wallId: string; at: WallSplitPoint; newWallId: string }
+  /**
+   * Merges `otherWallId` into `wallId`, which keeps its id, colour and other
+   * properties (spec S3). Expanded by the plan engine (`planJoinWalls`);
+   * refused, applying nothing, unless the two walls meet end to end and agree
+   * on thickness and reference side.
+   */
+  | { type: 'joinWalls'; wallId: string; otherWallId: string }
   | { type: 'addGuide'; guide: Guide; index?: number }
   | { type: 'updateGuide'; guideId: string; guide: Guide }
   | { type: 'removeGuide'; guideId: string }
@@ -135,6 +156,11 @@ export function applyCommand(document: PlanDocument, command: EditorCommand): Pl
         walls: removeById(document.walls, command.wallId),
         joints: document.joints.filter((joint) => !wallIdsOf(joint).includes(command.wallId)),
       }
+    case 'splitWall':
+    case 'joinWalls':
+      // Compound edits with no primitive reading: only `executeCommand`
+      // expands them, into the primitive commands that history records.
+      return document
     case 'addGuide':
       return { ...document, guides: insertAt(document.guides, command.guide, command.index) }
     case 'updateGuide':
@@ -260,6 +286,10 @@ export function invertCommand(
         index,
       }
     }
+    case 'splitWall':
+    case 'joinWalls':
+      // Never applied as primitives (see `applyCommand`), so there is nothing to undo.
+      return undefined
     case 'addGuide':
       return { type: 'removeGuide', guideId: command.guide.id }
     case 'updateGuide': {
