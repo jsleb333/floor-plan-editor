@@ -4,12 +4,15 @@ import { ref } from 'vue'
 import { useDimensionTool } from '@/composables/useDimensionTool'
 import { useSnapping } from '@/composables/useSnapping'
 import type { Dimension, Wall } from '@/types/plan'
+import { deriveJoints, resolveWallNetwork } from '@/utils/geometry'
 import { makeWall } from '../helpers/planFactory'
 
 describe('useDimensionTool', () => {
   function setup(walls: Wall[] = [], settings?: { grid?: boolean; walls?: boolean }) {
+    const network = ref(resolveWallNetwork(walls, deriveJoints(walls)))
     const snapping = useSnapping({
       walls: ref(walls),
+      network,
       pixelsPerInch: ref(2),
       settings: {
         grid: ref(settings?.grid ?? false),
@@ -18,7 +21,7 @@ describe('useDimensionTool', () => {
       },
     })
     const commit = vi.fn<(dimension: Dimension) => void>()
-    const tool = useDimensionTool({ snapping, commit })
+    const tool = useDimensionTool({ snapping, walls: ref(walls), network, commit })
     return { tool, commit }
   }
 
@@ -42,12 +45,39 @@ describe('useDimensionTool', () => {
   it('snaps each click to wall endpoints when wall snapping is on', () => {
     const { tool, commit } = setup([makeWall()], { walls: true })
 
-    tool.onClick({ x: 2, y: 2 })
-    tool.onClick({ x: 118, y: -2 })
+    tool.onClick({ x: 1, y: 0.5 })
+    tool.onClick({ x: 119, y: 0.5 })
 
     expect(commit.mock.calls[0][0]).toMatchObject({
       p1: { x: 0, y: 0 },
       p2: { x: 120, y: 0 },
+    })
+  })
+
+  it('anchors each end to the wall geometry it snapped to (spec S8)', () => {
+    const { tool, commit } = setup([makeWall({ thickness_in: 4 })], { walls: true })
+
+    tool.onClick({ x: 1, y: 0.5 })
+    tool.onClick({ x: 119, y: -3 })
+
+    expect(commit.mock.calls[0][0]).toMatchObject({
+      p1: { x: 0, y: 0 },
+      p2: { x: 120, y: -2 },
+      anchor1: { kind: 'vertex', wall_id: 'wall-1', vertex_index: 0 },
+      anchor2: { kind: 'face_end', wall_id: 'wall-1', end: 'end', side: 'left' },
+    })
+  })
+
+  it('anchors a point snapped along a wall face, and leaves an end off every wall free', () => {
+    const { tool, commit } = setup([makeWall({ thickness_in: 4 })], { walls: true })
+
+    tool.onClick({ x: 40, y: 2.5 })
+    tool.onClick({ x: 40, y: 60 })
+
+    expect(commit.mock.calls[0][0]).toMatchObject({
+      p1: { x: 40, y: 2 },
+      anchor1: { kind: 'segment', wall_id: 'wall-1', segment_index: 0, t: 40, side: 'right' },
+      anchor2: null,
     })
   })
 

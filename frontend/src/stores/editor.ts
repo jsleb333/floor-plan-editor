@@ -23,7 +23,12 @@ import type {
   Wire,
 } from '@/types/plan'
 import { pickNextCircuitColor } from '@/utils/circuits'
-import { resolveGuideLines, resolveWallNetwork, wallSegmentSpan } from '@/utils/geometry'
+import {
+  resolveDimensions,
+  resolveGuideLines,
+  resolveWallNetwork,
+  wallSegmentSpan,
+} from '@/utils/geometry'
 import type { GuideLine, ResolvedNetwork } from '@/utils/geometry'
 import { DEFAULT_DISPLAY_PRECISION_IN } from '@/utils/units'
 
@@ -173,6 +178,20 @@ export const useEditorStore = defineStore('editor', () => {
     )
   })
 
+  /**
+   * Every dimension with its anchored ends resolved to where their walls put
+   * them now (spec S8), memoized on `documentVersion` like `guideLines`: what
+   * the canvas draws, hit-tests and the Inspector shows.
+   */
+  const resolvedDimensions = computed<Dimension[]>(() => {
+    void documentVersion.value
+    return resolveDimensions(
+      document.value?.dimensions ?? [],
+      document.value?.walls ?? [],
+      wallNetwork.value,
+    )
+  })
+
   const selectedWallIds = computed<ReadonlySet<string>>(() => selectedIdsOfKind('wall'))
   const selectedOpeningIds = computed<ReadonlySet<string>>(() => selectedIdsOfKind('opening'))
   const selectedStairsIds = computed<ReadonlySet<string>>(() => selectedIdsOfKind('stairs'))
@@ -209,10 +228,9 @@ export const useEditorStore = defineStore('editor', () => {
     return selectedOfCollection(document.value?.labels, selectedLabelIds.value)
   })
 
-  const selectedDimensions = computed<Dimension[]>(() => {
-    void documentVersion.value
-    return selectedOfCollection(document.value?.dimensions, selectedDimensionIds.value)
-  })
+  const selectedDimensions = computed<Dimension[]>(() =>
+    selectedOfCollection(resolvedDimensions.value, selectedDimensionIds.value),
+  )
 
   const selectedDevices = computed<Device[]>(() => {
     void documentVersion.value
@@ -722,6 +740,7 @@ export const useEditorStore = defineStore('editor', () => {
     selection,
     wallNetwork,
     guideLines,
+    resolvedDimensions,
     selectedWallIds,
     selectedOpeningIds,
     selectedStairsIds,

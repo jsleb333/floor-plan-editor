@@ -9,7 +9,13 @@ import {
 } from '@/export/exportTheme'
 import { legendSize, planLegend } from '@/export/legend'
 import type { LegendSize } from '@/export/legend'
-import { buildPlanSvg, planViewBox, slugify, type UnderlayEmbed } from '@/export/svgExport'
+import {
+  buildPlanSvg,
+  planContentBounds,
+  planViewBox,
+  slugify,
+  type UnderlayEmbed,
+} from '@/export/svgExport'
 import type { DoorStyle, Guide, PlanDocument, Point } from '@/types/plan'
 import { DOOR_DASH_IN, deviceWorldPlacement, doorFigure, wallOutline } from '@/utils/geometry'
 import { doorStrokeToPath, ringsToPath } from '@/utils/svgPath'
@@ -441,6 +447,33 @@ describe('buildPlanSvg', () => {
     expect(noLabels).not.toContain(`>${label}<`)
     expect(noDimensions.length).toBeLessThan(all.length)
     expect(noLabels).toContain('<g id="annotations">')
+  })
+
+  it('S8: draws an anchored dimension end where its wall is now, and frames it', () => {
+    // The wall was shortened to 200" after the dimension was drawn on its end at 500".
+    const document = makeDocument({
+      walls: [
+        makeWall({
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 200, y: 0 },
+          ],
+        }),
+      ],
+      dimensions: [
+        makeDimension({
+          offset_in: 0,
+          p2: { x: 500, y: 0 },
+          anchor2: { kind: 'vertex', wall_id: 'wall-1', vertex_index: 1 },
+        }),
+      ],
+    })
+
+    const svg = buildPlanSvg(document, { includeLabels: false })
+
+    expect(svg).toContain('x2="200" y2="0"')
+    expect(svg).not.toContain('x2="500"')
+    expect(planContentBounds(document)?.maxX).toBe(200)
   })
 
   it('X4: guides are working geometry — excluded unless asked for (spec S9)', () => {

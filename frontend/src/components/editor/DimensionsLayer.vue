@@ -58,7 +58,7 @@ function buildView(
 const dimensionViews = computed<DimensionView[]>(() => {
   void editorStore.documentVersion
   const views: DimensionView[] = []
-  for (const dimension of editorStore.document?.dimensions ?? []) {
+  for (const dimension of editorStore.resolvedDimensions) {
     const view = buildView(
       dimension,
       editorStore.isSelected({ kind: 'dimension', id: dimension.id }),

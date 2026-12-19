@@ -173,9 +173,8 @@ const documentWalls = computed<readonly Wall[]>(() => planDocument.value?.walls 
 const documentOpenings = computed<readonly Opening[]>(() => planDocument.value?.openings ?? [])
 const documentStairs = computed<readonly Stairs[]>(() => planDocument.value?.stairs ?? [])
 const documentLabels = computed<readonly Label[]>(() => planDocument.value?.labels ?? [])
-const documentDimensions = computed<readonly Dimension[]>(
-  () => planDocument.value?.dimensions ?? [],
-)
+/** Dimensions with their anchored ends resolved (spec S8): what hit-tests and drags read. */
+const documentDimensions = computed<readonly Dimension[]>(() => editorStore.resolvedDimensions)
 const documentGuides = computed<readonly Guide[]>(() => planDocument.value?.guides ?? [])
 const documentDevices = computed<readonly Device[]>(() => planDocument.value?.devices ?? [])
 const documentWires = computed<readonly Wire[]>(() => planDocument.value?.wires ?? [])
@@ -490,6 +489,8 @@ const stairsWidthPresetsIn = computed<readonly number[]>(() =>
 
 const dimensionTool = useDimensionTool({
   snapping,
+  walls: documentWalls,
+  network: computed(() => editorStore.wallNetwork),
   commit: toolSelection.placeThenTweak('dimension', (dimension) =>
     editorStore.mutate({ type: 'addDimension', dimension }),
   ),

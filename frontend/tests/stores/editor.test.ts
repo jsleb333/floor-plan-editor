@@ -1876,3 +1876,45 @@ describe('useEditorStore deleting wired devices (W5)', () => {
     expect(store.document?.devices.map((d) => d.id)).toEqual(['b'])
   })
 })
+
+describe('useEditorStore dimension anchors (S8)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.useFakeTimers()
+    vi.clearAllMocks()
+    vi.mocked(savePlanDocument).mockResolvedValue({ revision: 4 })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('resolves anchored dimension ends live, for the canvas and the selection alike (spec S8)', () => {
+    const store = useEditorStore()
+    store.document = makeDocument({
+      walls: [makeWall({ id: 'a' })],
+      dimensions: [
+        makeDimension({
+          id: 'd1',
+          anchor2: { kind: 'vertex', wall_id: 'a', vertex_index: 1 },
+        }),
+      ],
+    })
+    store.select([{ kind: 'dimension', id: 'd1' }])
+
+    store.mutate({
+      type: 'updateWall',
+      wallId: 'a',
+      wall: makeWall({
+        id: 'a',
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 180, y: 0 },
+        ],
+      }),
+    })
+
+    expect(store.resolvedDimensions.map((dimension) => dimension.p2)).toEqual([{ x: 180, y: 0 }])
+    expect(store.selectedDimensions.map((dimension) => dimension.p2)).toEqual([{ x: 180, y: 0 }])
+  })
+})

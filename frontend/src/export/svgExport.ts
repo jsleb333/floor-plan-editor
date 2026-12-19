@@ -27,6 +27,7 @@ import {
   labelBounds,
   labelFontSizeIn,
   openingWorldRect,
+  resolveDimensions,
   resolveGuideLines,
   scale,
   stairsArrow,
@@ -430,7 +431,7 @@ function contentBounds(
     }
   }
   if (options.includeDimensions) {
-    for (const dimension of document.dimensions) {
+    for (const dimension of resolveDimensions(document.dimensions, document.walls, network)) {
       const layout = dimensionLayout(dimension)
       if (layout)
         bounds = mergeBounds(bounds, [layout.line.a, layout.line.b, dimension.p1, dimension.p2])
@@ -614,8 +615,8 @@ export function buildPlanSvg(document: PlanDocument, options: SvgExportOptions =
     const annotations = [
       ...(includeLabels ? document.labels.map(renderLabel) : []),
       ...(includeDimensions
-        ? document.dimensions.flatMap((dimension) =>
-            renderDimension(dimension, document.display_precision_in ?? undefined),
+        ? resolveDimensions(document.dimensions, document.walls, wallNetworkOf(document)).flatMap(
+            (dimension) => renderDimension(dimension, document.display_precision_in ?? undefined),
           )
         : []),
     ]
