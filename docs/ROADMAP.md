@@ -14,7 +14,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 |---|---|---|---|---|---|
 | G1 | Wire curves follow their devices: interior control points move proportionally when an endpoint device (or its wall) moves | W3 | M | done | Control points follow by a similarity transform, in the plan engine, same undo step |
 | G2 | Deleting a device offers to reconnect or delete its wires, not a silent cascade | W5 | M | done | A non-modal bar offers Reconnect, Delete or Cancel; one undo step |
-| G3 | Split and join walls, reassigning openings and devices to the right piece | S3, §4.2 | L | todo | |
+| G3 | Split and join walls, reassigning openings and devices to the right piece | S3, §4.2 | L | done | Inspector actions plus K (split) and J (join); refused with a reason when the drawing would change |
 | G4 | Dimension annotations attach to geometry and update when it moves | S8 | L | todo | |
 | G5 | Temporary dimensions while drawing walls and dragging wall vertices; click a chip to cycle its anchor | S2a | L | todo | |
 | G6 | Layer locks for structure, devices and annotations; hidden or locked layers can't be selected | E7 | M | todo | |
@@ -33,6 +33,10 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G19 | The tape measure is available in every mode, Electrical included | E10 (D3) | S | todo | |
 | G20 | The wire tool refuses to put a device on a second circuit (data and low-voltage pseudo-circuits keep their exception) | C3 (D7) | M | todo | |
 | G21 | Delete removes the selection whatever tool is armed | E4 (D8) | S | done | Falls through after the armed tool's own key handling |
+| G22 | Joining walls drops the shared vertex when the two segments are collinear, so split then join round-trips | S3 | S | todo | |
+| G23 | A closed wall opened by a split has its first and last vertices on one point; their drag handles overlap | S3 | S | todo | |
+| G24 | Deleting a wall that carries wired devices offers the same reconnect-or-delete choice as deleting a device | W5 | S | todo | |
+| G25 | ARCHITECTURE.md still names `junctions` and `junctionTrim.ts` in the stored-vs-derived table and module map | docs | S | todo | |
 
 ## Decisions
 
@@ -57,6 +61,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-19 · **G3 done.** `splitWall` and `joinWalls` engine commands (also in the plan CLI); split from the Inspector or K with a canvas pick, join two selected walls with J. Attachments, joints and guides are remapped and the drawing is tested identical before and after. Follow-ups logged as G22, G23 and G25.
 - 2026-12-19 · **G21 done.** Delete and Backspace remove the selection under any armed tool, once the tool has no typed input to edit; arrow nudge stays Select-only. Left over: no test that Backspace still edits a tool's typed buffer first.
 - 2026-12-19 · **G2 done.** Deleting a wired device (Delete key or any Inspector delete) asks, in a bar under the canvas, whether to reconnect or delete its wires. Reconnect bridges each circuit's other ends to the source-side neighbour. Left over: deleting a *wall* still removes its devices' wires without asking; reconnecting assumes a wire's `from` end is the source side.
 - 2026-12-19 · **G1 done.** The plan engine reshapes a wire's control points whenever `updateDevice` or `updateWall` moves an endpoint; 1,206 frontend tests pass. Left over: the step where an endpoint can't be resolved (a host segment squeezed to zero) is untested.
