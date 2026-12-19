@@ -13,7 +13,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | ID | Gap | Spec | Size | Status | Result |
 |---|---|---|---|---|---|
 | G1 | Wire curves follow their devices: interior control points move proportionally when an endpoint device (or its wall) moves | W3 | M | done | Control points follow by a similarity transform, in the plan engine, same undo step |
-| G2 | Deleting a device offers to reconnect or delete its wires, not a silent cascade | W5 | M | in progress | |
+| G2 | Deleting a device offers to reconnect or delete its wires, not a silent cascade | W5 | M | done | A non-modal bar offers Reconnect, Delete or Cancel; one undo step |
 | G3 | Split and join walls, reassigning openings and devices to the right piece | S3, §4.2 | L | todo | |
 | G4 | Dimension annotations attach to geometry and update when it moves | S8 | L | todo | |
 | G5 | Temporary dimensions while drawing walls and dragging wall vertices; click a chip to cycle its anchor | S2a | L | todo | |
@@ -57,4 +57,5 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-19 · **G2 done.** Deleting a wired device (Delete key or any Inspector delete) asks, in a bar under the canvas, whether to reconnect or delete its wires. Reconnect bridges each circuit's other ends to the source-side neighbour. Left over: deleting a *wall* still removes its devices' wires without asking; reconnecting assumes a wire's `from` end is the source side.
 - 2026-12-19 · **G1 done.** The plan engine reshapes a wire's control points whenever `updateDevice` or `updateWall` moves an endpoint; 1,206 frontend tests pass. Left over: the step where an endpoint can't be resolved (a host segment squeezed to zero) is untested.
