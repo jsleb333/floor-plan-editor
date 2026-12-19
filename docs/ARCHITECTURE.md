@@ -318,7 +318,10 @@ The rules that keep an edit consistent live in the **plan engine**,
 `frontend/src/engine/planEngine.ts`: pure functions with no Vue, Pinia or
 persistence, so they run outside the editor too.
 `executeCommand` applies cascade rules (removing a wall removes its openings
-and attached devices; removing a device removes its wires and control links;
+and attached devices; removing a device removes its control links and its wires, or with
+`wires: 'reconnect'` bridges each circuit around it first via
+`planWireBridges` in `utils/wireBridging.ts` (spec W5; the editor store holds a
+delete back until the user picks, see `WireDeleteChoice.vue`);
 removing a circuit removes its wires) and the wall constraint step, and
 returns the primitive commands applied with their inverses. A command that can
 move a device (`updateDevice`, or `updateWall` with its constraint step) also

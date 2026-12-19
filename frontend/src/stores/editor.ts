@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 
 import { applyCommand } from '@/engine/commands'
-import type { EditorCommand } from '@/engine/commands'
+import type { DeviceWireDisposition, EditorCommand } from '@/engine/commands'
 import { adoptRelations, executeCommand, wallsTouchedBy } from '@/engine/planEngine'
 import type { EngineResult, WireBaselines } from '@/engine/planEngine'
 import { getPlan, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
@@ -445,6 +445,7 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   function select(refs: readonly ElementRef[], mode: SelectionMode = 'replace'): void {
+    wireChoicePending.value = false
     const next = new Map<string, ElementRef>(mode === 'replace' ? [] : selection.value)
     for (const entry of refs) {
       const key = selectionKeyOf(entry)
@@ -458,6 +459,7 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   function clearSelection(): void {
+    wireChoicePending.value = false
     if (selection.value.size > 0) selection.value = new Map()
   }
 
@@ -465,9 +467,34 @@ export const useEditorStore = defineStore('editor', () => {
     return selection.value.has(selectionKeyOf(elementRef))
   }
 
-  /** Removes the whole selection from the document as a single undo step (spec E4). */
-  function deleteSelection(): void {
+  /** Wires that deleting the selected devices would take along: touching one, not selected themselves. */
+  const wiresAtRiskCount = computed(() => {
+    if (!document.value || selectedDeviceIds.value.size === 0) return 0
+    return document.value.wires.filter(
+      (wire) =>
+        !selectedWireIds.value.has(wire.id) &&
+        (selectedDeviceIds.value.has(wire.from_device_id) ||
+          selectedDeviceIds.value.has(wire.to_device_id)),
+    ).length
+  })
+
+  /** Whether a delete is waiting for the user's reconnect-or-delete choice (spec W5). */
+  const wireChoicePending = ref(false)
+  const wireChoiceNeeded = computed(() => wireChoicePending.value && wiresAtRiskCount.value > 0)
+
+  /**
+   * Removes the whole selection from the document as a single undo step (spec E4).
+   * When a selected device has wires the delete is held back, raising
+   * `wireChoiceNeeded`, until the caller passes how to treat them (spec W5):
+   * `reconnect` bridges each circuit around the device, `delete` removes the wires.
+   */
+  function deleteSelection(wires?: DeviceWireDisposition): void {
     if (selection.value.size === 0) return
+    if (wires === undefined && wiresAtRiskCount.value > 0) {
+      wireChoicePending.value = true
+      return
+    }
+    wireChoicePending.value = false
     beginTransaction()
     // Openings first so a selected opening on a selected wall is not removed
     // twice (the wall removal cascades to its remaining openings itself).
@@ -490,7 +517,7 @@ export const useEditorStore = defineStore('editor', () => {
       mutate({ type: 'removeWire', wireId })
     }
     for (const deviceId of selectedDeviceIds.value) {
-      mutate({ type: 'removeDevice', deviceId })
+      mutate({ type: 'removeDevice', deviceId, wires })
     }
     for (const wallId of selectedWallIds.value) {
       mutate({ type: 'removeWall', wallId })
@@ -499,6 +526,10 @@ export const useEditorStore = defineStore('editor', () => {
       mutate({ type: 'setUnderlay', underlay: null })
     }
     commitTransaction()
+  }
+
+  function cancelWireChoice(): void {
+    wireChoicePending.value = false
   }
 
   const clipboardCount = computed(() => deviceClipboard.value.length)
@@ -715,6 +746,9 @@ export const useEditorStore = defineStore('editor', () => {
     clearSelection,
     isSelected,
     deleteSelection,
+    wireChoiceNeeded,
+    wiresAtRiskCount,
+    cancelWireChoice,
     copySelection,
     pasteClipboard,
     duplicateSelection,

@@ -11,6 +11,7 @@ import DeviceToolOverlay from '@/components/editor/DeviceToolOverlay.vue'
 import DevicesLayer from '@/components/editor/DevicesLayer.vue'
 import DimensionsLayer from '@/components/editor/DimensionsLayer.vue'
 import EditorEmptyState from '@/components/editor/EditorEmptyState.vue'
+import WireDeleteChoice from '@/components/editor/WireDeleteChoice.vue'
 import EditorSidePanel from '@/components/editor/EditorSidePanel.vue'
 import ExportDialog from '@/components/editor/ExportDialog.vue'
 import GuidesLayer from '@/components/editor/GuidesLayer.vue'
@@ -983,6 +984,12 @@ function onWindowKeyDown(event: KeyboardEvent): void {
     event.stopPropagation()
     return
   }
+  if (event.key === 'Escape' && editorStore.wireChoiceNeeded) {
+    editorStore.cancelWireChoice()
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
   if (event.key === 'Escape' && armedControlLinkSwitchId.value) {
     armedControlLinkSwitchId.value = null
     event.preventDefault()
@@ -1283,6 +1290,14 @@ onBeforeUnmount(() => {
           class="absolute top-9 left-1/2 z-10 -translate-x-1/2"
           :active-mode="activeMode"
           @select="setMode"
+        />
+
+        <WireDeleteChoice
+          v-if="editorStore.wireChoiceNeeded"
+          :wire-count="editorStore.wiresAtRiskCount"
+          @reconnect="editorStore.deleteSelection('reconnect')"
+          @delete-wires="editorStore.deleteSelection('delete')"
+          @cancel="editorStore.cancelWireChoice()"
         />
 
         <EditorEmptyState v-if="showEmptyState" @start-drawing="emptyStateDismissed = true" />

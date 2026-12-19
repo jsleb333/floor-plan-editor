@@ -1738,3 +1738,87 @@ describe('useEditorStore wires follow their devices (spec W3)', () => {
     ])
   })
 })
+
+describe('useEditorStore deleting wired devices (W5)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.useFakeTimers()
+    vi.clearAllMocks()
+    vi.mocked(savePlanDocument).mockResolvedValue({ revision: 4 })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  async function wiredStore() {
+    const document = makeDocument({
+      circuits: [makeCircuit()],
+      devices: ['a', 'mid', 'b'].map((id, i) =>
+        makeDevice({ id, attachment: null, position: { x: i * 50, y: 0 } }),
+      ),
+      wires: [
+        makeWire({ id: 'w1', from_device_id: 'a', to_device_id: 'mid' }),
+        makeWire({ id: 'w2', from_device_id: 'mid', to_device_id: 'b' }),
+      ],
+    })
+    vi.mocked(getPlan).mockResolvedValue(makePlan({ document }))
+    const store = useEditorStore()
+    await store.loadPlan('plan-1')
+    store.select([{ kind: 'device', id: 'mid' }])
+    return store
+  }
+
+  it('holds the delete back for a choice when the device has wires', async () => {
+    const store = await wiredStore()
+
+    store.deleteSelection()
+
+    expect(store.wireChoiceNeeded).toBe(true)
+    expect(store.document?.devices).toHaveLength(3)
+    store.cancelWireChoice()
+    expect(store.wireChoiceNeeded).toBe(false)
+  })
+
+  it('reconnects the wires and undoes the whole delete in one step', async () => {
+    const store = await wiredStore()
+
+    store.deleteSelection('reconnect')
+
+    expect(store.wireChoiceNeeded).toBe(false)
+    expect(store.document?.wires.map((w) => [w.from_device_id, w.to_device_id])).toEqual([
+      ['a', 'b'],
+    ])
+    store.undo()
+    expect(store.document?.wires.map((w) => w.id)).toEqual(['w1', 'w2'])
+    expect(store.document?.devices).toHaveLength(3)
+    expect(store.canUndo).toBe(false)
+  })
+
+  it('deletes the wires when asked to', async () => {
+    const store = await wiredStore()
+
+    store.deleteSelection('delete')
+
+    expect(store.document?.wires).toEqual([])
+  })
+
+  it('deletes a device without wires at once', async () => {
+    const store = await wiredStore()
+    store.select([
+      { kind: 'device', id: 'a' },
+      { kind: 'device', id: 'b' },
+      { kind: 'device', id: 'mid' },
+    ])
+    store.deleteSelection('delete')
+    store.undo()
+    store.select([{ kind: 'device', id: 'mid' }])
+    store.deleteSelection('delete')
+    store.select([{ kind: 'device', id: 'a' }])
+
+    store.deleteSelection()
+
+    expect(store.wireChoiceNeeded).toBe(false)
+    expect(store.document?.devices.map((d) => d.id)).toEqual(['b'])
+  })
+})
