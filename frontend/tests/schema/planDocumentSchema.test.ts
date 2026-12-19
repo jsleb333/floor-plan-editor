@@ -141,7 +141,7 @@ describe('readPlanDocument element defaults', () => {
     expect(document.openings[0]).toMatchObject({ style: 'swing', hinge: 'left', swing: 'in' })
     expect(document.stairs[0]).toMatchObject({ rotation_deg: 0, direction: 'up' })
     expect(document.labels[0].size_in).toBe(8)
-    expect(document.dimensions[0].offset_in).toBe(12)
+    expect(document.dimensions[0]).toMatchObject({ offset_in: 12, anchor1: null, anchor2: null })
     expect(document.devices[0]).toEqual({
       id: 'd1',
       type: 'outlet',
@@ -371,6 +371,48 @@ describe('readPlanDocument referential cleanup', () => {
     ])
   })
 
+  it('frees a dimension end anchored to a missing wall instead of dropping the dimension', () => {
+    const { document, issues } = readPlanDocument({
+      walls: [{ id: 'w1', vertices: SEGMENT, thickness_in: 4 }],
+      dimensions: [
+        {
+          id: 'dm1',
+          p1: { x: 0, y: 0 },
+          p2: { x: 50, y: 30 },
+          anchor1: { kind: 'vertex', wall_id: 'w1', vertex_index: 0 },
+          anchor2: { kind: 'segment', wall_id: 'w-gone', segment_index: 0, t: 12, side: null },
+        },
+      ],
+    })
+
+    expect(document.dimensions).toEqual([
+      {
+        id: 'dm1',
+        p1: { x: 0, y: 0 },
+        p2: { x: 50, y: 30 },
+        offset_in: 12,
+        anchor1: { kind: 'vertex', wall_id: 'w1', vertex_index: 0 },
+        anchor2: null,
+      },
+    ])
+    expect(orphanIssuePaths(issues)).toEqual(['dimensions.0.anchor2'])
+  })
+
+  it('reads an unreadable dimension anchor as a free end at its stored point', () => {
+    const { document } = readPlanDocument({
+      dimensions: [
+        {
+          id: 'dm1',
+          p1: { x: 0, y: 0 },
+          p2: { x: 50, y: 30 },
+          anchor1: { kind: 'centroid', wall_id: 'w1' },
+        },
+      ],
+    })
+
+    expect(document.dimensions[0]).toMatchObject({ p1: { x: 0, y: 0 }, anchor1: null })
+  })
+
   it('trims a corner joint that keeps two live ends instead of dropping it', () => {
     const { document, issues } = readPlanDocument({
       walls: [
@@ -485,7 +527,9 @@ describe('readPlanDocument schema version resolution', () => {
 
   it('truncates a fractional version to the shape it claims', () => {
     expect(readPlanDocument({ schema_version: 5.9 }).fromVersion).toBe(5)
-    expect(readPlanDocument({ schema_version: 10.5 }).fromVersion).toBe(CURRENT_SCHEMA_VERSION)
+    expect(readPlanDocument({ schema_version: CURRENT_SCHEMA_VERSION + 0.5 }).fromVersion).toBe(
+      CURRENT_SCHEMA_VERSION,
+    )
   })
 
   it('clamps a version below the first one rather than refusing the document', () => {

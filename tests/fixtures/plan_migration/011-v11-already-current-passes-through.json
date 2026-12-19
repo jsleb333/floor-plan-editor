@@ -1,8 +1,8 @@
 {
-  "name": "v10-already-current-passes-through",
-  "description": "A document written by this version must come out byte-for-byte identical: no step runs, nothing is defaulted, and the joints and guides that only v10 can hold survive intact.",
+  "name": "v11-already-current-passes-through",
+  "description": "A document written by this version must come out byte-for-byte identical: no step runs, nothing is defaulted, and the joints, guides and anchored dimension ends that only a current document can hold survive intact.",
   "input": {
-    "schema_version": 10,
+    "schema_version": 11,
     "viewport": { "center": { "x": 0.0, "y": 0.0 }, "zoom": 1.0 },
     "underlay": null,
     "walls": [
@@ -56,7 +56,30 @@
     "openings": [],
     "stairs": [],
     "labels": [],
-    "dimensions": [],
+    "dimensions": [
+      {
+        "id": "dm-1",
+        "p1": { "x": 0.0, "y": 0.0 },
+        "p2": { "x": 1.75, "y": 96.0 },
+        "offset_in": -24.0,
+        "anchor1": { "kind": "vertex", "wall_id": "wall-1", "vertex_index": 0 },
+        "anchor2": { "kind": "face_end", "wall_id": "wall-2", "end": "end", "side": "left" }
+      },
+      {
+        "id": "dm-2",
+        "p1": { "x": 30.0, "y": 1.75 },
+        "p2": { "x": 30.0, "y": 60.0 },
+        "offset_in": 12.0,
+        "anchor1": {
+          "kind": "segment",
+          "wall_id": "wall-1",
+          "segment_index": 0,
+          "t": 30.0,
+          "side": "right"
+        },
+        "anchor2": null
+      }
+    ],
     "devices": [],
     "catalog_defaults": {},
     "thickness_presets_in": [12.0, 4.5, 3.5],
@@ -69,7 +92,7 @@
     "active_mode": "structure"
   },
   "expected_document": {
-    "schema_version": 10,
+    "schema_version": 11,
     "viewport": { "center": { "x": 0.0, "y": 0.0 }, "zoom": 1.0 },
     "underlay": null,
     "walls": [
@@ -123,7 +146,30 @@
     "openings": [],
     "stairs": [],
     "labels": [],
-    "dimensions": [],
+    "dimensions": [
+      {
+        "id": "dm-1",
+        "p1": { "x": 0.0, "y": 0.0 },
+        "p2": { "x": 1.75, "y": 96.0 },
+        "offset_in": -24.0,
+        "anchor1": { "kind": "vertex", "wall_id": "wall-1", "vertex_index": 0 },
+        "anchor2": { "kind": "face_end", "wall_id": "wall-2", "end": "end", "side": "left" }
+      },
+      {
+        "id": "dm-2",
+        "p1": { "x": 30.0, "y": 1.75 },
+        "p2": { "x": 30.0, "y": 60.0 },
+        "offset_in": 12.0,
+        "anchor1": {
+          "kind": "segment",
+          "wall_id": "wall-1",
+          "segment_index": 0,
+          "t": 30.0,
+          "side": "right"
+        },
+        "anchor2": null
+      }
+    ],
     "devices": [],
     "catalog_defaults": {},
     "thickness_presets_in": [12.0, 4.5, 3.5],

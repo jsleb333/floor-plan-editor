@@ -7,6 +7,7 @@ import type {
   deviceAttachmentSchema,
   deviceSchema,
   deviceTypeSchema,
+  dimensionAnchorSchema,
   dimensionSchema,
   doorStyleSchema,
   flushJointSchema,
@@ -141,8 +142,16 @@ export type Stairs = z.output<typeof stairsSchema>
 /** A free-placed text label; `size_in` is the font size in inches of plan space. */
 export type Label = z.output<typeof labelSchema>
 
-/** A persistent dimension line between two points, drawn offset by `offset_in` inches. */
+/**
+ * A persistent dimension line between two ends, drawn offset by `offset_in`
+ * inches. An end with an anchor follows that wall geometry (spec S8) and its
+ * stored point is only a fallback: read positions through `resolveDimension`
+ * (`@/utils/geometry`), never `p1`/`p2` directly.
+ */
 export type Dimension = z.output<typeof dimensionSchema>
+
+/** The wall geometry a dimension end follows (spec S8), discriminated by `kind`. */
+export type DimensionAnchor = z.output<typeof dimensionAnchorSchema>
 
 /**
  * Placement of the underlay image in world space: the world position of the

@@ -1,6 +1,6 @@
 {
   "name": "v6-entry-keeps-active-tool",
-  "description": "Entering at v6: the persisted active tool is content, not a default, so it must survive to v10 while the display precision and active mode arrive unset.",
+  "description": "Entering at v6: the persisted active tool is content, not a default, so it must survive to v11 while the display precision and active mode arrive unset.",
   "input": {
     "schema_version": 6,
     "viewport": { "center": { "x": 24.0, "y": -12.0 }, "zoom": 2.0 },
@@ -32,7 +32,7 @@
     "active_tool": "wall"
   },
   "expected_document": {
-    "schema_version": 10,
+    "schema_version": 11,
     "viewport": { "center": { "x": 24.0, "y": -12.0 }, "zoom": 2.0 },
     "underlay": null,
     "walls": [

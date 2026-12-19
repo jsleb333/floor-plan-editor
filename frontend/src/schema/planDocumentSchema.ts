@@ -20,7 +20,7 @@ import { CIRCUIT_PALETTE } from '@/utils/circuits'
  */
 
 /** The document shape this module writes; older documents are read and filled in. */
-export const CURRENT_SCHEMA_VERSION = 10
+export const CURRENT_SCHEMA_VERSION = 11
 
 /**
  * The version a document that carries no `schema_version` is read as, mirroring
@@ -255,11 +255,58 @@ export const labelSchema = z.object({
   size_in: z.number().default(DEFAULT_LABEL_SIZE_IN).catch(DEFAULT_LABEL_SIZE_IN),
 })
 
+/** A dimension end on one vertex of a wall's reference polyline (spec S8). */
+export const dimensionVertexAnchorSchema = z.object({
+  kind: z.literal('vertex'),
+  wall_id: z.string(),
+  vertex_index: z.number().int().min(0),
+})
+
+/**
+ * A dimension end on the corner one face of a wall makes at one of its ends, as
+ * the wall network resolves it: the mitre, butt or tee corner drawn right now.
+ */
+export const dimensionFaceEndAnchorSchema = z.object({
+  kind: z.literal('face_end'),
+  wall_id: z.string(),
+  end: wallEndSchema,
+  side: wallSideSchema,
+})
+
+/**
+ * A dimension end at a point along one wall segment: the §4.2 address, `t`
+ * inches from the segment start along the reference line (clamped to the
+ * segment), on the face `side` names, or on the reference line when `null`.
+ */
+export const dimensionSegmentAnchorSchema = z.object({
+  kind: z.literal('segment'),
+  wall_id: z.string(),
+  segment_index: z.number().int().min(0),
+  t: z.number(),
+  side: wallSideSchema.nullable().default(null),
+})
+
+export const dimensionAnchorSchema = z.discriminatedUnion('kind', [
+  dimensionVertexAnchorSchema,
+  dimensionFaceEndAnchorSchema,
+  dimensionSegmentAnchorSchema,
+])
+
+/**
+ * Each end is free (`p1`/`p2`) or anchored to the wall geometry it was snapped
+ * to (`anchor1`/`anchor2`, spec S8), and then resolved from that wall on every
+ * render (`resolveDimension` in `@/utils/geometry`). The stored point of an
+ * anchored end only keeps where it was when the dimension was last written:
+ * the fallback should the anchor stop resolving. An unreadable anchor reads
+ * as a free end at that point rather than losing the dimension.
+ */
 export const dimensionSchema = z.object({
   id: z.string(),
   p1: pointSchema,
   p2: pointSchema,
   offset_in: z.number().default(DEFAULT_DIMENSION_OFFSET_IN).catch(DEFAULT_DIMENSION_OFFSET_IN),
+  anchor1: dimensionAnchorSchema.nullable().default(null).catch(null),
+  anchor2: dimensionAnchorSchema.nullable().default(null).catch(null),
 })
 
 export const underlayTransformSchema = z.object({
@@ -448,6 +495,7 @@ const documentScalarsSchema = z.object(documentScalarShape)
 type ParsedPlanDocument = z.output<typeof planDocumentSchema>
 type ParsedJoint = z.output<typeof jointSchema>
 type ParsedGuide = z.output<typeof guideSchema>
+type ParsedDimension = z.output<typeof dimensionSchema>
 
 /** One thing the reader had to repair or drop, small enough to persist or log. */
 export interface DocumentIssue {
@@ -606,6 +654,32 @@ function pruneJoints(
 }
 
 /**
+ * The dimensions with every end anchored to a missing wall freed at its stored
+ * point. Unlike an opening, a dimension still measures something without the
+ * wall it was snapped to, so it degrades the way deleting that wall does.
+ */
+function freeOrphanedDimensionEnds(
+  dimensions: ParsedDimension[],
+  wallIds: ReadonlySet<string>,
+  issues: DocumentIssue[],
+): ParsedDimension[] {
+  return dimensions.map((dimension, index) => {
+    let next = dimension
+    for (const key of ['anchor1', 'anchor2'] as const) {
+      const anchor = dimension[key]
+      if (!anchor || wallIds.has(anchor.wall_id)) continue
+      next = { ...next, [key]: null }
+      issues.push({
+        path: formatPath(['dimensions', index, key], []),
+        code: ORPHANED_WALL_REFERENCE_CODE,
+        message: `Freed an end of dimension ${dimension.id}: no wall '${anchor.wall_id}' in the document.`,
+      })
+    }
+    return next
+  })
+}
+
+/**
  * Removes everything left dangling by a wall that is not in the document —
  * whether the wall was just dropped as unreadable, or was already missing.
  *
@@ -632,6 +706,7 @@ function dropWallOrphans(
       wallIds,
       issues,
     ),
+    dimensions: freeOrphanedDimensionEnds(document.dimensions, wallIds, issues),
   }
 }
 

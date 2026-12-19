@@ -78,6 +78,8 @@ export function makeDimension(overrides: Partial<Dimension> = {}): Dimension {
     p1: { x: 0, y: 0 },
     p2: { x: 120, y: 0 },
     offset_in: 12,
+    anchor1: null,
+    anchor2: null,
     ...overrides,
   }
 }

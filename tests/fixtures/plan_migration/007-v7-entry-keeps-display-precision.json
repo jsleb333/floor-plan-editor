@@ -1,6 +1,6 @@
 {
   "name": "v7-entry-keeps-display-precision",
-  "description": "Entering at v7 with a real per-plan display precision override: it survives, and the wall drawn before per-wall colours existed reaches v10 with an unset colour rather than a resolved one.",
+  "description": "Entering at v7 with a real per-plan display precision override: it survives, and the wall drawn before per-wall colours existed reaches v11 with an unset colour rather than a resolved one.",
   "input": {
     "schema_version": 7,
     "viewport": { "center": { "x": 24.0, "y": -12.0 }, "zoom": 2.0 },
@@ -33,7 +33,7 @@
     "display_precision_in": 0.25
   },
   "expected_document": {
-    "schema_version": 10,
+    "schema_version": 11,
     "viewport": { "center": { "x": 24.0, "y": -12.0 }, "zoom": 2.0 },
     "underlay": null,
     "walls": [

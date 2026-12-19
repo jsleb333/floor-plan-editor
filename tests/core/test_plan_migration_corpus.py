@@ -63,8 +63,8 @@ class TestPlanMigrationCorpus:
     def test_migration_steps__when_registered__cover_every_version_below_the_current_one(
         self, migrator: PlanMigrator
     ) -> None:
-        """Drift guard mirrored in the frontend suite: the step table must be exactly the contiguous versions 1..9, so adding a v11 on one side fails the other until both move."""
-        assert CURRENT_SCHEMA_VERSION == 10
+        """Drift guard mirrored in the frontend suite: the step table must be exactly the contiguous versions 1..10, so adding a v12 on one side fails the other until both move."""
+        assert CURRENT_SCHEMA_VERSION == 11
         assert LEGACY_SCHEMA_VERSION == 1
         assert sorted(migrator._steps) == list(
             range(LEGACY_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION)
@@ -76,7 +76,7 @@ class TestPlanMigrationCorpus:
     def test_migrate__against_shared_corpus__reaches_the_expected_document(
         self, migrator: PlanMigrator, fixture: dict[str, Any]
     ) -> None:
-        """Cross-language contract: every scenario in tests/fixtures/plan_migration/ must reach the same v10 document here and in the frontend `planMigrationCorpus.test.ts` mirror, which reads the same file with `readPlanDocument`."""
+        """Cross-language contract: every scenario in tests/fixtures/plan_migration/ must reach the same v11 document here and in the frontend `planMigrationCorpus.test.ts` mirror, which reads the same file with `readPlanDocument`."""
         migrated, _ = migrator.migrate(fixture["input"])
 
         document = PlanDocument.model_validate(migrated)
@@ -93,14 +93,14 @@ class TestPlanMigrationCorpus:
         with pytest.raises(ERROR_CLASSES_BY_CODE[fixture["expected_error"]]):
             migrator.migrate(fixture["input"])
 
-    def test_migrate__when_given_the_bundled_demo_plan__reaches_the_documented_v10_shape(
+    def test_migrate__when_given_the_bundled_demo_plan__reaches_the_documented_v11_shape(
         self, migrator: PlanMigrator
     ) -> None:
-        """The seeded demo is real v5 content: 9 walls, 9 openings, 49 devices. Its v10 shape is the input plus exactly the six document slots added since, a colour and no junctions on every wall, a door style on every opening and an unset depth on every device — and the frontend mirror asserts this same expectation, element for element."""
+        """The seeded demo is real v5 content: 9 walls, 9 openings, 49 devices. Its v11 shape is the input plus exactly the six document slots added since, a colour and no junctions on every wall, a door style on every opening, an unset depth on every device and two free ends on every dimension — and the frontend mirror asserts this same expectation, element for element."""
         raw: dict[str, Any] = json.loads(DEMO_DOCUMENT_PATH.read_text())
         expected = {
             **raw,
-            "schema_version": 10,
+            "schema_version": 11,
             "joints": [],
             "guides": [],
             "preset_lists": {},
@@ -116,6 +116,9 @@ class TestPlanMigrationCorpus:
             ],
             "openings": [{"style": "swing", **opening} for opening in raw["openings"]],
             "devices": [{"depth_in": None, **device} for device in raw["devices"]],
+            "dimensions": [
+                {"anchor1": None, "anchor2": None, **dimension} for dimension in raw["dimensions"]
+            ],
         }
 
         migrated, did_migrate = migrator.migrate(raw)

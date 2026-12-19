@@ -49,6 +49,7 @@ class PlanMigrator:
             7: self._migrate_v7_to_v8,
             8: self._migrate_v8_to_v9,
             9: self._migrate_v9_to_v10,
+            10: self._migrate_v10_to_v11,
         }
 
     def migrate(self, raw: dict[str, Any]) -> tuple[dict[str, Any], bool]:
@@ -271,4 +272,32 @@ class PlanMigrator:
         document.setdefault("joints", [])
         document.setdefault("guides", [])
         document["schema_version"] = 10
+        return document
+
+    @staticmethod
+    def _migrate_v10_to_v11(document: dict[str, Any]) -> dict[str, Any]:
+        """Give every dimension end an empty anchor slot (spec S8).
+
+        A v10 dimension stored two bare points, so each end becomes a free
+        point at exactly that position: the plan draws as before, and nothing
+        is re-attached by guessing which wall a point happened to touch.
+        Dimension dicts are copied rather than edited in place, so the
+        caller's pre-migration backup stays pristine.
+
+        Args:
+            document: A schema v10 document dict.
+
+        Returns:
+            The same dict brought to schema version 11, with ``anchor1`` and
+            ``anchor2`` set to ``None`` on every dimension that lacked them.
+        """
+        dimensions = document.get("dimensions")
+        if isinstance(dimensions, list):
+            document["dimensions"] = [
+                {"anchor1": None, "anchor2": None, **dimension}
+                if isinstance(dimension, dict)
+                else dimension
+                for dimension in dimensions
+            ]
+        document["schema_version"] = 11
         return document

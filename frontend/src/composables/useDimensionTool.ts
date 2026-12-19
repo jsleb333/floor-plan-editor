@@ -74,6 +74,8 @@ export function useDimensionTool(options: UseDimensionToolOptions): UseDimension
             p1: start,
             p2: point,
             offset_in: DEFAULT_DIMENSION_OFFSET_IN,
+            anchor1: null,
+            anchor2: null,
           }
         : null
     return {
@@ -105,6 +107,8 @@ export function useDimensionTool(options: UseDimensionToolOptions): UseDimension
       p1: { ...first.value },
       p2: { ...snapped },
       offset_in: DEFAULT_DIMENSION_OFFSET_IN,
+      anchor1: null,
+      anchor2: null,
     })
     first.value = null
   }

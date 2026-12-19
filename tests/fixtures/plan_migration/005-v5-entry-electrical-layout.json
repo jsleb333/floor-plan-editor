@@ -1,6 +1,6 @@
 {
   "name": "v5-entry-electrical-layout",
-  "description": "Entering at v5, the era the bundled demo plan was written in: the whole electrical layout survives, a control link that predates its kind field gets the documentary default, and only the v6-to-v10 slots appear.",
+  "description": "Entering at v5, the era the bundled demo plan was written in: the whole electrical layout survives, a control link that predates its kind field gets the documentary default, and only the v6-to-v11 slots appear.",
   "input": {
     "schema_version": 5,
     "viewport": { "center": { "x": 24.0, "y": -12.0 }, "zoom": 2.0 },
@@ -100,7 +100,7 @@
     "control_links": [{ "id": "cl-1", "switch_id": "sw-1", "target_id": "lt-1" }]
   },
   "expected_document": {
-    "schema_version": 10,
+    "schema_version": 11,
     "viewport": { "center": { "x": 24.0, "y": -12.0 }, "zoom": 2.0 },
     "underlay": null,
     "walls": [
