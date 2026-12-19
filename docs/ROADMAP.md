@@ -13,7 +13,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | ID | Gap | Spec | Size | Status | Result |
 |---|---|---|---|---|---|
 | G1 | Wire curves follow their devices: interior control points move proportionally when an endpoint device (or its wall) moves | W3 | M | done | Control points follow by a similarity transform, in the plan engine, same undo step |
-| G2 | Deleting a device offers to reconnect or delete its wires, not a silent cascade | W5 | M | todo | |
+| G2 | Deleting a device offers to reconnect or delete its wires, not a silent cascade | W5 | M | in progress | |
 | G3 | Split and join walls, reassigning openings and devices to the right piece | S3, §4.2 | L | todo | |
 | G4 | Dimension annotations attach to geometry and update when it moves | S8 | L | todo | |
 | G5 | Temporary dimensions while drawing walls and dragging wall vertices; click a chip to cycle its anchor | S2a | L | todo | |
@@ -32,6 +32,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G18 | Esc finishes a wall chain instead of cancelling it | S1, E4 (D2) | S | todo | |
 | G19 | The tape measure is available in every mode, Electrical included | E10 (D3) | S | todo | |
 | G20 | The wire tool refuses to put a device on a second circuit (data and low-voltage pseudo-circuits keep their exception) | C3 (D7) | M | todo | |
+| G21 | Delete removes the selection whatever tool is armed | E4 (D8) | S | todo | |
 
 ## Decisions
 
@@ -48,8 +49,8 @@ items.
 | D5 | Snap capture radius in real inches or screen pixels? | Screen pixels, as built. Spec §3 updated |
 | D6 | Load warning above 80 %, or at 80 % and above? | At 80 % and above, as built. Spec C4 updated |
 | D7 | Enforce one circuit per device in the wire tool, or only warn? | Enforce: zero or one circuit. Build item G20 |
-| D8 | Should Delete and arrow nudge work in every tool, not only Select? | Open |
-| D9 | Delete the loop-close fallback notice from S1c? The nudge step closes every loop first, so it can't happen | Open |
+| D8 | Should Delete and arrow nudge work in every tool, not only Select? | Delete in every tool, arrows stay in Select. Spec E4 updated; build item G21 |
+| D9 | Delete the loop-close fallback notice from S1c? The nudge step closes every loop first, so it can't happen | Deleted from spec S1c |
 | D10 | Refresh §8 data model and §9 API in the spec (v1 → v10, renamed fields) | Waits on D1 |
 
 ## Log

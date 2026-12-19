@@ -200,9 +200,7 @@ follow their devices; only interior control points are absolute.
   performs an **auto-square close**: the final corner is solved as the
   intersection of the two constrained direction lines (the segment being
   drawn and the segment arriving at the start vertex), so the loop closes
-  _exactly_ while every segment keeps its 90°/45° angle. If the two
-  directions don't intersect (parallel), the editor falls back to a direct
-  segment to the start point and says so. Holding Alt disables the alignment
+  _exactly_ while every segment keeps its 90°/45° angle. Holding Alt disables the alignment
   snap and closes with a free-angle segment instead.
 - **S1d Smart thickness flow** — There is **one** wall tool; plan content
   drives its defaults. Arming the tool on a plan with **no closed wall
@@ -549,8 +547,9 @@ floor to the storey below. They carry no load on this plan — their load overri
 - **E3** — Full undo/redo (Ctrl+Z / Ctrl+Shift+Z) across every mutating
   action, including property edits, with a practical history depth (≥100).
 - **E4** — Esc cancels the in-progress action (except a wall chain, which Esc
-  finishes, S1); Delete removes the selection;
-  arrow keys nudge by 1" (Shift = 12").
+  finishes, S1); Delete removes the selection whatever tool is armed (a
+  placement tool keeps what it just placed selected, E8); arrow keys nudge the
+  selection by 1" (Shift = 12") with the Select tool armed.
 - **E5 Viewport** — 60 fps interaction target on plans of realistic size
   (≤ 200 devices, ≤ 300 wires, ≤ 500 wall segments). The complete gesture
   set, which the in-app shortcut overlay (<kbd>?</kbd>) mirrors:
