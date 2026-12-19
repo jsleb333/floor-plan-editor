@@ -1,4 +1,16 @@
-const BASE_URL = '/api'
+const DEFAULT_BASE_URL = '/api'
+
+let baseUrl = DEFAULT_BASE_URL
+
+/**
+ * Points every request at another API root. The browser app keeps the
+ * same-origin default; a Node caller (the plan CLI) has no origin, so it must
+ * set an absolute URL such as `http://127.0.0.1:47825/api` before the first
+ * request.
+ */
+export function setApiBaseUrl(url: string): void {
+  baseUrl = url.replace(/\/+$/, '')
+}
 
 /**
  * Error thrown by the API client for any non-2xx response.
@@ -53,7 +65,7 @@ export async function request<T>(
 ): Promise<T> {
   const { method = 'GET', body } = options
   const isForm = body instanceof FormData
-  const response = await fetch(`${BASE_URL}${path}`, {
+  const response = await fetch(`${baseUrl}${path}`, {
     method,
     headers: body === undefined || isForm ? undefined : { 'Content-Type': 'application/json' },
     body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),

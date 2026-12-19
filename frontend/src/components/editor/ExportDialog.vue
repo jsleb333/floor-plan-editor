@@ -12,8 +12,9 @@ import {
 import type { ExportLanguage } from '@/export/exportLocale'
 import { exportPlanJson } from '@/export/jsonExport'
 import { PIXELS_PER_FOOT_PRESETS, renderPlanPng } from '@/export/pngExport'
-import { buildPlanSvg, embedUnderlay, slugify } from '@/export/svgExport'
+import { buildPlanSvg, slugify } from '@/export/svgExport'
 import type { SvgExportOptions, UnderlayEmbed } from '@/export/svgExport'
+import { embedUnderlay } from '@/export/underlayEmbed'
 
 type ExportFormat = 'svg' | 'png' | 'json'
 

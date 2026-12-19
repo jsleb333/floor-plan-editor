@@ -60,7 +60,7 @@ Two consequences worth internalizing:
   §4.2). Moving a wall moves its openings, devices and their wires' endpoints
   for free, because their world positions are resolved through the wall on
   every render. A wire's interior `control_points` are the one exception: they
-  are absolute, so the editor store rewrites them whenever a device moves (see
+  are absolute, so the plan engine rewrites them whenever a device moves (see
   "Editor store" below).
 - The live canvas and the SVG export call the **same geometry functions**, so
   what you see is exactly what exports, and there is one implementation to
@@ -311,16 +311,26 @@ one geometry source.
 
 All document changes flow through `editorStore.mutate(command)`.
 `EditorCommand` is a discriminated union — `setViewport`, `setUnderlay`, and
-`add/update/remove` per element kind. `mutate` applies cascade rules as a
-single transaction (removing a wall removes its openings and attached
-devices; removing a device removes its wires and control links; removing a
-circuit removes its wires). A command that can move a device (`updateDevice`,
-`updateWall` with its constraint solve) also rewrites the control points of
-every wire whose endpoint moved, by the similarity transform taking the old
-endpoint pair to the new one (spec W3, `followEndpoints` in
-`utils/geometry/wires.ts`), in the same undo step. Within one transaction each
-wire reshapes from its shape at the transaction's start, so a drag is
-path-independent.
+`add/update/remove` per element kind — defined with the primitive
+`applyCommand`/`invertCommand` in `frontend/src/engine/commands.ts`.
+
+The rules that keep an edit consistent live in the **plan engine**,
+`frontend/src/engine/planEngine.ts`: pure functions with no Vue, Pinia or
+persistence, so they run outside the editor too.
+`executeCommand` applies cascade rules (removing a wall removes its openings
+and attached devices; removing a device removes its wires and control links;
+removing a circuit removes its wires) and the wall constraint step, and
+returns the primitive commands applied with their inverses. A command that can
+move a device (`updateDevice`, or `updateWall` with its constraint step) also
+rewrites the control points of every wire whose endpoint moved, by the
+similarity transform taking the old endpoint pair to the new one (spec W3,
+`followEndpoints` in `utils/geometry/wires.ts`), in the same undo step. The
+caller passes one `WireBaselines` map per transaction so that each wire
+reshapes from its shape at the transaction's start, which makes a drag
+path-independent; `applyBatch` uses one map for its whole batch. `adoptRelations`
+records the joints a gesture's final geometry implies. The store wraps a
+compound edit in a single transaction and calls `adoptRelations` when the
+transaction commits.
 
 Undo/redo is **command-based with inverses computed at apply time** (not
 snapshots): each history entry stores the applied commands and their

@@ -1,0 +1,351 @@
+import { applyCommand, invertCommand } from '@/engine/commands'
+import type { EditorCommand } from '@/engine/commands'
+import type { Guide, PlanDocument, Point } from '@/types/plan'
+import {
+  deriveJoints,
+  followEndpoints,
+  resolveGuideLine,
+  resolveWallNetwork,
+  solveConstraints,
+  wallIdsOf,
+  wireEndpoint,
+} from '@/utils/geometry'
+import type { WireEnds } from '@/utils/geometry'
+
+/** Guides store their angle in degrees; the resolved geometry reports directions. */
+const RAD_TO_DEG = 180 / Math.PI
+
+/**
+ * One primitive command as applied, with the command that reverts it. `null`
+ * marks a command that is applied but never enters the undo history (viewport,
+ * active tool and mode, plan settings).
+ */
+export interface AppliedCommand {
+  command: EditorCommand
+  inverse: EditorCommand | null
+}
+
+/** A document after an edit, and the primitive commands that produced it, in order. */
+export interface EngineResult {
+  document: PlanDocument
+  applied: AppliedCommand[]
+}
+
+/** The outcome of one command run through the engine. */
+export interface CommandResult extends EngineResult {
+  /**
+   * The command implied more than itself (a cascade, or the wall constraint
+   * step), so it must land as ONE undo step whose new relations are adopted
+   * when it closes.
+   */
+  compound: boolean
+}
+
+/**
+ * A wire's shape when the current transaction first moved one of its devices:
+ * its endpoints and the control points drawn against them.
+ */
+export interface WireBaseline {
+  ends: WireEnds
+  controlPoints: Point[]
+}
+
+/**
+ * Per wire id, the shape every reshape within one transaction starts from
+ * (spec W3), so a drag is path-independent: squeezing a wire to nothing on the
+ * way (its two ends meeting) does not lose its curve. The caller owns it for
+ * the length of a transaction and discards it when the transaction closes.
+ */
+export type WireBaselines = Map<string, WireBaseline>
+
+/** Mutable accumulator threaded through one engine call. */
+interface Run {
+  document: PlanDocument
+  applied: AppliedCommand[]
+  wireBaselines: WireBaselines
+}
+
+/**
+ * Applies `command` with every rule that keeps the plan consistent: removals
+ * cascade to what depends on the removed element, and a reshaped wall pulls
+ * the walls joined to it back into their relations, and a command that moves
+ * devices carries the curves of their wires along (spec W3). Relations are NOT
+ * adopted here, because a drag issues one command per pointer move; see
+ * {@link adoptRelations}.
+ *
+ * @param document The document to edit.
+ * @param command The command to apply.
+ * @param wireBaselines The open transaction's wire baselines; pass the same map
+ *   to every command of one transaction. Defaults to a fresh one, which makes
+ *   the command its own transaction.
+ */
+export function executeCommand(
+  document: PlanDocument,
+  command: EditorCommand,
+  wireBaselines: WireBaselines = new Map(),
+): CommandResult {
+  const run: Run = { document, applied: [], wireBaselines }
+  const compound = expand(run, command)
+  return { document: run.document, applied: run.applied, compound }
+}
+
+/**
+ * Records the relations the geometry of `touchedWallIds` now implies but the
+ * document does not hold yet: a wall that ends on another becomes attached to
+ * it.
+ *
+ * Merge only: a relation the derivation no longer sees is left in place, since
+ * keeping connected walls connected is the point (spec S3) and the constraint
+ * step is what re-satisfies it. Ids are derived from the parties, so a relation
+ * the document already has is recognised rather than duplicated. Call it once
+ * per gesture or batch, where the geometry means something
+ * (`docs/WALL_NETWORK.md` §6).
+ */
+export function adoptRelations(
+  document: PlanDocument,
+  touchedWallIds: readonly string[],
+): EngineResult {
+  const run: Run = { document, applied: [], wireBaselines: new Map() }
+  adoptInto(run, touchedWallIds)
+  return run
+}
+
+/** Wall ids the given commands created or reshaped. */
+export function wallsTouchedBy(commands: readonly EditorCommand[]): string[] {
+  const ids = new Set<string>()
+  for (const command of commands) {
+    if (command.type === 'updateWall') ids.add(command.wallId)
+    else if (command.type === 'addWall') ids.add(command.wall.id)
+  }
+  return [...ids]
+}
+
+/**
+ * Applies `commands` as one transaction: each through {@link executeCommand},
+ * then {@link adoptRelations} once for every wall the batch touched.
+ */
+export function applyBatch(
+  document: PlanDocument,
+  commands: readonly EditorCommand[],
+): EngineResult {
+  const run: Run = { document, applied: [], wireBaselines: new Map() }
+  for (const command of commands) expand(run, command)
+  adoptInto(run, wallsTouchedBy(run.applied.map((entry) => entry.command)))
+  return run
+}
+
+function applyPrimitive(run: Run, command: EditorCommand): void {
+  const inverse = invertCommand(run.document, command)
+  if (inverse === undefined) return
+  run.document = applyCommand(run.document, command)
+  run.applied.push({ command, inverse })
+}
+
+/** Applies `command` and whatever it implies; returns whether it was compound. */
+function expand(run: Run, command: EditorCommand): boolean {
+  switch (command.type) {
+    case 'removeWall':
+      return expandRemoveWall(run, command)
+    case 'removeDevice':
+      return expandRemoveDevice(run, command)
+    case 'removeCircuit':
+      return expandRemoveCircuit(run, command)
+    case 'updateWall': {
+      const endsBefore = wireEndsOf(run.document)
+      applyPrimitive(run, command)
+      applyConstraints(run, [command.wallId])
+      followMovedDevices(run, endsBefore)
+      return true
+    }
+    case 'updateDevice': {
+      const endsBefore = wireEndsOf(run.document)
+      applyPrimitive(run, command)
+      return followMovedDevices(run, endsBefore)
+    }
+    case 'updateWire':
+      // A direct edit of the curve is the shape later device moves start from.
+      run.wireBaselines.delete(command.wireId)
+      applyPrimitive(run, command)
+      return false
+    default:
+      applyPrimitive(run, command)
+      return false
+  }
+}
+
+/**
+ * A wall takes its openings and attached devices with it (spec §4.2: nothing
+ * floats); each device goes through its own cascade, so its wires and links go
+ * too. Guides anchored to the wall are the exception: they degrade instead of
+ * dying with it.
+ */
+function expandRemoveWall(
+  run: Run,
+  command: Extract<EditorCommand, { type: 'removeWall' }>,
+): boolean {
+  const hostedOpenings = run.document.openings.filter(
+    (opening) => opening.wall_id === command.wallId,
+  )
+  const hostedDevices = run.document.devices.filter(
+    (device) => device.attachment?.wall_id === command.wallId,
+  )
+  const freedGuides = guidesFreedBy(run.document, command.wallId)
+  const compound = hostedOpenings.length > 0 || hostedDevices.length > 0 || freedGuides.length > 0
+  for (const opening of hostedOpenings) {
+    applyPrimitive(run, { type: 'removeOpening', openingId: opening.id })
+  }
+  for (const device of hostedDevices) {
+    expandRemoveDevice(run, { type: 'removeDevice', deviceId: device.id })
+  }
+  for (const guide of freedGuides) {
+    applyPrimitive(run, { type: 'updateGuide', guideId: guide.id, guide })
+  }
+  applyPrimitive(run, command)
+  return compound
+}
+
+/** A device takes every wire touching it and every control link naming it (spec W5). */
+function expandRemoveDevice(
+  run: Run,
+  command: Extract<EditorCommand, { type: 'removeDevice' }>,
+): boolean {
+  const touchingWires = run.document.wires.filter(
+    (wire) => wire.from_device_id === command.deviceId || wire.to_device_id === command.deviceId,
+  )
+  const referencingLinks = run.document.control_links.filter(
+    (link) => link.switch_id === command.deviceId || link.target_id === command.deviceId,
+  )
+  for (const wire of touchingWires) applyPrimitive(run, { type: 'removeWire', wireId: wire.id })
+  for (const link of referencingLinks) {
+    applyPrimitive(run, { type: 'removeControlLink', linkId: link.id })
+  }
+  applyPrimitive(run, command)
+  return touchingWires.length > 0 || referencingLinks.length > 0
+}
+
+/** A circuit takes its wires (spec C1/§5.6). */
+function expandRemoveCircuit(
+  run: Run,
+  command: Extract<EditorCommand, { type: 'removeCircuit' }>,
+): boolean {
+  const circuitWires = run.document.wires.filter((wire) => wire.circuit_id === command.circuitId)
+  for (const wire of circuitWires) applyPrimitive(run, { type: 'removeWire', wireId: wire.id })
+  applyPrimitive(run, command)
+  return circuitWires.length > 0
+}
+
+/**
+ * Pulls the relations disturbed by an edit to `seedWallIds` back into truth
+ * (spec S1b/S3a): the neighbours a corner, T or shared surface binds to them
+ * move to suit. The document stays the truth about where every wall is, so
+ * nothing downstream needs a correction pass (`docs/WALL_NETWORK.md` §5).
+ */
+function applyConstraints(run: Run, seedWallIds: readonly string[]): void {
+  const solution = solveConstraints(run.document.walls, run.document.joints, seedWallIds)
+  for (const [wallId, wall] of solution.moved) {
+    applyPrimitive(run, { type: 'updateWall', wallId, wall })
+  }
+}
+
+/** Live endpoint positions of every wire whose two devices resolve. */
+function wireEndsOf(document: PlanDocument): Map<string, WireEnds> {
+  const ends = new Map<string, WireEnds>()
+  if (document.wires.length === 0) return ends
+  const devices = new Map(document.devices.map((device) => [device.id, device]))
+  for (const wire of document.wires) {
+    const from = wireEndpoint(devices.get(wire.from_device_id), document.walls)
+    const to = wireEndpoint(devices.get(wire.to_device_id), document.walls)
+    if (from && to) ends.set(wire.id, { from, to })
+  }
+  return ends
+}
+
+function sameEnds(a: WireEnds, b: WireEnds): boolean {
+  return a.from.x === b.from.x && a.from.y === b.from.y && a.to.x === b.to.x && a.to.y === b.to.y
+}
+
+/**
+ * Wire endpoints are the live device positions, but the interior control
+ * points are absolute: every wire an end of which moved since `endsBefore` gets
+ * its control points carried along proportionally (spec W3), from the shape it
+ * had when the transaction first moved it. A wire whose end was unresolved a
+ * moment ago (a host segment squeezed to nothing mid-drag) still reshapes from
+ * that baseline. Returns whether any wire was reshaped.
+ */
+function followMovedDevices(run: Run, endsBefore: ReadonlyMap<string, WireEnds>): boolean {
+  const endsAfter = wireEndsOf(run.document)
+  let reshaped = false
+  for (const wire of run.document.wires) {
+    const after = endsAfter.get(wire.id)
+    if (!after) continue
+    const before = endsBefore.get(wire.id)
+    if (before && sameEnds(before, after)) continue
+    let baseline = run.wireBaselines.get(wire.id)
+    if (!baseline) {
+      if (!before) continue
+      baseline = { ends: before, controlPoints: wire.control_points }
+      run.wireBaselines.set(wire.id, baseline)
+    }
+    applyPrimitive(run, {
+      type: 'updateWire',
+      wireId: wire.id,
+      wire: {
+        ...wire,
+        control_points: followEndpoints(baseline.controlPoints, baseline.ends, after),
+      },
+    })
+    reshaped = true
+  }
+  return reshaped
+}
+
+function adoptInto(run: Run, touchedWallIds: readonly string[]): void {
+  if (touchedWallIds.length === 0) return
+  const touched = new Set(touchedWallIds)
+  const known = new Set(run.document.joints.map((joint) => joint.id))
+  const added = deriveJoints(run.document.walls).filter(
+    (joint) => !known.has(joint.id) && wallIdsOf(joint).some((id) => touched.has(id)),
+  )
+  if (added.length > 0) applyPrimitive(run, { type: 'addJoints', joints: added })
+}
+
+/** Whether a guide's geometry is derived from the given wall (spec S9). */
+function guideAnchorsTo(guide: Guide, wallId: string): boolean {
+  switch (guide.kind) {
+    case 'surface':
+      return guide.wall_id === wallId
+    case 'point':
+      return guide.anchor.wall_id === wallId
+    case 'free':
+      return false
+  }
+}
+
+/**
+ * The guides anchored to `wallId`, rewritten as FREE guides on the exact line
+ * they occupy right now (spec S9).
+ *
+ * Deleting a wall must neither take its construction lines with it — the user
+ * placed them deliberately, and they often outlive the wall they were measured
+ * from — nor leave them naming a wall the document no longer contains. Keeping
+ * the world line and dropping the relation is the only outcome that is both.
+ * A guide whose anchor is ALREADY broken resolves to nothing and is left
+ * untouched: there is no line to preserve.
+ */
+function guidesFreedBy(document: PlanDocument, wallId: string): Guide[] {
+  const anchored = document.guides.filter((guide) => guideAnchorsTo(guide, wallId))
+  if (anchored.length === 0) return []
+  const network = resolveWallNetwork(document.walls, document.joints)
+  const freed: Guide[] = []
+  for (const guide of anchored) {
+    const line = resolveGuideLine(guide, document.walls, network)
+    if (!line) continue
+    freed.push({
+      id: guide.id,
+      kind: 'free',
+      origin: { ...line.point },
+      angle_deg: Math.atan2(line.dir.y, line.dir.x) * RAD_TO_DEG,
+    })
+  }
+  return freed
+}

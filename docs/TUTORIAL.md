@@ -282,7 +282,7 @@ One additive change to `frontend/src/stores/editor.ts`:
 function onEditorEvent(listener: (e: TutorialEvent) => void): () => void
 ```
 
-Emitted after `applySingle` (with the command), and after `undo`/`redo`.
+Emitted from `applyResult` for each command applied, and after `undo`/`redo`.
 No behavioral change to the store; the tutorial is a pure observer (L7).
 `notifyUi` covers the two things invisible to the command stream (zoom-fit,
 export completion — emitted from the existing `EditorPage.vue` /

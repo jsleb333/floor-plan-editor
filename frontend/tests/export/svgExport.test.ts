@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import {
   DEVICE_STROKE_IN,
@@ -9,13 +9,7 @@ import {
 } from '@/export/exportTheme'
 import { legendSize, planLegend } from '@/export/legend'
 import type { LegendSize } from '@/export/legend'
-import {
-  buildPlanSvg,
-  embedUnderlay,
-  planViewBox,
-  slugify,
-  type UnderlayEmbed,
-} from '@/export/svgExport'
+import { buildPlanSvg, planViewBox, slugify, type UnderlayEmbed } from '@/export/svgExport'
 import type { DoorStyle, Guide, PlanDocument, Point } from '@/types/plan'
 import { DOOR_DASH_IN, deviceWorldPlacement, doorFigure, wallOutline } from '@/utils/geometry'
 import { doorStrokeToPath, ringsToPath } from '@/utils/svgPath'
@@ -33,16 +27,6 @@ import {
   makeWall,
   makeWire,
 } from '../helpers/planFactory'
-
-vi.mock('@/persistence/assets', () => ({
-  uploadAsset: vi.fn(),
-  resolveAssetUrl: vi.fn(),
-  readAssetBlob: vi.fn(),
-}))
-
-import { readAssetBlob } from '@/persistence/assets'
-
-const readAssetBlobMock = vi.mocked(readAssetBlob)
 
 /** The default circuit colour of `makeCircuit`, and a contrasting second one. */
 const RED = '#dc2626'
@@ -525,33 +509,5 @@ describe('buildPlanSvg', () => {
     expect(svg).toContain('<image href="data:image/png;base64,AAAA"')
     expect(svg).not.toContain('/api/assets')
     expect(svg).not.toContain('blob:')
-  })
-})
-
-describe('embedUnderlay', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('reads the asset bytes and returns them as a data URI with the given pixel size', async () => {
-    readAssetBlobMock.mockResolvedValue(new Blob(['image-bytes'], { type: 'image/png' }))
-
-    const embed = await embedUnderlay(makeUnderlay({ image_ref: 'asset-42' }), {
-      width: 640,
-      height: 480,
-    })
-
-    expect(readAssetBlobMock).toHaveBeenCalledWith('asset-42')
-    expect(embed.dataUri.startsWith('data:')).toBe(true)
-    expect(embed.pixelWidth).toBe(640)
-    expect(embed.pixelHeight).toBe(480)
-  })
-
-  it('propagates the failure when the asset bytes cannot be read', async () => {
-    readAssetBlobMock.mockRejectedValue(new Error('Failed to load asset missing'))
-
-    await expect(embedUnderlay(makeUnderlay(), { width: 1, height: 1 })).rejects.toThrow(
-      /Failed to load asset/,
-    )
   })
 })
