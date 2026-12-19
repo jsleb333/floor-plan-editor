@@ -159,6 +159,12 @@ export {
   type DimensionLayout,
 } from './annotations'
 export {
+  dimensionAnchorAt,
+  resolveDimension,
+  resolveDimensionAnchor,
+  resolveDimensions,
+} from './dimensionAnchors'
+export {
   parallelFaceGaps,
   type FaceGap,
   type GapSubject,
