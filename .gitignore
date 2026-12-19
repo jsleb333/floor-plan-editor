@@ -24,4 +24,5 @@ Thumbs.db
 
 # Claude Code scratch state; worktrees are checkouts of this same repo
 .claude/worktrees/
+.claude/scratchpads/
 .claude/settings.local.json

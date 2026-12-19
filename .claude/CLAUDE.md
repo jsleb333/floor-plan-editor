@@ -338,5 +338,7 @@ onMounted(() => periodStore.load())
 - Use Opus or Sonnet subagents as appropriate for the task difficulty and scope.
 - Use git and github for version control.
 - Commit using conventional commits (e.g. `feat: add new wall tool`): one line summary, no authorship. Prefer atomic commits when possible.
-- YOU do not edit. *I* am the author. Never add your name to the commits or PRs.
 - When debugging, prefer writing a test reproducing the issue *before* fixing it. This ensures the bug is fully understood and prevents regressions.
+- History is NOT rewritten : a commit is fixed by a new commit, and a branch is updated by merge, never rebased.
+- Start a new feature or fix in a worktree. Place them under `.claude/worktrees/<branch-name>`. Hold your scratchpads under `.claude/scratchpads/`. Both are gitignored.
+- After a merge in main, clean up: the resources, the worktree, the branch, etc.

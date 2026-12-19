@@ -1,0 +1,133 @@
+{
+  "enabledMcpjsonServers": [
+    "atlassian-azimut"
+  ],
+  "idleCompaction": false,
+  "autoCompactEnabled": true,
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git show*)",
+      "Bash(git branch)",
+      "Bash(git branch --show-current)",
+      "Bash(git branch --list*)",
+      "Bash(git branch -a*)",
+      "Bash(git branch -v*)",
+      "Bash(git fetch*)",
+      "Bash(git grep *)",
+      "Bash(git merge-base *)",
+      "Bash(git rev-parse *)",
+      "Bash(git check-ignore *)",
+      "Bash(git worktree list*)",
+      "Bash(git worktree add --detach *)",
+      "Bash(git -C * rev-parse *)",
+      "Bash(git -C * status *)",
+      "Bash(git -C * checkout --detach *)",
+      "Bash(gh auth status)",
+      "Bash(gh pr view*)",
+      "Bash(gh pr diff*)",
+      "Bash(gh pr list*)",
+      "Bash(gh pr checks*)",
+      "Bash(gh run view*)",
+      "Bash(gh run list*)",
+      "Bash(uv sync*)",
+      "Bash(uv lock*)",
+      "Bash(uv tree*)",
+      "Bash(uv run pytest*)",
+      "Bash(uv run ruff*)",
+      "Bash(uv run ty*)",
+      "Bash(uv run lint-imports*)",
+      "Bash(uv run poe check*)",
+      "Bash(uv run poe test*)",
+      "Bash(uv run prek run*)",
+      "Bash(docker compose ps*)",
+      "Bash(docker compose logs*)",
+      "Bash(ls*)",
+      "Bash(mv *)",
+      "Bash(kill *)",
+      "Bash(taskkill *)"
+    ],
+    "ask": [
+      "Read(/data/**)",
+      "Read(*.eml)",
+      "Read(*.msg)",
+      "Bash(rm *)",
+      "Bash(rmdir *)",
+      "Bash(killall *)",
+      "Bash(git reset --hard*)",
+      "Bash(git reset *--hard*)",
+      "Bash(git clean*)",
+      "Bash(git branch -D *)",
+      "Bash(git branch *--delete*)",
+      "Bash(git branch -d*)",
+      "Bash(git push *--delete*)",
+      "Bash(git push * :*)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(.env.*)",
+      "Read(!.env.example)",
+      "Read(.envrc)",
+      "Bash(*compose config*)",
+      "Bash(git *--no-index*)",
+      "Bash(git grep*--no-exclude-standard*)",
+      "Bash(sudo)",
+      "Bash(sudo *)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * +*)",
+      "Bash(git push *--mirror*)",
+      "Bash(git rebase*)",
+      "Bash(git pull *--rebase*)",
+      "Bash(git pull -r*)",
+      "Bash(git commit *--amend*)",
+      "Bash(git filter-branch*)",
+      "Bash(git filter-repo*)",
+      "Bash(git reflog expire*)",
+      "Bash(git reflog delete*)",
+      "Bash(git gc *--prune*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/migration-guard.sh\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/secret-scan-before-commit.sh\"",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/lint-on-stop.sh\"",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
