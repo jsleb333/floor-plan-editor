@@ -268,6 +268,17 @@ Five small PRs, in order; MCP comes after.
 |---|---|---|---|---|
 | SP-1 | Does `buildPlanSvg` load and run under `tsx` once `embedUnderlay` is split out, and does `@resvg/resvg-js` turn its output for the demo plan into a PNG equivalent to the browser's PNG export? | half a day | Yes if it loads with no browser global, and the PNG shows the same walls, symbols, pictograms and legible labels. | If fonts differ: ship a font file and pass it to resvg. If resvg mishandles a feature: v1 renders SVG only, PNG through Playwright. |
 
+**SP-1 answer (2026-12-19): yes, resvg is kept.** Under `tsx`, the demo plan
+(schema v5) went through `readPlanDocument` (migrated, no issues),
+`healJoints`, `validatePlan` and `buildPlanSvg` with its legend, and resvg
+rasterised the 51 kB SVG to a 2000 px PNG in about 1.6 s. Walls, openings,
+stairs, all 49 devices with pictograms, the 46 wires in circuit colours,
+dimensions, labels and the legend all render legibly. Fonts: `sans-serif` is
+mapped to Arial from the system fonts, which holds on Windows; a machine
+without Arial needs a bundled font file, so regression snapshots compare the
+SVG string, not the PNG. Not done: a side-by-side comparison with the
+browser's own PNG export, which needs a browser.
+
 ## Annex: implementation notes
 
 - `executeCommand` keeps today's recursion: a `removeWall` cascade routes each
