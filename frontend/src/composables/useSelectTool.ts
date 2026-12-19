@@ -16,6 +16,7 @@ import type {
   Wire,
 } from '@/types/plan'
 import {
+  EPSILON,
   add,
   boundsIntersect,
   boundsOfPoints,
@@ -46,7 +47,6 @@ import {
   wireEndpoint,
   wireHitDistance,
   sampleWirePoints,
-  EPSILON,
 } from '@/utils/geometry'
 import type { Bounds, DeviceGaps, FaceGap, GuideLine, ResolvedNetwork } from '@/utils/geometry'
 import {
@@ -135,7 +135,7 @@ export interface UseSelectToolOptions {
   /**
    * The resolved wall network, which makes wall faces and their corners
    * snappable for a dragged dimension end, and anchorable (spec S8). Without it
-   * an end can only anchor to the reference lines.
+   * an end can only anchor to wall vertices and reference lines.
    */
   network?: Ref<ResolvedNetwork>
   /** Current tracing underlay of the document (reactive to every mutation). */
