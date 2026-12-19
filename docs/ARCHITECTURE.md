@@ -491,7 +491,7 @@ when the two sides of a contract drift:
 
 - `tests/models/test_device_type.py` and
   `frontend/tests/devices/catalog.test.ts` both assert the device-type count
-  (currently 15) and full catalog coverage — adding a device type on one side
+  (currently 17) and full catalog coverage — adding a device type on one side
   only fails the other side's test.
 - `frontend/tests/utils/circuits.test.ts` covers the client-side mirror of
   the backend validation semantics.
