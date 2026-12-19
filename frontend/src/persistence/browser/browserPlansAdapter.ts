@@ -9,6 +9,7 @@ import {
   insertPlan,
   listPlanRecords,
   patchPlanRecord,
+  readPlanRecord,
   readStoredPlan,
   setPlanArchivedAt,
   writePlanDocument,
@@ -150,6 +151,16 @@ async function getPlan(id: string): Promise<Plan> {
 }
 
 /**
+ * A plan's current revision, read from its metadata row alone: another tab
+ * that saved the plan bumped it, and an open editor polls for that.
+ */
+async function getPlanRevision(id: string): Promise<number> {
+  const record = await readPlanRecord(id)
+  if (record === null) throw planNotFound(id)
+  return record.revision
+}
+
+/**
  * Replaces a plan's document (autosave), guarded by the revision the caller
  * last saw.
  *
@@ -245,6 +256,7 @@ export const browserPlansPort: PlansPort = {
   listPlans,
   createPlan,
   getPlan,
+  getPlanRevision,
   savePlanDocument,
   updatePlanMetadata,
   duplicatePlan,

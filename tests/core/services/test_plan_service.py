@@ -127,6 +127,23 @@ class TestPlanService:
 
         repo.create.assert_not_awaited()
 
+    async def test_get_revision__when_plan_exists__returns_its_stored_revision(
+        self, service: PlanService, repo: PlanRepository
+    ) -> None:
+        """The revision comes from the repository's light read, never from loading the document."""
+        repo.get_revision.return_value = 7
+
+        assert await service.get_revision("plan-1") == 7
+        repo.get_raw.assert_not_awaited()
+
+    async def test_get_revision__when_id_is_unknown__raises_plan_not_found(
+        self, service: PlanService, repo: PlanRepository
+    ) -> None:
+        repo.get_revision.return_value = None
+
+        with pytest.raises(PlanNotFoundError):
+            await service.get_revision("missing")
+
     async def test_get_plan__when_id_is_unknown__raises_plan_not_found(
         self, service: PlanService, repo: PlanRepository
     ) -> None:

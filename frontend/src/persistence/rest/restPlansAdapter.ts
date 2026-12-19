@@ -18,6 +18,11 @@ export async function getPlan(id: string): Promise<Plan> {
   return request<Plan>(`/plans/${id}`)
 }
 
+export async function getPlanRevision(id: string): Promise<number> {
+  const { revision } = await request<{ revision: number }>(`/plans/${id}/revision`)
+  return revision
+}
+
 export async function savePlanDocument(
   id: string,
   payload: { revision: number; document: PlanDocument },
@@ -45,6 +50,7 @@ export const restPlansPort: PlansPort = {
   listPlans,
   createPlan,
   getPlan,
+  getPlanRevision,
   savePlanDocument,
   updatePlanMetadata,
   duplicatePlan,

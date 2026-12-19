@@ -71,7 +71,7 @@ describe('OpeningsLayer', () => {
 
     const wrapper = mount(OpeningsLayer, { props: { hairline: 0.5 } })
     expect(wrapper.findAll('path')).toHaveLength(1)
-    expect(wrapper.find('path').attributes('d')).toBe('M 44 0 L 52 -8 L 60 0')
+    expect(wrapper.find('path').attributes('d')).toBe('M 44 0 L 60 -8 L 76 0')
   })
 
   it('renders a double bifold as two folded paths meeting at the opening centre', () => {

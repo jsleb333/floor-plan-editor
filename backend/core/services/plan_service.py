@@ -148,6 +148,26 @@ class PlanService:
         """List summaries of all plans, most recently updated first."""
         return await self._repo.list_summaries()
 
+    async def get_revision(self, plan_id: str) -> int:
+        """Read a plan's current revision, cheaply enough to poll.
+
+        An open editor compares it with the revision it loaded to notice that
+        another client (the plan CLI, another tab) saved the plan meanwhile.
+
+        Args:
+            plan_id: Identifier of the plan to read.
+
+        Returns:
+            The plan's current revision.
+
+        Raises:
+            PlanNotFoundError: When no plan has this id.
+        """
+        revision = await self._repo.get_revision(plan_id)
+        if revision is None:
+            raise PlanNotFoundError(plan_id)
+        return revision
+
     async def get_plan(self, plan_id: str) -> Plan:
         """Fetch a full plan by id, migrating its document forward if needed.
 

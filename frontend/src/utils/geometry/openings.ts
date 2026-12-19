@@ -260,22 +260,32 @@ function slidingStrokes(wall: Wall, opening: Opening, frame: DoorFrame): DoorStr
 
 /**
  * One folded pair of leaves: two equal segments from the stacking jamb `stack`
- * to `meet`, peaking half their run into `swingDir` — the shallow V that reads
- * as a bifold at any scale. `runIn` is the `stack`-to-`meet` distance, passed in
- * so it comes from the opening width rather than from the built points.
+ * to `meet`, their fold peaking `depthIn` into `swingDir` — the shallow V that
+ * reads as a bifold at any scale. The depth comes from the opening width rather
+ * than from the built points.
  */
-function foldedPairStroke(stack: Point, meet: Point, swingDir: Point, runIn: number): DoorStroke {
-  const fold = add(lerp(stack, meet, 0.5), scale(swingDir, runIn / 2))
+function foldedPairStroke(stack: Point, meet: Point, swingDir: Point, depthIn: number): DoorStroke {
+  const fold = add(lerp(stack, meet, 0.5), scale(swingDir, depthIn))
   return panelStroke([stack, fold, meet])
 }
 
 /**
- * A folded pair of leaves from the stacking jamb (`hinge`) to the opening
- * midpoint, folding into the `swing` side.
+ * How far a bifold's folds reach into the `swing` side: a quarter of the
+ * opening width, so a single and a double bifold of one width fold equally far.
+ */
+function bifoldDepthIn(frame: DoorFrame): number {
+  return frame.widthIn / 4
+}
+
+/**
+ * A folded pair of leaves spanning the whole opening, stacked at the `hinge`
+ * jamb and closing on the far one, folding into the `swing` side.
  */
 function bifoldStrokes(opening: Opening, frame: DoorFrame): DoorStroke[] {
-  const stack = opening.hinge === 'left' ? frame.jambs.start : frame.jambs.end
-  return [foldedPairStroke(stack, frame.mid, frame.swingDir, frame.widthIn / 2)]
+  const stackAtStart = opening.hinge === 'left'
+  const stack = stackAtStart ? frame.jambs.start : frame.jambs.end
+  const far = stackAtStart ? frame.jambs.end : frame.jambs.start
+  return [foldedPairStroke(stack, far, frame.swingDir, bifoldDepthIn(frame))]
 }
 
 /**
@@ -284,10 +294,10 @@ function bifoldStrokes(opening: Opening, frame: DoorFrame): DoorStroke[] {
  * midpoint. Both jambs are stacking points, so `hinge` is unused.
  */
 function doubleBifoldStrokes(frame: DoorFrame): DoorStroke[] {
-  const runIn = frame.widthIn / 2
+  const depthIn = bifoldDepthIn(frame)
   return [
-    foldedPairStroke(frame.jambs.start, frame.mid, frame.swingDir, runIn),
-    foldedPairStroke(frame.jambs.end, frame.mid, frame.swingDir, runIn),
+    foldedPairStroke(frame.jambs.start, frame.mid, frame.swingDir, depthIn),
+    foldedPairStroke(frame.jambs.end, frame.mid, frame.swingDir, depthIn),
   ]
 }
 
@@ -324,8 +334,9 @@ function pocketStrokes(opening: Opening, frame: DoorFrame): DoorStroke[] {
  * - `sliding`: two bypassing panels parallel to the wall, one per half of the
  *   opening, on opposite faces within the thickness (`hinge` picks the halves'
  *   faces, i.e. which way it slides open; `swing` is unused).
- * - `bifold`: a shallow V of two equal leaves from the `hinge` jamb (the stack
- *   side) to the opening midpoint, folding into the `swing` side.
+ * - `bifold`: a shallow V of two equal leaves spanning the whole opening, from
+ *   the `hinge` jamb (the stack side) to the far jamb, folding into the `swing`
+ *   side.
  * - `double_bifold`: two such Vs, one stacked at EACH jamb, each spanning half
  *   the opening and folding into the `swing` side, meeting at the opening
  *   midpoint — the four-panel closet front (`hinge` is unused).

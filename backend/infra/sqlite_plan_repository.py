@@ -51,6 +51,8 @@ SELECT id, name, description, revision, created_at, updated_at, archived_at, doc
 FROM plans WHERE id = ?
 """
 
+SELECT_REVISION_SQL = "SELECT revision FROM plans WHERE id = ?"
+
 LIST_SUMMARIES_SQL = """
 SELECT id, name, description, updated_at, archived_at FROM plans ORDER BY updated_at DESC
 """
@@ -160,6 +162,19 @@ class SqlitePlanRepository(PlanRepository):
             archived_at=datetime.fromisoformat(row[6]) if row[6] else None,
             document=json.loads(row[7]),
         )
+
+    async def get_revision(self, plan_id: str) -> int | None:
+        """Read a plan's current revision without loading its document.
+
+        Args:
+            plan_id: Identifier of the plan to read.
+
+        Returns:
+            The stored revision, or None when no plan has this id.
+        """
+        cursor = await self._connection.execute(SELECT_REVISION_SQL, (plan_id,))
+        row = await cursor.fetchone()
+        return None if row is None else int(row[0])
 
     async def list_summaries(self) -> list[PlanSummary]:
         """List metadata summaries of all plans.

@@ -124,6 +124,23 @@ class TestSqlitePlanRepository:
         assert record.document == new_document.model_dump(mode="json")
         assert record.updated_at == new_time
 
+    async def test_get_revision__when_document_was_saved__returns_the_new_revision(
+        self, repository: SqlitePlanRepository
+    ) -> None:
+        """The revision read alone follows every document save, without loading the document."""
+        plan = _make_plan()
+        await repository.create(plan)
+        await repository.update_document(
+            plan.id, PlanDocument(), 1, datetime(2026, 4, 1, tzinfo=UTC)
+        )
+
+        assert await repository.get_revision(plan.id) == 2
+
+    async def test_get_revision__when_id_is_unknown__returns_none(
+        self, repository: SqlitePlanRepository
+    ) -> None:
+        assert await repository.get_revision("missing") is None
+
     async def test_update_document__when_revision_is_stale__returns_none_and_keeps_document(
         self, repository: SqlitePlanRepository
     ) -> None:

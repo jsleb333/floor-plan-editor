@@ -5,7 +5,7 @@ import { applyCommand } from '@/engine/commands'
 import type { DeviceWireDisposition, EditorCommand } from '@/engine/commands'
 import { adoptRelations, executeCommand, wallsTouchedBy } from '@/engine/planEngine'
 import type { EngineResult, WireBaselines } from '@/engine/planEngine'
-import { getPlan, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
+import { getPlan, getPlanRevision, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
 import { ApiError } from '@/persistence/ports'
 import type { PlanMetadataPatch } from '@/persistence/plans'
 import { healJoints } from '@/schema/jointHealing'
@@ -38,6 +38,17 @@ const HTTP_CONFLICT = 409
 const HISTORY_LIMIT = 100
 
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error'
+
+/**
+ * A save of the open plan that this editor did not make (the plan CLI, another
+ * tab): `none`; `reloaded`, already shown because nothing here was unsaved; or
+ * `conflict`, held because showing it would drop edits made here, which stay
+ * unsaved until the user picks a version with `resolveOutsideChange`.
+ */
+export type OutsideChange = 'none' | 'reloaded' | 'conflict'
+
+/** Which version wins an outside-change conflict: the one saved elsewhere, or this one. */
+export type OutsideChangeChoice = 'load' | 'keep'
 
 /** Distance in inches a pasted/duplicated device is offset from its source (spec D3). */
 export const PASTE_OFFSET_IN = 12
@@ -124,6 +135,7 @@ export const useEditorStore = defineStore('editor', () => {
   const revision = ref(0)
   const saveState = ref<SaveState>('idle')
   const saveError = ref<string | null>(null)
+  const outsideChange = ref<OutsideChange>('none')
   const canUndo = ref(false)
   const canRedo = ref(false)
   const selection = shallowRef<ReadonlyMap<string, ElementRef>>(new Map())
@@ -145,6 +157,11 @@ export const useEditorStore = defineStore('editor', () => {
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   let saving = false
   let dirtyDuringSave = false
+  // Saves of this editor's own in flight (document or metadata): until their
+  // response lands, the stored revision runs ahead of `revision` for a reason
+  // that is not an outside change.
+  let ownWritesInFlight = 0
+  let checkingOutside = false
 
   function selectedIdsOfKind(kind: ElementKind): ReadonlySet<string> {
     const ids = new Set<string>()
@@ -313,12 +330,91 @@ export const useEditorStore = defineStore('editor', () => {
     adoptPlan(loaded)
     saveState.value = 'idle'
     saveError.value = null
+    outsideChange.value = 'none'
     dirtyDuringSave = false
+    cancelScheduledSave()
+    return loaded
+  }
+
+  function cancelScheduledSave(): void {
     if (saveTimer) {
       clearTimeout(saveTimer)
       saveTimer = null
     }
-    return loaded
+  }
+
+  /** Whether the document holds edits the store has not saved yet. */
+  function hasUnsavedEdits(): boolean {
+    return saveTimer !== null || dirtyDuringSave || transaction !== null
+  }
+
+  /**
+   * Looks for a save of the open plan that this editor did not make, and shows
+   * it if nothing here is unsaved (`outsideChange` becomes `reloaded`). With
+   * unsaved edits it replaces nothing: autosave stops and `outsideChange`
+   * becomes `conflict` until the user resolves it. Polled by the editor page.
+   *
+   * Revisions only grow, so a revision at or below this editor's is its own
+   * save, or a reading that crossed it, and is ignored.
+   */
+  async function checkForOutsideChange(): Promise<void> {
+    const id = plan.value?.id
+    if (id === undefined || checkingOutside || outsideChange.value === 'conflict') return
+    checkingOutside = true
+    try {
+      if (ownWritesInFlight > 0) return
+      const latest = await getPlanRevision(id)
+      if (plan.value?.id !== id || ownWritesInFlight > 0 || latest <= revision.value) return
+      if (hasUnsavedEdits()) {
+        holdForOutsideChange()
+        return
+      }
+      const fresh = await getPlan(id)
+      if (plan.value?.id !== id || ownWritesInFlight > 0 || fresh.revision <= revision.value) return
+      if (hasUnsavedEdits()) {
+        holdForOutsideChange()
+        return
+      }
+      adoptPlan(fresh)
+      outsideChange.value = 'reloaded'
+    } finally {
+      checkingOutside = false
+    }
+  }
+
+  function holdForOutsideChange(): void {
+    cancelScheduledSave()
+    dirtyDuringSave = false
+    outsideChange.value = 'conflict'
+    saveState.value = 'idle'
+  }
+
+  /**
+   * Ends an outside-change conflict. `load` shows the version saved elsewhere
+   * and discards the unsaved edits made here; `keep` saves this version over
+   * it. Rejects when the plan cannot be read or saved, leaving the conflict
+   * open so the user can try again.
+   */
+  async function resolveOutsideChange(choice: OutsideChangeChoice): Promise<void> {
+    const id = plan.value?.id
+    if (id === undefined || outsideChange.value !== 'conflict') return
+    if (choice === 'load') {
+      const fresh = await getPlan(id)
+      adoptPlan(fresh)
+      cancelScheduledSave()
+      saveState.value = 'idle'
+      saveError.value = null
+      outsideChange.value = 'none'
+      return
+    }
+    revision.value = await getPlanRevision(id)
+    outsideChange.value = 'none'
+    await saveNow()
+  }
+
+  /** Acknowledges a `reloaded` notice. */
+  function dismissOutsideChange(): void {
+    if (outsideChange.value === 'reloaded') outsideChange.value = 'none'
   }
 
   function syncHistoryFlags(): void {
@@ -658,12 +754,13 @@ export const useEditorStore = defineStore('editor', () => {
   }
 
   async function saveNow(): Promise<void> {
-    if (!plan.value || !document.value) return
+    if (!plan.value || !document.value || outsideChange.value === 'conflict') return
     if (saving) {
       dirtyDuringSave = true
       return
     }
     saving = true
+    ownWritesInFlight += 1
     saveState.value = 'saving'
     const id = plan.value.id
     try {
@@ -676,30 +773,18 @@ export const useEditorStore = defineStore('editor', () => {
       saveError.value = null
     } catch (error) {
       if (error instanceof ApiError && error.status === HTTP_CONFLICT) {
-        await reloadAfterConflict(id)
+        holdForOutsideChange()
       } else {
         saveState.value = 'error'
         saveError.value = error instanceof Error ? error.message : 'Autosave failed'
       }
     } finally {
       saving = false
+      ownWritesInFlight -= 1
       if (dirtyDuringSave) {
         dirtyDuringSave = false
         scheduleSave()
       }
-    }
-  }
-
-  async function reloadAfterConflict(id: string): Promise<void> {
-    try {
-      const fresh = await getPlan(id)
-      adoptPlan(fresh)
-      saveState.value = 'error'
-      saveError.value = 'This plan was modified elsewhere — the latest version has been reloaded.'
-      dirtyDuringSave = false
-    } catch (error) {
-      saveState.value = 'error'
-      saveError.value = error instanceof Error ? error.message : 'Autosave failed'
     }
   }
 
@@ -718,7 +803,13 @@ export const useEditorStore = defineStore('editor', () => {
    */
   async function updateCurrentPlanMetadata(patch: PlanMetadataPatch): Promise<void> {
     if (!plan.value) return
-    const updated = await updatePlanMetadata(plan.value.id, patch)
+    ownWritesInFlight += 1
+    let updated: Plan
+    try {
+      updated = await updatePlanMetadata(plan.value.id, patch)
+    } finally {
+      ownWritesInFlight -= 1
+    }
     plan.value = {
       ...plan.value,
       name: updated.name,
@@ -735,6 +826,7 @@ export const useEditorStore = defineStore('editor', () => {
     revision,
     saveState,
     saveError,
+    outsideChange,
     canUndo,
     canRedo,
     selection,
@@ -785,5 +877,8 @@ export const useEditorStore = defineStore('editor', () => {
     duplicateSelection,
     flushPendingSave,
     updateCurrentPlanMetadata,
+    checkForOutsideChange,
+    resolveOutsideChange,
+    dismissOutsideChange,
   }
 })

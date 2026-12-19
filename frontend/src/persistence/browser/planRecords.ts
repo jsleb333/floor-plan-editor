@@ -73,6 +73,15 @@ export async function listPlanRecords(): Promise<PlanRecord[]> {
   )
 }
 
+/** A plan's metadata alone, without its document; `null` when there is no such plan. */
+export async function readPlanRecord(id: string): Promise<PlanRecord | null> {
+  const db = await openDb()
+  const record = await runTransaction(db, PLANS_STORE, 'readonly', (transaction) =>
+    requestResult<PlanRecord | undefined>(transaction.objectStore(PLANS_STORE).get(id)),
+  )
+  return record ?? null
+}
+
 /**
  * A plan's metadata and its stored document, read in one transaction so the two
  * cannot come from different revisions.

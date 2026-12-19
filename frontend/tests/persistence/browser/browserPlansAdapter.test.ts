@@ -21,6 +21,7 @@ const {
   deletePlan,
   duplicatePlan,
   getPlan,
+  getPlanRevision,
   listPlans,
   restorePlan,
   savePlanDocument,
@@ -216,6 +217,16 @@ describe('getPlan', () => {
     expect(plan.revision).toBe(1)
     expect(plan.updated_at).toBe(START_TIME)
     await expect(readDocumentBackups(created.id)).resolves.toEqual([])
+  })
+})
+
+describe('getPlanRevision', () => {
+  it('follows every save, and refuses an unknown id with a 404', async () => {
+    const created = await createPlan('Basement')
+    await savePlanDocument(created.id, { revision: 1, document: makeDocument() })
+
+    expect(await getPlanRevision(created.id)).toBe(2)
+    expect(await status(getPlanRevision('missing'))).toBe(404)
   })
 })
 
