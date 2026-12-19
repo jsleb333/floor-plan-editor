@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import CircuitsPanel from '@/components/editor/CircuitsPanel.vue'
 import { useEditorStore } from '@/stores/editor'
 import { useLayersStore } from '@/stores/layers'
-import { makeCircuit, makeDocument } from '../helpers/planFactory'
+import { makeCircuit, makeDevice, makeDocument, makeWire } from '../helpers/planFactory'
 
 /** Mounts the panel over a two-circuit plan: "Kitchen" then "Data". */
 function mountPanel(): VueWrapper {
@@ -145,5 +145,76 @@ describe('CircuitsPanel active circuit vs isolation (specs W1/C5)', () => {
 
     expect(store.activeCircuitId).toBe('data')
     expect(store.isolatedCircuitId).toBe('kitchen')
+  })
+})
+
+describe('CircuitsPanel warnings (specs C1/C3)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  const panelDevice = makeDevice({
+    id: 'panel',
+    type: 'panel',
+    attachment: null,
+    position: { x: 0, y: 0 },
+  })
+
+  it('warns when circuits exist but nothing can feed them, until a source is placed', async () => {
+    const store = useEditorStore()
+    store.document = makeDocument({ circuits: [makeCircuit()] })
+    const wrapper = mount(CircuitsPanel)
+
+    expect(wrapper.text()).toContain('No source yet')
+
+    store.document = makeDocument({ circuits: [makeCircuit()], devices: [panelDevice] })
+    store.documentVersion++
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).not.toContain('No source yet')
+  })
+
+  it('flags a device wired into two circuits on both of them', () => {
+    const store = useEditorStore()
+    store.document = makeDocument({
+      circuits: [
+        makeCircuit({ id: 'kitchen', name: 'Kitchen' }),
+        makeCircuit({ id: 'hall', name: 'Hall', color: '#2563eb' }),
+      ],
+      devices: [panelDevice, makeDevice({ id: 'outlet' })],
+      wires: [
+        makeWire({ id: 'w1', circuit_id: 'kitchen', to_device_id: 'outlet' }),
+        makeWire({ id: 'w2', circuit_id: 'hall', to_device_id: 'outlet' }),
+      ],
+    })
+    const wrapper = mount(CircuitsPanel)
+
+    const flags = wrapper.findAll('p').filter((p) => p.text().includes('also on another circuit'))
+    expect(flags).toHaveLength(2)
+  })
+})
+
+describe('CircuitsPanel colour identity (spec C2)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it("refuses another circuit's exact colour and says why, keeping the old one", async () => {
+    const wrapper = mountPanel()
+    const store = useEditorStore()
+
+    await wrapper.get('[aria-label="Kitchen colour"] input').setValue('#2563eb')
+
+    expect(store.document?.circuits.find((c) => c.id === 'kitchen')?.color).toBe('#dc2626')
+    expect(wrapper.text()).toContain('Data already uses this colour')
+  })
+
+  it('accepts a colour no other circuit uses', async () => {
+    const wrapper = mountPanel()
+    const store = useEditorStore()
+
+    await wrapper.get('[aria-label="Kitchen colour"] input').setValue('#16a34a')
+
+    expect(store.document?.circuits.find((c) => c.id === 'kitchen')?.color).toBe('#16a34a')
   })
 })

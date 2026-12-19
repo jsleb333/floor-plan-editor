@@ -9,7 +9,7 @@ import {
   Zap,
   ZapOff,
 } from 'lucide-vue-next'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { Component } from 'vue'
 
 import { useCircuitValidation } from '@/composables/useCircuitValidation'
@@ -56,6 +56,18 @@ const unassignedDevices = computed(() => {
   return devices.filter((device) => ids.has(device.id))
 })
 
+/** The last refused colour pick, shown under its circuit's row (spec C2). */
+const colorError = ref<{ circuitId: string; message: string } | null>(null)
+
+/** How many of each circuit's devices are also wired into another circuit (spec C3). */
+const sharedDeviceCounts = computed<Map<string, number>>(() => {
+  const counts = new Map<string, number>()
+  for (const circuitIds of Object.values(validation.value.multi_circuit_device_ids)) {
+    for (const id of circuitIds) counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  return counts
+})
+
 function loadFor(circuitId: string): CircuitLoad | undefined {
   return loadByCircuit.value.get(circuitId)
 }
@@ -90,8 +102,20 @@ function onNameInput(circuit: Circuit, event: Event): void {
   if (event.target instanceof HTMLInputElement) update(circuit, { name: event.target.value })
 }
 
+/** Applies a picked colour unless another circuit already owns it exactly (spec C2). */
 function onColorInput(circuit: Circuit, event: Event): void {
-  if (event.target instanceof HTMLInputElement) update(circuit, { color: event.target.value })
+  if (!(event.target instanceof HTMLInputElement)) return
+  const color = event.target.value.toLowerCase()
+  const owner = circuits.value.find(
+    (other) => other.id !== circuit.id && other.color.toLowerCase() === color,
+  )
+  if (owner) {
+    event.target.value = circuit.color
+    colorError.value = { circuitId: circuit.id, message: `${owner.name} already uses this colour` }
+    return
+  }
+  colorError.value = null
+  update(circuit, { color })
 }
 
 function onBreakerChange(circuit: Circuit, event: Event): void {
@@ -191,6 +215,16 @@ function deviceLabel(type: string): string {
     <p v-if="circuits.length === 0" class="text-ink-muted leading-relaxed">
       No circuits yet. Create one, then draw wires with the Wire tool (<kbd>E</kbd> <kbd>W</kbd>) to
       connect a source — the panel, or a feed from another floor — to your devices.
+    </p>
+
+    <p
+      v-if="circuits.length > 0 && !validation.has_source"
+      role="status"
+      class="flex items-start gap-1 leading-relaxed text-amber-600"
+    >
+      <TriangleAlert :size="12" class="mt-0.5 shrink-0" aria-hidden="true" />
+      No source yet. Place an electrical panel or a feed from another floor, then wire your circuits
+      from it.
     </p>
 
     <ul class="flex flex-col gap-2">
@@ -338,6 +372,21 @@ function deviceLabel(type: string): string {
         >
           <TriangleAlert :size="12" aria-hidden="true" />
           {{ loadFor(circuit.id)?.floating_device_ids.length }} floating (not reaching a source)
+        </p>
+        <p
+          v-if="(sharedDeviceCounts.get(circuit.id) ?? 0) > 0"
+          class="text-amber-600 mt-1 flex items-center gap-1"
+        >
+          <TriangleAlert :size="12" aria-hidden="true" />
+          {{ sharedDeviceCounts.get(circuit.id) }} also on another circuit
+        </p>
+        <p
+          v-if="colorError?.circuitId === circuit.id"
+          role="alert"
+          class="text-danger mt-1 flex items-center gap-1"
+        >
+          <TriangleAlert :size="12" aria-hidden="true" />
+          {{ colorError.message }}
         </p>
       </li>
     </ul>
