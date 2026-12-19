@@ -12,7 +12,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 
 | ID | Gap | Spec | Size | Status | Result |
 |---|---|---|---|---|---|
-| G1 | Wire curves follow their devices: interior control points move proportionally when an endpoint device (or its wall) moves | W3 | M | todo | |
+| G1 | Wire curves follow their devices: interior control points move proportionally when an endpoint device (or its wall) moves | W3 | M | in progress | |
 | G2 | Deleting a device offers to reconnect or delete its wires, not a silent cascade | W5 | M | todo | |
 | G3 | Split and join walls, reassigning openings and devices to the right piece | S3, §4.2 | L | todo | |
 | G4 | Dimension annotations attach to geometry and update when it moves | S8 | L | todo | |
@@ -29,24 +29,27 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G15 | Export can leave out structure and devices | X4 | S | todo | |
 | G16 | Inspector editing for dimension endpoints | §5.9 tier 3 | S | todo | |
 | G17 | Free PNG export scale and custom label size | X3, S7 | S | todo | |
+| G18 | Esc finishes a wall chain instead of cancelling it | S1, E4 (D2) | S | todo | |
+| G19 | The tape measure is available in every mode, Electrical included | E10 (D3) | S | todo | |
+| G20 | The wire tool refuses to put a device on a second circuit (data and low-voltage pseudo-circuits keep their exception) | C3 (D7) | M | todo | |
 
 ## Decisions
 
-Each of these is a place where the code and the spec disagree on purpose, or
-where the fix changes behaviour you rely on. Answer them and they become build
-items or spec edits.
+Places where the code and the spec disagreed, or where a fix changes
+behaviour. Answered ones are either fixed in the spec or turned into build
+items.
 
-| ID | Question | Today |
+| ID | Question | Decision |
 |---|---|---|
-| D1 | Drop the Python backend and keep only the browser (IndexedDB) build? | Both are maintained, with every rule written twice |
-| D2 | Should Esc finish a wall chain (spec S1) or cancel it (code)? | Cancels, with a test pinning it |
-| D3 | Is the tape measure Inspector-only (spec E10) or also in Structure (code)? | Both modes |
-| D4 | Floating top and status bars (spec §6.1) or docked strips (code)? | Docked |
-| D5 | Snap capture radius in real inches (spec §3) or screen pixels (code)? | 10 px |
-| D6 | Load warning above 80 % (spec C4) or at 80 % and above (code)? | At 80 % and above, in both languages |
-| D7 | Enforce one circuit per device in the wire tool (C3), or only warn? | Warns in the circuits panel since 2026-12-19 |
-| D8 | Should Delete and arrow nudge work in every tool (E4), not only Select? | Select only |
-| D9 | Delete the loop-close fallback notice from S1c? The nudge step closes every loop first, so it can't happen | Not implemented |
+| D1 | Drop the Python backend and keep only the browser (IndexedDB) build? | Open |
+| D2 | Should Esc finish a wall chain or cancel it? | Finish, as S1 says. Build item G18 |
+| D3 | Which modes is the tape measure in? | All modes. Spec E10 updated; build item G19 |
+| D4 | Floating top and status bars, or docked strips? | Docked, as built. Spec §6.1 updated |
+| D5 | Snap capture radius in real inches or screen pixels? | Screen pixels, as built. Spec §3 updated |
+| D6 | Load warning above 80 %, or at 80 % and above? | At 80 % and above, as built. Spec C4 updated |
+| D7 | Enforce one circuit per device in the wire tool, or only warn? | Enforce: zero or one circuit. Build item G20 |
+| D8 | Should Delete and arrow nudge work in every tool, not only Select? | Open |
+| D9 | Delete the loop-close fallback notice from S1c? The nudge step closes every loop first, so it can't happen | Open |
 | D10 | Refresh §8 data model and §9 API in the spec (v1 → v10, renamed fields) | Waits on D1 |
 
 ## Log

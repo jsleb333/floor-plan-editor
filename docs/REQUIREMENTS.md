@@ -52,7 +52,8 @@ support, full Canadian Electrical Code validation, plumbing/HVAC layers, 3D.
   displayed to the nearest **1/8" by default** (configurable: 1", 1/2", 1/4", 1/8").
 - The viewport shows rulers graduated in feet, and a light grid (default 12",
   minor 3") that fades with zoom level.
-- All snapping distances and nudge steps are expressed in real units, not pixels.
+- Snap steps (grid, nudge) are expressed in real units. Snap **capture radii** are
+  in screen pixels, so a snap feels the same at every zoom.
 
 ---
 
@@ -489,7 +490,7 @@ floor to the storey below. They carry no load on this plan — their load overri
   join "data"/"low-voltage" pseudo-circuits that carry no load and no breaker).
 - **C4 Load tracking** — The circuits panel shows, per circuit:
   `computed load (W and A) / breaker rating`, with amps = watts ÷ voltage.
-  A warning state appears above 80 % of the breaker rating (continuous-load
+  A warning state appears at 80 % of the breaker rating and above (continuous-load
   rule of thumb) and an error state above 100 %. Warnings are informative,
   never blocking.
 - **C5** — Devices are colour-coded by circuit: a device wired into a circuit
@@ -547,7 +548,8 @@ floor to the storey below. They carry no load on this plan — their load overri
   contextual properties panel.
 - **E3** — Full undo/redo (Ctrl+Z / Ctrl+Shift+Z) across every mutating
   action, including property edits, with a practical history depth (≥100).
-- **E4** — Esc cancels the in-progress action; Delete removes the selection;
+- **E4** — Esc cancels the in-progress action (except a wall chain, which Esc
+  finishes, S1); Delete removes the selection;
   arrow keys nudge by 1" (Shift = 12").
 - **E5 Viewport** — 60 fps interaction target on plans of realistic size
   (≤ 200 devices, ≤ 300 wires, ≤ 500 wall segments). The complete gesture
@@ -617,8 +619,8 @@ floor to the storey below. They carry no load on this plan — their load overri
 
   | Mode | Key | Tools (letter) |
   |---|---|---|
-  | Structure | <kbd>S</kbd> | Select V · Wall W · Door D · Window N · Stairs S · Calibrate C · Label T · Dimension X |
-  | Electrical | <kbd>E</kbd> | Select V · Device D · Wire W · Label T |
+  | Structure | <kbd>S</kbd> | Select V · Wall W · Door D · Window N · Stairs S · Calibrate C · Label T · Dimension X · Measure M |
+  | Electrical | <kbd>E</kbd> | Select V · Device D · Wire W · Label T · Measure M |
   | Inspector | <kbd>I</kbd> | Select V · Measure M · Dimension X · Label T |
 
   - **Chorded, mode-scoped shortcuts** — letters resolve against the active
@@ -713,9 +715,11 @@ tool's options is added as a one-click preset for the rest of the plan.
 ### 6.1 Layout — mode pill, tool rail, contextual panel
 
 Fixed, predictable homes for everything. The canvas is **full-bleed**: it
-extends beneath the chrome, which is drawn as **fixed-position floating
-panels** — rounded, shadowed, margined off the edges — that size themselves
-to their content. Zoom-to-fit compensates for the overlap with per-side
+extends beneath the working chrome — the tool rail, the mode pill and the
+side panel (tool options, selection, overview) — which is drawn as
+**fixed-position floating panels**: rounded, shadowed, margined off the edges,
+sized to their content. The top bar and the status bar are docked strips
+along the top and bottom edges. Zoom-to-fit compensates for the overlap with per-side
 occlusion insets matching the chrome, so a fitted plan lands in the visible
 region, not under a panel. Nothing is draggable; nothing overlaps anything
 else's home. Surfaces are solid for now (a translucent "glass" treatment is
