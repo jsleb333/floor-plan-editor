@@ -12,7 +12,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 
 | ID | Gap | Spec | Size | Status | Result |
 |---|---|---|---|---|---|
-| G1 | Wire curves follow their devices: interior control points move proportionally when an endpoint device (or its wall) moves | W3 | M | in progress | |
+| G1 | Wire curves follow their devices: interior control points move proportionally when an endpoint device (or its wall) moves | W3 | M | done | Control points follow by a similarity transform, in the plan engine, same undo step |
 | G2 | Deleting a device offers to reconnect or delete its wires, not a silent cascade | W5 | M | todo | |
 | G3 | Split and join walls, reassigning openings and devices to the right piece | S3, §4.2 | L | todo | |
 | G4 | Dimension annotations attach to geometry and update when it moves | S8 | L | todo | |
@@ -55,3 +55,5 @@ items.
 ## Log
 
 Newest first. One line per finished item: what landed, and anything left over.
+
+- 2026-12-19 · **G1 done.** The plan engine reshapes a wire's control points whenever `updateDevice` or `updateWall` moves an endpoint; 1,206 frontend tests pass. Left over: the step where an endpoint can't be resolved (a host segment squeezed to zero) is untested.
