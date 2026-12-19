@@ -347,6 +347,7 @@ const selectTool = useSelectTool({
   wires: documentWires,
   isCircuitWiresVisible: (circuitId) => layersStore.isCircuitAxisVisible(circuitId, 'wires'),
   guideLines: visibleGuideLines,
+  network: computed(() => editorStore.wallNetwork),
   underlay: documentUnderlay,
   underlayImageSize,
   pixelsPerInch,

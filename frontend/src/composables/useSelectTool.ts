@@ -46,8 +46,9 @@ import {
   wireEndpoint,
   wireHitDistance,
   sampleWirePoints,
+  EPSILON,
 } from '@/utils/geometry'
-import type { Bounds, DeviceGaps, FaceGap, GuideLine } from '@/utils/geometry'
+import type { Bounds, DeviceGaps, FaceGap, GuideLine, ResolvedNetwork } from '@/utils/geometry'
 import {
   deviceAtPoint,
   dimensionAtPoint,
@@ -65,6 +66,7 @@ import {
 } from '@/utils/underlay'
 import { formatFeetInches, parseFeetInches } from '@/utils/units'
 
+import { dimensionEndFor } from './useDimensionTool'
 import { GRID_STEP_IN, useSnapping } from './useSnapping'
 import type { SnapSettings } from './useSnapping'
 import { isBufferKey } from './useWallTool'
@@ -100,6 +102,9 @@ export interface SelectToolStore {
   isSelected(elementRef: ElementRef): boolean
 }
 
+/** Which end of a dimension: `p1`/`anchor1` or `p2`/`anchor2`. */
+export type DimensionEndIndex = 1 | 2
+
 export interface UseSelectToolOptions {
   store: SelectToolStore
   /** Current walls of the document (reactive to every mutation). */
@@ -127,6 +132,12 @@ export interface UseSelectToolOptions {
    * whenever the layers toggle has guides off.
    */
   guideLines?: Ref<readonly GuideLine[]>
+  /**
+   * The resolved wall network, which makes wall faces and their corners
+   * snappable for a dragged dimension end, and anchorable (spec S8). Without it
+   * an end can only anchor to the reference lines.
+   */
+  network?: Ref<ResolvedNetwork>
   /** Current tracing underlay of the document (reactive to every mutation). */
   underlay: Ref<Underlay | null>
   /** Natural pixel size of the loaded underlay image (null until loaded). */
@@ -170,6 +181,16 @@ export interface SelectToolPreview {
   wireHandles: { wireId: string; handleIndex: number; point: Point }[]
   /** Endpoint markers (device centres) of the selected wire (spec W2). */
   wireEndpoints: Point[]
+  /**
+   * Draggable end handles of the sole selected dimension (spec S8), each
+   * saying whether that end follows a wall or is a free point.
+   */
+  dimensionHandles: {
+    dimensionId: string
+    end: DimensionEndIndex
+    point: Point
+    anchored: boolean
+  }[]
   /** Drag-to-rotate handle of the selected, unlocked underlay (spec U3). */
   underlayRotationHandle: { anchor: Point; point: Point } | null
   chips: DimensionChip[]
@@ -206,6 +227,7 @@ type DragIntent =
   | { kind: 'segment'; wallId: string; segmentIndex: number }
   | { kind: 'opening'; openingId: string }
   | { kind: 'dimension'; dimensionId: string }
+  | { kind: 'dimensionEnd'; dimensionId: string; end: DimensionEndIndex }
   | { kind: 'device'; deviceId: string }
   | { kind: 'wire'; wireId: string }
   | { kind: 'wireHandle'; wireId: string; handleIndex: number }
@@ -239,6 +261,7 @@ type PointerState =
   | { mode: 'openingSlide'; original: Opening }
   | { mode: 'deviceSlide'; original: Device; startWorld: Point }
   | { mode: 'dimensionOffset'; original: Dimension }
+  | { mode: 'dimensionEndDrag'; original: Dimension; end: DimensionEndIndex }
   | { mode: 'wireDrag'; original: Wire; startWorld: Point }
   | { mode: 'wireHandleDrag'; original: Wire; handleIndex: number }
   | {
@@ -275,8 +298,16 @@ function translateLabel(label: Label, delta: Point): Label {
   return { ...label, position: add(label.position, delta) }
 }
 
+/**
+ * Translates the FREE ends of a dimension; an anchored end follows its wall
+ * instead (spec S8), exactly as an attached device never translates on its own.
+ */
 function translateDimension(dimension: Dimension, delta: Point): Dimension {
-  return { ...dimension, p1: add(dimension.p1, delta), p2: add(dimension.p2, delta) }
+  return {
+    ...dimension,
+    p1: dimension.anchor1 ? dimension.p1 : add(dimension.p1, delta),
+    p2: dimension.anchor2 ? dimension.p2 : add(dimension.p2, delta),
+  }
 }
 
 /** Translates a positioned (free/ceiling) device; attached devices never translate. */
@@ -348,6 +379,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     snapSettings,
   } = options
   const guideLines = options.guideLines ?? shallowRef(NO_GUIDE_LINES)
+  const network = options.network
 
   const state: ShallowRef<PointerState> = shallowRef({ mode: 'idle' })
   const inputBuffer = ref('')
@@ -374,6 +406,19 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     anchorGuides: false,
   })
 
+  /**
+   * Snap engine for a dragged dimension end (spec S8): unlike vertex drags it
+   * sees wall surfaces and guides, since those are what a dimension measures.
+   */
+  const endSnapping = useSnapping({
+    walls,
+    network,
+    guideLines,
+    pixelsPerInch,
+    settings: snapSettings,
+    anchorGuides: false,
+  })
+
   const isDragging = computed(
     () =>
       state.value.mode === 'vertexDrag' ||
@@ -381,6 +426,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       state.value.mode === 'openingSlide' ||
       state.value.mode === 'deviceSlide' ||
       state.value.mode === 'dimensionOffset' ||
+      state.value.mode === 'dimensionEndDrag' ||
       state.value.mode === 'wireDrag' ||
       state.value.mode === 'wireHandleDrag' ||
       state.value.mode === 'underlayRotate' ||
@@ -448,6 +494,25 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     if (store.selection.size !== 1) return null
     const entry = [...store.selection.values()][0]
     return entry.kind === 'wire' ? wireById(entry.id) : null
+  }
+
+  function soleSelectedDimension(): Dimension | null {
+    if (store.selection.size !== 1) return null
+    const entry = [...store.selection.values()][0]
+    return entry.kind === 'dimension' ? dimensionById(entry.id) : null
+  }
+
+  /** An end handle of the selected dimension under the cursor (spec S8). */
+  function dimensionEndHandleAt(
+    point: Point,
+  ): { dimensionId: string; end: DimensionEndIndex } | null {
+    const dimension = soleSelectedDimension()
+    if (!dimension) return null
+    const gap1 = distance(point, dimension.p1)
+    const gap2 = distance(point, dimension.p2)
+    const end: DimensionEndIndex = gap1 <= gap2 ? 1 : 2
+    if (Math.min(gap1, gap2) > thresholdIn(HANDLE_RADIUS_PX)) return null
+    return { dimensionId: dimension.id, end }
   }
 
   /** A control-point handle of the selected wire under the cursor (spec W2). */
@@ -609,6 +674,17 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       return
     }
 
+    const dimensionEnd = dimensionEndHandleAt(world)
+    if (dimensionEnd) {
+      state.value = {
+        mode: 'pending',
+        intent: { kind: 'dimensionEnd', ...dimensionEnd },
+        startWorld: { ...world },
+        additive: modifiers.shift,
+      }
+      return
+    }
+
     const rotationHandle = underlayRotationHandle()
     if (rotationHandle && distance(world, rotationHandle.point) <= thresholdIn(HANDLE_RADIUS_PX)) {
       state.value = {
@@ -745,6 +821,16 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       }
       store.beginTransaction()
       state.value = { mode: 'dimensionOffset', original: dimension }
+      return
+    }
+    if (intent.kind === 'dimensionEnd') {
+      const dimension = dimensionById(intent.dimensionId)
+      if (!dimension) {
+        state.value = { mode: 'idle' }
+        return
+      }
+      store.beginTransaction()
+      state.value = { mode: 'dimensionEndDrag', original: dimension, end: intent.end }
       return
     }
     if (intent.kind === 'device') {
@@ -900,6 +986,8 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
         dimensionId: original.id,
         dimension: { ...original, offset_in: offset },
       })
+    } else if (current.mode === 'dimensionEndDrag') {
+      applyDimensionEndDrag(current, world)
     } else if (current.mode === 'bodyDrag') {
       let delta = sub(world, current.startWorld)
       if (snapSettings.grid.value) {
@@ -942,6 +1030,35 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
         })
       }
     }
+  }
+
+  /**
+   * Moves one end of a dimension to the snapped cursor (spec S8). Where the snap
+   * lands on wall geometry the end re-anchors to it; anywhere else it becomes a
+   * free point, so dragging an anchored end off its wall detaches it. Alt snaps
+   * freely, as in the drawing tools. A drop onto the other end is ignored: a
+   * dimension of nothing has nothing to draw.
+   */
+  function applyDimensionEndDrag(
+    current: Extract<PointerState, { mode: 'dimensionEndDrag' }>,
+    world: Point,
+  ): void {
+    const original = current.original
+    const placed = dimensionEndFor(
+      endSnapping.resolve(world, null, altHeld.value),
+      walls.value,
+      network?.value,
+    )
+    const other = current.end === 1 ? original.p2 : original.p1
+    if (distance(placed.point, other) <= EPSILON) return
+    store.mutate({
+      type: 'updateDimension',
+      dimensionId: original.id,
+      dimension:
+        current.end === 1
+          ? { ...original, p1: placed.point, anchor1: placed.anchor }
+          : { ...original, p2: placed.point, anchor2: placed.anchor },
+    })
   }
 
   /**
@@ -1382,7 +1499,11 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
   function setAlt(held: boolean): void {
     if (altHeld.value === held) return
     altHeld.value = held
-    if ((state.value.mode === 'vertexDrag' || state.value.mode === 'underlayRotate') && lastWorld) {
+    const mode = state.value.mode
+    if (
+      (mode === 'vertexDrag' || mode === 'underlayRotate' || mode === 'dimensionEndDrag') &&
+      lastWorld
+    ) {
       applyDrag(lastWorld)
     }
   }
@@ -1487,6 +1608,25 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       if (to) wireEndpoints.push(to)
     }
 
+    const dimensionHandles: SelectToolPreview['dimensionHandles'] = []
+    const selectedDimension = soleSelectedDimension()
+    if (selectedDimension) {
+      dimensionHandles.push(
+        {
+          dimensionId: selectedDimension.id,
+          end: 1,
+          point: selectedDimension.p1,
+          anchored: selectedDimension.anchor1 !== null,
+        },
+        {
+          dimensionId: selectedDimension.id,
+          end: 2,
+          point: selectedDimension.p2,
+          anchored: selectedDimension.anchor2 !== null,
+        },
+      )
+    }
+
     const chips: DimensionChip[] = []
     if (current.mode === 'segmentDrag') {
       const gaps = currentGaps(current)
@@ -1525,6 +1665,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       handles,
       wireHandles,
       wireEndpoints,
+      dimensionHandles,
       underlayRotationHandle: underlayRotationHandle(),
       chips,
       lockFlash: lockFlashState.value,

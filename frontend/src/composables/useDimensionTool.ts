@@ -33,12 +33,13 @@ export interface DimensionEnd {
  *
  * @param snap The resolved snap of the click.
  * @param walls The document walls.
- * @param network The resolved wall network, for face corners.
+ * @param network The resolved wall network, for face corners; without it an end
+ *   can only anchor to vertices and reference lines.
  */
 export function dimensionEndFor(
   snap: SnapResult,
   walls: readonly Wall[],
-  network: ResolvedNetwork,
+  network?: ResolvedNetwork,
 ): DimensionEnd {
   const onWall = snap.marker !== null && WALL_MARKERS.has(snap.marker)
   return {

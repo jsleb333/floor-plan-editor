@@ -181,6 +181,21 @@ function tickPoints(chip: ChipView, end: 'from' | 'to'): string {
       :stroke-width="1.5 * hairline"
     />
 
+    <g aria-label="Dimension end handles">
+      <circle
+        v-for="handle in preview.dimensionHandles"
+        :key="`${handle.dimensionId}:${handle.end}`"
+        :cx="handle.point.x"
+        :cy="handle.point.y"
+        :r="(HANDLE_HALF_PX + 0.5) * hairline"
+        class="stroke-accent-strong"
+        :class="handle.anchored ? 'fill-accent-strong' : 'fill-surface'"
+        :stroke-width="1.5 * hairline"
+      >
+        <title>{{ handle.anchored ? 'Follows the wall' : 'Free point' }}</title>
+      </circle>
+    </g>
+
     <circle
       v-for="endpoint in preview.wireEndpoints"
       :key="`we-${endpoint.x}-${endpoint.y}`"

@@ -57,11 +57,12 @@ describe('useSelectTool', () => {
       openings: computed(() => store.document?.openings ?? []),
       stairs: computed(() => store.document?.stairs ?? []),
       labels: computed(() => store.document?.labels ?? []),
-      dimensions: computed(() => store.document?.dimensions ?? []),
+      dimensions: computed(() => store.resolvedDimensions),
       devices: computed(() => store.document?.devices ?? []),
       wires: computed(() => store.document?.wires ?? []),
       isCircuitWiresVisible: () => true,
       guideLines: computed(() => store.guideLines),
+      network: computed(() => store.wallNetwork),
       underlay: computed(() => store.document?.underlay ?? null),
       underlayImageSize: ref(imageSize),
       pixelsPerInch: ref(2),
@@ -449,6 +450,80 @@ describe('useSelectTool', () => {
     store.undo()
     expect(store.document?.dimensions[0]?.offset_in).toBe(12)
     expect(store.canUndo).toBe(false)
+  })
+
+  it('drags an end of the selected dimension onto a wall vertex and anchors it there (spec S8)', async () => {
+    snapSettings.walls.value = true
+    const { store, tool } = await setupDocument({
+      walls: [makeWall()],
+      dimensions: [makeDimension({ id: 'd1', p1: { x: 0, y: 200 }, p2: { x: 60, y: 200 } })],
+    })
+    store.select([{ kind: 'dimension', id: 'd1' }])
+    expect(tool.preview.value.dimensionHandles).toEqual([
+      { dimensionId: 'd1', end: 1, point: { x: 0, y: 200 }, anchored: false },
+      { dimensionId: 'd1', end: 2, point: { x: 60, y: 200 }, anchored: false },
+    ])
+
+    tool.onPointerDown({ x: 60, y: 201 }, NO_MODIFIERS)
+    tool.onPointerMove({ x: 90, y: 100 })
+    tool.onPointerMove({ x: 119.5, y: 0.2 })
+    tool.onPointerUp({ x: 119.5, y: 0.2 })
+
+    expect(store.document?.dimensions[0]).toMatchObject({
+      p1: { x: 0, y: 200 },
+      p2: { x: 120, y: 0 },
+      anchor1: null,
+      anchor2: { kind: 'vertex', wall_id: 'wall-1', vertex_index: 1 },
+    })
+    store.undo()
+    expect(store.document?.dimensions[0]).toMatchObject({ p2: { x: 60, y: 200 }, anchor2: null })
+    expect(store.canUndo).toBe(false)
+  })
+
+  it('frees an anchored dimension end dragged off every wall', async () => {
+    snapSettings.walls.value = true
+    const { store, tool } = await setupDocument({
+      walls: [makeWall()],
+      dimensions: [
+        makeDimension({
+          id: 'd1',
+          p1: { x: 0, y: 200 },
+          anchor2: { kind: 'vertex', wall_id: 'wall-1', vertex_index: 1 },
+        }),
+      ],
+    })
+    store.select([{ kind: 'dimension', id: 'd1' }])
+
+    tool.onPointerDown({ x: 120, y: 1 }, NO_MODIFIERS)
+    tool.onPointerMove({ x: 150, y: 120 })
+    tool.onPointerUp({ x: 150, y: 120 })
+
+    expect(store.document?.dimensions[0]).toMatchObject({
+      p2: { x: 150, y: 120 },
+      anchor2: null,
+    })
+  })
+
+  it('moves only the free ends of a nudged dimension: anchored ends stay with their wall', async () => {
+    const { store, tool } = await setupDocument({
+      walls: [makeWall()],
+      dimensions: [
+        makeDimension({
+          id: 'd1',
+          p1: { x: 0, y: 200 },
+          anchor2: { kind: 'vertex', wall_id: 'wall-1', vertex_index: 1 },
+        }),
+      ],
+    })
+    store.select([{ kind: 'dimension', id: 'd1' }])
+
+    tool.nudge(1, 0, false)
+
+    expect(store.resolvedDimensions[0]).toMatchObject({
+      p1: { x: 1, y: 200 },
+      p2: { x: 120, y: 0 },
+      anchor2: { kind: 'vertex', wall_id: 'wall-1', vertex_index: 1 },
+    })
   })
 
   it('translates stairs on body drag as a single undo step', async () => {
