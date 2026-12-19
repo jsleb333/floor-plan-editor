@@ -29,6 +29,11 @@ import type {
 /** Continuous-load rule of thumb: warn at or above 80 % of the breaker (spec C4). */
 export const CONTINUOUS_LOAD_FACTOR = 0.8
 
+/** Breaker rating of a new circuit (spec C1). */
+export const NEW_CIRCUIT_BREAKER_A = 15
+/** Voltage of a new circuit (spec C1). */
+export const NEW_CIRCUIT_VOLTAGE_V = 120
+
 /**
  * A curated, distinguishable palette matching the hand-drawn plan's colours
  * (spec C2). New circuits take the first unused entry, so two circuits never

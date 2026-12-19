@@ -121,6 +121,8 @@ export {
 } from './chainEdit'
 export { constrainedVertexPosition } from './vertexDrag'
 export {
+  DEFAULT_DOOR_WIDTH_IN,
+  DEFAULT_WINDOW_WIDTH_IN,
   DOOR_DASH_IN,
   clampOpeningT,
   doorFigure,

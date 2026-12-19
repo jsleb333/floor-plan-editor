@@ -2,14 +2,23 @@ import { parseArgs } from 'node:util'
 
 import { ApiError, setApiBaseUrl } from '@/api/client'
 
+import {
+  addCircuitCommand,
+  addDeviceCommand,
+  addOpeningCommand,
+  addWallCommand,
+  addWireCommand,
+} from './commands/add'
 import { applyCommandBatch } from './commands/apply'
 import type { CommandContext } from './commands/context'
 import { createPlanCommand } from './commands/create'
 import { listPlansCommand } from './commands/list'
+import { DEFAULT_RENDER_WIDTH_PX, renderPlan } from './commands/render'
 import { showPlan } from './commands/show'
 import { validatePlanCommand } from './commands/validate'
 import { CliError, EXIT_FAILURE, EXIT_OK } from './io'
 import type { CliIo } from './io'
+import { stringOption } from './options'
 
 /** The backend `poe api` serves, under its `/api` prefix. */
 export const DEFAULT_API_URL = 'http://127.0.0.1:47825/api'
@@ -17,19 +26,42 @@ export const DEFAULT_API_URL = 'http://127.0.0.1:47825/api'
 const USAGE = `Usage: plan <command> [arguments] [options]
 
 A plan is a backend plan (its id, a unique id prefix, or its exact name) or a
-plan file ending in .json, in the editor's JSON export format.
+plan file ending in .json, in the editor's JSON export format. Lengths are in
+inches; points are written x,y with y growing down the screen.
 
-Commands:
+Reading:
   list                                List the plans on the backend.
+  show <plan>                         Every element with its id.
+  validate <plan>                     The circuit checks the editor runs.
+  render <plan> --out <file>          The editor's export as .svg, or as .png.
+      --width <px>                    PNG width (default ${DEFAULT_RENDER_WIDTH_PX}).
+      --no-legend                     Leave the legend out.
+
+Editing (each is one transaction under the editor's rules, then saved):
   create <name>                       Create an empty plan and print its id.
       --description <text>            Its description (backend only).
       --out <file.json>               Write a new plan file instead.
-  show <plan>                         Every element with its id; lengths in inches.
-  validate <plan>                     The circuit checks the editor runs.
-  apply <plan> <commands.json | ->    Apply a batch of editor commands as one
-                                      transaction, under the editor's rules.
-      --dry-run                       Report what would change; save nothing.
-      --inverse-out <file>            Write the batch that undoes this one.
+  apply <plan> <commands.json | ->    Apply a batch of editor commands.
+  wall add <plan> --points "x,y x,y ..."
+      [--closed] [--thickness <in>] [--reference center|left|right] [--color #rrggbb]
+  opening add <plan> --kind door|window --wall <id> --at <in>
+      [--segment <n>] [--width <in>] [--style <style>] [--hinge left|right]
+      [--swing inside|outside|left|right]
+  device add <plan> --type <type> (--wall <id> --at <in> | --position x,y)
+      [--segment <n>] [--side inside|outside|left|right] [--label <text>] [--load <W>]
+  circuit add <plan> [--name <text>] [--breaker <A>] [--voltage 120|240]
+      [--kind power|data|low_voltage] [--color #rrggbb]
+  wire add <plan> (--from <device> --to <device> | --chain <a,b,c,...>)
+      [--circuit <id|name>]
+
+  --at is where an element's centre sits, in inches from the start vertex of
+  its wall segment. left and right are relative to the wall's drawing
+  direction; inside and outside only apply to closed walls (\`show\` says
+  which side is which). The add commands also take --id <id>.
+
+Options for every edit:
+  --dry-run                           Report what would change; save nothing.
+  --inverse-out <file>                Write the batch that undoes this one.
 
 Options:
   --json                              Machine-readable output.
@@ -44,7 +76,44 @@ const COMMANDS: Record<string, CommandHandler> = {
   show: showPlan,
   validate: validatePlanCommand,
   apply: applyCommandBatch,
+  render: renderPlan,
+  wall: addWallCommand,
+  opening: addOpeningCommand,
+  device: addDeviceCommand,
+  circuit: addCircuitCommand,
+  wire: addWireCommand,
 }
+
+const STRING_OPTIONS = [
+  'inverse-out',
+  'out',
+  'description',
+  'width',
+  'points',
+  'thickness',
+  'reference',
+  'color',
+  'id',
+  'wall',
+  'segment',
+  'at',
+  'kind',
+  'style',
+  'hinge',
+  'swing',
+  'side',
+  'type',
+  'position',
+  'label',
+  'load',
+  'name',
+  'breaker',
+  'voltage',
+  'circuit',
+  'from',
+  'to',
+  'chain',
+] as const
 
 /**
  * Runs one CLI invocation and resolves to its exit status. Errors the user can
@@ -59,14 +128,15 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
     parsed = parseArgs({
       args: [...argv],
       allowPositionals: true,
+      allowNegative: true,
       options: {
+        ...Object.fromEntries(STRING_OPTIONS.map((name) => [name, { type: 'string' as const }])),
         json: { type: 'boolean', default: false },
         'dry-run': { type: 'boolean', default: false },
-        'inverse-out': { type: 'string' },
-        out: { type: 'string' },
-        description: { type: 'string' },
-        api: { type: 'string', default: DEFAULT_API_URL },
+        closed: { type: 'boolean', default: false },
+        legend: { type: 'boolean', default: true },
         help: { type: 'boolean', default: false },
+        api: { type: 'string', default: DEFAULT_API_URL },
       },
     })
   } catch (error) {
@@ -88,11 +158,12 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
   const context: CommandContext = {
     positionals: rest,
     io,
+    values,
     json: values.json,
     dryRun: values['dry-run'],
-    inverseOut: values['inverse-out'] ?? null,
-    out: values.out ?? null,
-    description: values.description ?? null,
+    inverseOut: stringOption(values, 'inverse-out'),
+    out: stringOption(values, 'out'),
+    description: stringOption(values, 'description'),
   }
   try {
     return await handler(context)
@@ -104,8 +175,9 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
 
 function describeFailure(error: unknown, apiUrl: string): string {
   if (error instanceof CliError) return error.message
-  if (error instanceof ApiError)
+  if (error instanceof ApiError) {
     return `The API refused the request (${error.status}): ${error.detail}`
+  }
   if (error instanceof TypeError && error.message === 'fetch failed') {
     return `Cannot reach the API at ${apiUrl}. Is the backend running (\`poe api\`)?`
   }

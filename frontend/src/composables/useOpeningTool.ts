@@ -4,16 +4,19 @@ import type { ComputedRef, Ref, ShallowRef, WritableComputedRef } from 'vue'
 import type { DoorStyle, Opening, Point, Wall } from '@/types/plan'
 import { doorStyleControls, doorStyleDefaultWidthIn, isDoorStyle } from '@/utils/doorStyles'
 import type { DoorStyleControls } from '@/utils/doorStyles'
-import { clampOpeningT, projectOntoWalls, sideOf, wallSegmentSpan } from '@/utils/geometry'
+import {
+  DEFAULT_DOOR_WIDTH_IN,
+  DEFAULT_WINDOW_WIDTH_IN,
+  clampOpeningT,
+  projectOntoWalls,
+  sideOf,
+  wallSegmentSpan,
+} from '@/utils/geometry'
 import type { WallSegmentSpan } from '@/utils/geometry'
 import { parseFeetInches } from '@/utils/units'
 
 import { isBufferKey } from './useWallTool'
 
-/** Default door width (spec S4): the common Québec residential interior door. */
-export const DEFAULT_DOOR_WIDTH_IN = 30
-/** Default window width (spec S5). */
-export const DEFAULT_WINDOW_WIDTH_IN = 36
 /** Capture radius (screen px) for hovering a host wall. */
 const PLACEMENT_RADIUS_PX = 16
 /** Placeholder id of the preview opening (never committed). */

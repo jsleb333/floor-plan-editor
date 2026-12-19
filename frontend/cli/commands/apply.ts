@@ -1,38 +1,21 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 
 import { editorCommandSchema } from '@/engine/commandSchema'
 import type { EditorCommand } from '@/engine/commands'
-import { applyBatch, replayCommands } from '@/engine/planEngine'
-import type { EngineResult } from '@/engine/planEngine'
-import { readPlanDocument } from '@/schema/planDocumentSchema'
-import type { DocumentIssue } from '@/schema/planDocumentSchema'
-import type { PlanDocument } from '@/types/plan'
-import { validatePlan } from '@/utils/circuits'
 
-import { counted, formatApplied, formatIssues, shellArgument, validationFindings } from '../format'
-import { CliError, EXIT_OK } from '../io'
+import { editPlan } from '../editPlan'
+import type { CommandBatch } from '../editPlan'
+import { CliError } from '../io'
 import type { CliIo } from '../io'
-import { storeFor } from '../planStore'
 import type { CommandContext } from './context'
 
 const STDIN_SOURCE = '-'
 
-/** Commands to apply, and whether to replay them exactly instead of running the rules. */
-interface CommandBatch {
-  commands: EditorCommand[]
-  primitive: boolean
-}
-
-/** The file `--inverse-out` writes: primitive, so applying it replays exactly. */
-interface InverseFile {
-  primitive: true
-  commands: EditorCommand[]
-}
-
 /**
  * `plan apply <plan> <commands.json | ->`: applies a batch of commands as one
- * transaction, under the same rules as the editor, then saves the plan.
+ * transaction, under the same rules as the editor, then saves the plan. The
+ * batch is read and validated before the plan is loaded.
  */
 export async function applyCommandBatch(context: CommandContext): Promise<number> {
   const [planRef, source] = context.positionals
@@ -42,58 +25,7 @@ export async function applyCommandBatch(context: CommandContext): Promise<number
     )
   }
   const batch = parseBatch(await readSource(source, context.io), source)
-  const store = storeFor(planRef)
-  const plan = await store.load(planRef)
-  const result = batch.primitive
-    ? replayCommands(plan.document, batch.commands)
-    : applyBatch(plan.document, batch.commands)
-  const applied = result.applied.map((entry) => entry.command)
-
-  const introduced = introducedIssues(plan.document, result.document)
-  if (introduced.length > 0) {
-    throw new CliError(
-      [
-        'The batch would leave the plan inconsistent; nothing was saved:',
-        ...formatIssues(introduced),
-      ].join('\n  '),
-    )
-  }
-
-  const findings = validationFindings(validatePlan(result.document), result.document)
-  const willSave = applied.length > 0 && !context.dryRun
-  const revision = willSave ? await store.save(plan, result.document) : plan.revision
-  const inversePath =
-    willSave && context.inverseOut ? await writeInverse(context.inverseOut, result) : null
-
-  if (context.json) {
-    context.io.out(
-      JSON.stringify(
-        {
-          plan: { id: plan.id, name: plan.name },
-          applied,
-          saved: willSave,
-          revision,
-          findings,
-          inverse_path: inversePath,
-        },
-        null,
-        2,
-      ),
-    )
-    return EXIT_OK
-  }
-  reportText(context.io, {
-    requested: batch.commands.length,
-    applied,
-    findings,
-    saved: willSave,
-    dryRun: context.dryRun,
-    name: plan.name,
-    revision,
-    inversePath,
-    planId: plan.id,
-  })
-  return EXIT_OK
+  return editPlan(context, planRef, () => ({ batch, created: [] }))
 }
 
 async function readSource(source: string, io: CliIo): Promise<string> {
@@ -132,7 +64,9 @@ export function parseBatch(text: string, source: string): CommandBatch {
   items.forEach((item: unknown, index) => {
     const parsed = editorCommandSchema.safeParse(item)
     if (parsed.success) {
-      commands.push(parsed.data)
+      const repairs = silentRepairs(item, parsed.data, ['commands', index])
+      if (repairs.length === 0) commands.push(parsed.data)
+      errors.push(...repairs)
       return
     }
     for (const issue of parsed.error.issues) {
@@ -146,61 +80,39 @@ export function parseBatch(text: string, source: string): CommandBatch {
   return { commands, primitive }
 }
 
-/** Issues reading `after` reports that reading `before` did not. */
-function introducedIssues(before: PlanDocument, after: PlanDocument): DocumentIssue[] {
-  const key = (issue: DocumentIssue): string => `${issue.path}|${issue.code}|${issue.message}`
-  const known = new Set(readPlanDocument(before).issues.map(key))
-  return readPlanDocument(after).issues.filter((issue) => !known.has(key(issue)))
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-async function writeInverse(target: string, result: EngineResult): Promise<string> {
-  const inverses: EditorCommand[] = []
-  for (let i = result.applied.length - 1; i >= 0; i--) {
-    const inverse = result.applied[i].inverse
-    if (inverse) inverses.push(inverse)
+/**
+ * Where validation accepted a command only by changing what was written: the
+ * document schemas repair a bad value to its default (`.catch`) and drop a key
+ * they do not know, which is right for reading a stored plan but would turn a
+ * typo in a batch into a silent edit. Fields the schema adds are fine.
+ */
+function silentRepairs(
+  input: unknown,
+  output: unknown,
+  path: readonly (string | number)[],
+): string[] {
+  const where = path.join('.')
+  if (Array.isArray(input)) {
+    if (!Array.isArray(output) || output.length !== input.length) {
+      return [`${where}: is not allowed as written`]
+    }
+    return input.flatMap((item: unknown, i) => silentRepairs(item, output[i], [...path, i]))
   }
-  const file: InverseFile = { primitive: true, commands: inverses }
-  const filePath = path.resolve(target)
-  await writeFile(filePath, `${JSON.stringify(file, null, 2)}\n`, 'utf-8')
-  return filePath
-}
-
-interface ApplyReport {
-  requested: number
-  applied: EditorCommand[]
-  findings: string[]
-  saved: boolean
-  dryRun: boolean
-  name: string
-  revision: number | null
-  inversePath: string | null
-  planId: string
-}
-
-function reportText(io: CliIo, report: ApplyReport): void {
-  if (report.applied.length === 0) {
-    io.out(
-      'Nothing applied: the batch is empty, or its commands target elements that do not exist.',
-    )
-    return
-  }
-  io.out(
-    `Applied ${counted(report.requested, 'command')} as ${counted(report.applied.length, 'step')}:\n  ${formatApplied(report.applied).join('\n  ')}`,
-  )
-  io.out(
-    report.findings.length === 0
-      ? 'Validation: no findings.'
-      : `Validation findings:\n  ${report.findings.join('\n  ')}`,
-  )
-  if (report.dryRun) {
-    io.out('Dry run: nothing was saved.')
-  } else if (report.saved) {
-    const revision = report.revision === null ? '' : ` (revision ${report.revision})`
-    io.out(`Saved "${report.name}"${revision}.`)
-  }
-  if (report.inversePath) {
-    io.out(
-      `Undo with: plan apply ${shellArgument(report.planId)} ${shellArgument(report.inversePath)}`,
+  if (isRecord(input)) {
+    if (!isRecord(output)) return [`${where}: is not allowed as written`]
+    return Object.keys(input).flatMap((key) =>
+      key in output
+        ? silentRepairs(input[key], output[key], [...path, key])
+        : [`${[...path, key].join('.')}: is not a field of this command`],
     )
   }
+  return Object.is(input, output)
+    ? []
+    : [
+        `${where}: ${JSON.stringify(input)} is not allowed (it would be saved as ${JSON.stringify(output)})`,
+      ]
 }

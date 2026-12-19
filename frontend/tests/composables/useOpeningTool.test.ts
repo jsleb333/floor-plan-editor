@@ -1,12 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, nextTick, ref } from 'vue'
 
-import {
-  DEFAULT_DOOR_WIDTH_IN,
-  DEFAULT_WINDOW_WIDTH_IN,
-  useOpeningTool,
-} from '@/composables/useOpeningTool'
+import { useOpeningTool } from '@/composables/useOpeningTool'
 import type { Opening, Wall } from '@/types/plan'
+import { DEFAULT_DOOR_WIDTH_IN, DEFAULT_WINDOW_WIDTH_IN } from '@/utils/geometry'
 import { makeWall } from '../helpers/planFactory'
 
 /** Cursor points around the default east-running wall (y grows down on screen). */

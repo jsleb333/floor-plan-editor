@@ -253,10 +253,10 @@ None blocks the design.
 
 | Subject | To decide | How, blocking? | Unblocks | Starting proposal |
 |---|---|---|---|---|
-| Shortcut commands in v1 | which verbs, which options | while implementing PR 4; no | PR 4 | `wall add`, `opening add`, `device add`, `circuit add`, `wire add`; sides as `inside`/`outside` |
+| ~~Shortcut commands in v1~~ | settled in PR 4 | | | `wall add`, `opening add`, `device add`, `circuit add`, `wire add` (with `--chain`); sides and door swings as `inside`/`outside` or `left`/`right` |
 | ~~409 on a `rest` save~~ | settled in PR 3 | | | fails with a clear message and saves nothing |
 | ~~Where the CLI lives~~ | settled in PR 3 | | | `frontend/cli/`, type-checked by `tsconfig.cli.json` |
-| Render regression snapshots | whether renders become golden tests | after SP-1; no | test strategy | snapshot the SVG string (deterministic), not the PNG |
+| ~~Render regression snapshots~~ | settled in PR 4 | | | the CLI's SVG is tested equal to `buildPlanSvg`; the PNG only for format and size |
 | Underlay in renders | when and how | after v1; no | digitising checks | `rest` store only, through the assets adapter |
 
 ## Annex: suggested split into PRs
@@ -294,6 +294,14 @@ browser's own PNG export, which needs a browser.
   wall removal re-adds the wall's joints at the end of the list, as the editor
   does (a store test asserts it). Joints are looked up by id, so order is not
   meaningful.
+- Shortcut commands build elements exactly as the editor's tools do, from the
+  same values: the wall tool's thickness presets, the opening tool's default
+  widths and `clampOpeningT`, the device tool's unset overrides, the circuits
+  panel's defaults and next free colour, and the wire tool's
+  `autoCurveControlPoints`. The defaults that lived in a composable or a
+  component moved to `utils/` so both sides import them.
+- `apply` rejects a value the document schemas would repair (`.catch`) and a
+  field they would drop, so a typo in a batch never becomes a silent edit.
 - The first save of a plan stored before connectivity existed (the seeded demo
   plan, for one) persists what `healJoints` derives on load, exactly as the
   editor's first autosave does.
