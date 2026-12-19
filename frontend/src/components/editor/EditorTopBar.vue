@@ -6,7 +6,9 @@ import {
   LoaderCircle,
   Maximize,
   Pencil,
+  Redo2,
   TriangleAlert,
+  Undo2,
 } from 'lucide-vue-next'
 import { nextTick, ref } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -18,6 +20,8 @@ const props = defineProps<{
   saveState: SaveState
   saveError: string | null
   zoomPercent: number
+  canUndo: boolean
+  canRedo: boolean
 }>()
 
 const emit = defineEmits<{
@@ -25,6 +29,8 @@ const emit = defineEmits<{
   'zoom-fit': []
   'zoom-reset': []
   export: []
+  undo: []
+  redo: []
 }>()
 
 const editing = ref(false)
@@ -129,6 +135,27 @@ function cancelRename(): void {
         @click="emit('zoom-reset')"
       >
         100%
+      </button>
+      <span class="text-line select-none" aria-hidden="true">|</span>
+      <button
+        type="button"
+        class="text-ink-muted hover:bg-canvas hover:text-ink rounded p-1.5 transition-colors disabled:pointer-events-none disabled:opacity-40"
+        title="Undo (Ctrl+Z)"
+        aria-label="Undo"
+        :disabled="!canUndo"
+        @click="emit('undo')"
+      >
+        <Undo2 :size="15" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        class="text-ink-muted hover:bg-canvas hover:text-ink rounded p-1.5 transition-colors disabled:pointer-events-none disabled:opacity-40"
+        title="Redo (Ctrl+Shift+Z)"
+        aria-label="Redo"
+        :disabled="!canRedo"
+        @click="emit('redo')"
+      >
+        <Redo2 :size="15" aria-hidden="true" />
       </button>
       <span class="text-line select-none" aria-hidden="true">|</span>
       <button
