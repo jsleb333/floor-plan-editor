@@ -527,6 +527,7 @@ describe('removing a device with its wires reconnected (W5)', () => {
       type: 'removeDevice',
       deviceId: 'mid',
       wires: 'reconnect',
+      bridgeWireIds: ['bridge-1'],
     })
 
     expect(result.document.devices.map((d) => d.id)).toEqual(['a', 'b'])
@@ -536,6 +537,24 @@ describe('removing a device with its wires reconnected (W5)', () => {
     expect(result.document.control_links).toEqual([])
     expect(result.compound).toBe(true)
     expect(revert(result.document, result.applied)).toEqual(document)
+  })
+
+  it('is deterministic and fails loudly when ids run short', () => {
+    const command: EditorCommand = {
+      type: 'removeDevice',
+      deviceId: 'mid',
+      wires: 'reconnect',
+      bridgeWireIds: ['bridge-1'],
+    }
+
+    const first = executeCommand(chain(), command)
+    const second = executeCommand(chain(), command)
+
+    expect(second.document).toEqual(first.document)
+    expect(first.document.wires.map((w) => w.id)).toEqual(['bridge-1'])
+    expect(() => executeCommand(chain(), { ...command, bridgeWireIds: [] })).toThrow(
+      /bridgeWireIds/,
+    )
   })
 
   it('still deletes the wires when asked to', () => {

@@ -54,7 +54,13 @@ export type EditorCommand =
   | { type: 'removeDimension'; dimensionId: string }
   | { type: 'addDevice'; device: Device; index?: number }
   | { type: 'updateDevice'; deviceId: string; device: Device }
-  | { type: 'removeDevice'; deviceId: string; wires?: DeviceWireDisposition }
+  | {
+      type: 'removeDevice'
+      deviceId: string
+      wires?: DeviceWireDisposition
+      /** Ids for the bridge wires of `reconnect`, used in order; the touching-wire count is enough. */
+      bridgeWireIds?: string[]
+    }
   | { type: 'addCircuit'; circuit: Circuit; index?: number }
   | { type: 'updateCircuit'; circuitId: string; circuit: Circuit }
   | { type: 'removeCircuit'; circuitId: string }

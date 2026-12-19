@@ -517,7 +517,19 @@ export const useEditorStore = defineStore('editor', () => {
       mutate({ type: 'removeWire', wireId })
     }
     for (const deviceId of selectedDeviceIds.value) {
-      mutate({ type: 'removeDevice', deviceId, wires })
+      mutate({
+        type: 'removeDevice',
+        deviceId,
+        wires,
+        bridgeWireIds:
+          wires === 'reconnect'
+            ? (document.value?.wires ?? [])
+                .filter(
+                  (wire) => wire.from_device_id === deviceId || wire.to_device_id === deviceId,
+                )
+                .map(() => crypto.randomUUID())
+            : undefined,
+      })
     }
     for (const wallId of selectedWallIds.value) {
       mutate({ type: 'removeWall', wallId })

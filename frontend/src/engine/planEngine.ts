@@ -219,12 +219,17 @@ function expandRemoveDevice(
   const referencingLinks = run.document.control_links.filter(
     (link) => link.switch_id === command.deviceId || link.target_id === command.deviceId,
   )
+  const bridgeIds = (command.bridgeWireIds ?? []).values()
   const bridges =
     command.wires === 'reconnect'
       ? planWireBridges(
           run.document.wires,
           command.deviceId,
-          () => crypto.randomUUID(),
+          () => {
+            const id = bridgeIds.next().value
+            if (id === undefined) throw new Error('removeDevice: not enough bridgeWireIds')
+            return id
+          },
           (id) =>
             wireEndpoint(
               run.document.devices.find((device) => device.id === id),
