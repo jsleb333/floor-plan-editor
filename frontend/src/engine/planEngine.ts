@@ -11,6 +11,7 @@ import {
   wireEndpoint,
 } from '@/utils/geometry'
 import type { WireEnds } from '@/utils/geometry'
+import { planWireBridges } from '@/utils/wireBridging'
 
 /** Guides store their angle in degrees; the resolved geometry reports directions. */
 const RAD_TO_DEG = 180 / Math.PI
@@ -204,7 +205,10 @@ function expandRemoveWall(
   return compound
 }
 
-/** A device takes every wire touching it and every control link naming it (spec W5). */
+/**
+ * A device takes every control link naming it, and its wires unless the command
+ * asks to `reconnect` them: then each circuit is bridged around it first (spec W5).
+ */
 function expandRemoveDevice(
   run: Run,
   command: Extract<EditorCommand, { type: 'removeDevice' }>,
@@ -215,11 +219,25 @@ function expandRemoveDevice(
   const referencingLinks = run.document.control_links.filter(
     (link) => link.switch_id === command.deviceId || link.target_id === command.deviceId,
   )
+  const bridges =
+    command.wires === 'reconnect'
+      ? planWireBridges(
+          run.document.wires,
+          command.deviceId,
+          () => crypto.randomUUID(),
+          (id) =>
+            wireEndpoint(
+              run.document.devices.find((device) => device.id === id),
+              run.document.walls,
+            ),
+        )
+      : []
   for (const wire of touchingWires) applyPrimitive(run, { type: 'removeWire', wireId: wire.id })
+  for (const bridge of bridges) applyPrimitive(run, { type: 'addWire', wire: bridge })
   for (const link of referencingLinks) {
     applyPrimitive(run, { type: 'removeControlLink', linkId: link.id })
   }
-  applyPrimitive(run, command)
+  applyPrimitive(run, { type: 'removeDevice', deviceId: command.deviceId })
   return touchingWires.length > 0 || referencingLinks.length > 0
 }
 

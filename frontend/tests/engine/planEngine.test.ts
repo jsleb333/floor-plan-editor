@@ -502,3 +502,49 @@ describe('executeCommand wire curves (spec W3)', () => {
     expectPointsClose(wireFrameOf(result.document), wireFrameOf(document))
   })
 })
+
+describe('removing a device with its wires reconnected (W5)', () => {
+  function chain(): PlanDocument {
+    return makeDocument({
+      circuits: [makeCircuit()],
+      devices: [
+        makeDevice({ id: 'a', position: { x: 0, y: 0 }, attachment: null }),
+        makeDevice({ id: 'mid', position: { x: 50, y: 0 }, attachment: null }),
+        makeDevice({ id: 'b', position: { x: 100, y: 0 }, attachment: null }),
+      ],
+      wires: [
+        makeWire({ id: 'w1', from_device_id: 'a', to_device_id: 'mid' }),
+        makeWire({ id: 'w2', from_device_id: 'mid', to_device_id: 'b' }),
+      ],
+      control_links: [makeControlLink({ switch_id: 'mid', target_id: 'b' })],
+    })
+  }
+
+  it('replaces the wires with one bridge, drops the links, and undoes as one step', () => {
+    const document = chain()
+
+    const result = executeCommand(document, {
+      type: 'removeDevice',
+      deviceId: 'mid',
+      wires: 'reconnect',
+    })
+
+    expect(result.document.devices.map((d) => d.id)).toEqual(['a', 'b'])
+    expect(result.document.wires.map((w) => [w.from_device_id, w.to_device_id])).toEqual([
+      ['a', 'b'],
+    ])
+    expect(result.document.control_links).toEqual([])
+    expect(result.compound).toBe(true)
+    expect(revert(result.document, result.applied)).toEqual(document)
+  })
+
+  it('still deletes the wires when asked to', () => {
+    const result = executeCommand(chain(), {
+      type: 'removeDevice',
+      deviceId: 'mid',
+      wires: 'delete',
+    })
+
+    expect(result.document.wires).toEqual([])
+  })
+})

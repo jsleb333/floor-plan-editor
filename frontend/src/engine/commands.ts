@@ -17,6 +17,13 @@ import type {
 import { wallIdsOf } from '@/utils/geometry'
 import type { PresetListName } from '@/utils/presetLists'
 
+/**
+ * What deleting a device does with its wires (spec W5): `delete` removes them,
+ * `reconnect` bridges each circuit around the device (`planWireBridges`).
+ * Control links to the device are removed either way.
+ */
+export type DeviceWireDisposition = 'delete' | 'reconnect'
+
 /** The only way to change the plan document; grows one variant per mutating action. */
 export type EditorCommand =
   | { type: 'setViewport'; viewport: Viewport }
@@ -47,7 +54,7 @@ export type EditorCommand =
   | { type: 'removeDimension'; dimensionId: string }
   | { type: 'addDevice'; device: Device; index?: number }
   | { type: 'updateDevice'; deviceId: string; device: Device }
-  | { type: 'removeDevice'; deviceId: string }
+  | { type: 'removeDevice'; deviceId: string; wires?: DeviceWireDisposition }
   | { type: 'addCircuit'; circuit: Circuit; index?: number }
   | { type: 'updateCircuit'; circuitId: string; circuit: Circuit }
   | { type: 'removeCircuit'; circuitId: string }
