@@ -164,14 +164,22 @@ and limits: [PLAN_ENGINE_CLI.md](PLAN_ENGINE_CLI.md). Run it from `frontend/`;
 
    `--at` is where the element's centre sits, in inches from the start
    vertex of the wall segment; `--side`/`--swing` take `inside`/`outside`
-   on a closed wall. Anything else goes through `apply <plan> <batch.json>`
-   with raw `EditorCommand`s (or `-` to read them from stdin); a batch is one
-   transaction, and a typo in it is refused rather than repaired.
+   on a closed wall. Anything else goes through `apply <plan> <batch.json>
+   --base <base.json>` with raw `EditorCommand`s (or `-` to read them from
+   stdin); a batch is one transaction, and a typo in it is refused rather
+   than repaired. The base is the plan the batch was written against: save
+   `show <plan> --json > base.json` before writing the batch. If the plan
+   has changed since in anything the batch edits or builds on (someone
+   moved that wall, edited that device, added a device on a wall the batch
+   removes), `apply` lists what changed and saves nothing; show the plan
+   again and rewrite the batch. Edits elsewhere are kept. `--force` skips
+   the check.
 4. **Check it.** `render <plan> --out plan.png` draws the editor's SVG export
    (`.svg` writes it as is).
 
 Every edit takes `--dry-run` (report, save nothing) and `--inverse-out
-<file>` (write the batch that undoes it, applied with `apply`). Before
+<file>` (write the batch that undoes it, applied with `apply`; it carries its
+own base, so an undo is refused once what it reverts was edited again). Before
 experimenting on a real plan, duplicate it in the editor. An editor that has
 the plan open shows a CLI edit within about two seconds (its undo history
 starts over). If it had unsaved edits at that moment, it stops saving and asks
