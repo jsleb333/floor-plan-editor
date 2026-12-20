@@ -98,6 +98,48 @@ describe('CircuitsPanel active circuit vs isolation (specs W1/C5)', () => {
     expect(store.isolatedCircuitId).toBeNull()
   })
 
+  it('makes a circuit active when its name is clicked, where the pointer actually lands', async () => {
+    const wrapper = mountPanel()
+    const store = useEditorStore()
+
+    await wrapper.get('[aria-label="Data name"]').trigger('click')
+
+    expect(store.activeCircuitId).toBe('data')
+  })
+
+  it('makes a circuit active when its name is focused from the keyboard', async () => {
+    const wrapper = mountPanel()
+    const store = useEditorStore()
+
+    await wrapper.get('[aria-label="Data name"]').trigger('focus')
+
+    expect(store.activeCircuitId).toBe('data')
+  })
+
+  it('makes a circuit active when its row is clicked outside any control', async () => {
+    const wrapper = mountPanel()
+    const store = useEditorStore()
+    const dataRow = wrapper
+      .findAll('li')
+      .find((row) => row.find('[aria-label="Data name"]').exists())
+
+    await dataRow?.trigger('click')
+
+    expect(store.activeCircuitId).toBe('data')
+  })
+
+  it('keeps the drawing target when another circuit is hidden or deleted', async () => {
+    const wrapper = mountPanel()
+    const store = useEditorStore()
+    store.setActiveCircuit('kitchen')
+
+    await wrapper.get('[aria-label="Hide Data wires"]').trigger('click')
+    await wrapper.get('[aria-label="Hide Data devices"]').trigger('click')
+    await wrapper.get('[aria-label="Delete Data"]').trigger('click')
+
+    expect(store.activeCircuitId).toBe('kitchen')
+  })
+
   it('marks the active row pressed, and only that one', async () => {
     const wrapper = mountPanel()
 

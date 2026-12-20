@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import {
+  Circle,
+  CircleDot,
   Focus,
   Lightbulb,
   LightbulbOff,
@@ -153,7 +155,8 @@ function removeCircuit(circuit: Circuit): void {
 /**
  * A row click sets the DRAWING TARGET only (spec W1/C5): new wires land on the
  * active circuit. Isolation — the viewing filter — is the row's own explicit
- * button; conflating the two is a known UX trap.
+ * button; conflating the two is a known UX trap. The visibility toggles and
+ * delete stop their click, so hiding or removing a circuit never retargets.
  */
 function selectRow(circuit: Circuit): void {
   editorStore.setActiveCircuit(circuit.id)
@@ -230,14 +233,29 @@ function deviceLabel(type: string): string {
       <li
         v-for="circuit in circuits"
         :key="circuit.id"
-        class="rounded-md border p-2 transition-colors"
+        class="cursor-pointer rounded-md border p-2 transition-colors"
         :class="
           editorStore.activeCircuitId === circuit.id
             ? 'border-accent bg-accent-soft'
             : 'border-line hover:border-accent/50'
         "
+        @click="selectRow(circuit)"
       >
         <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="shrink-0 rounded transition-colors"
+            :class="editorStore.activeCircuitId === circuit.id ? 'text-accent' : 'text-ink-faint'"
+            :aria-pressed="editorStore.activeCircuitId === circuit.id"
+            :aria-label="`Make ${circuit.name} the active circuit`"
+            @click.stop="selectRow(circuit)"
+          >
+            <component
+              :is="editorStore.activeCircuitId === circuit.id ? CircleDot : Circle"
+              :size="13"
+              aria-hidden="true"
+            />
+          </button>
           <label
             class="relative h-5 w-5 shrink-0 cursor-pointer rounded"
             :style="{ backgroundColor: circuit.color }"
@@ -250,21 +268,13 @@ function deviceLabel(type: string): string {
               @input="onColorInput(circuit, $event)"
             />
           </label>
-          <button
-            type="button"
-            class="flex-1 truncate text-left"
-            :aria-pressed="editorStore.activeCircuitId === circuit.id"
-            :aria-label="`Make ${circuit.name} the active circuit`"
-            @click="selectRow(circuit)"
-          >
-            <input
-              :value="circuit.name"
-              class="text-ink w-full truncate rounded border border-transparent bg-transparent px-1 py-0.5 font-medium focus:border-accent focus:bg-surface"
-              :aria-label="`Circuit name`"
-              @click.stop
-              @input="onNameInput(circuit, $event)"
-            />
-          </button>
+          <input
+            :value="circuit.name"
+            class="text-ink min-w-0 flex-1 truncate rounded border border-transparent bg-transparent px-1 py-0.5 font-medium focus:border-accent focus:bg-surface"
+            :aria-label="`${circuit.name} name`"
+            @focus="selectRow(circuit)"
+            @input="onNameInput(circuit, $event)"
+          />
           <span
             v-if="editorStore.isolatedCircuitId === circuit.id"
             class="text-accent shrink-0 text-[10px] font-semibold uppercase"
@@ -291,7 +301,7 @@ function deviceLabel(type: string): string {
             "
             :aria-pressed="layersStore.isCircuitAxisVisible(circuit.id, axis.id)"
             :aria-label="visibilityLabel(circuit, axis)"
-            @click="toggleVisibility(circuit, axis.id, $event)"
+            @click.stop="toggleVisibility(circuit, axis.id, $event)"
           >
             <component
               :is="
@@ -307,7 +317,7 @@ function deviceLabel(type: string): string {
             type="button"
             class="text-ink-faint hover:text-danger rounded p-1 transition-colors"
             :aria-label="`Delete ${circuit.name}`"
-            @click="removeCircuit(circuit)"
+            @click.stop="removeCircuit(circuit)"
           >
             <Trash2 :size="13" aria-hidden="true" />
           </button>
