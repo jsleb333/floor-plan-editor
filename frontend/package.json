@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "node scripts/runVitest.ts run",
     "plan": "tsx --tsconfig tsconfig.cli.json cli/main.ts"
   },
   "dependencies": {
