@@ -80,7 +80,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
  * accepting a legacy document that carries no `schema_version` at all (read as
  * version 1), and rejecting an object that carries none of a plan's own fields.
  */
-function looksLikePlanDocument(value: unknown): value is Record<string, unknown> {
+export function looksLikePlanDocument(value: unknown): value is Record<string, unknown> {
   if (!isObject(value)) return false
   return (
     typeof value.schema_version === 'number' ||

@@ -304,6 +304,10 @@ browser's own PNG export, which needs a browser.
   component moved to `utils/` so both sides import them.
 - `apply` rejects a value the document schemas would repair (`.catch`) and a
   field they would drop, so a typo in a batch never becomes a silent edit.
+- `apply` needs the batch's base (`--base`, or `--force` to go without), and
+  refuses a batch when what it edits or builds on changed since: a batch
+  written against revision 16 once re-added walls over revision 42, and the
+  `removeWall` cascade took the editor's newer devices with it (2026-12-20).
 - The first save of a plan stored before connectivity existed (the seeded demo
   plan, for one) persists what `healJoints` derives on load, exactly as the
   editor's first autosave does.

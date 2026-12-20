@@ -51,7 +51,7 @@ describe('plan CLI on a plan file', () => {
   it('applies a batch under the editor rules and saves it', async () => {
     const batch = await writeBatch('remove.json', [{ type: 'removeWall', wallId: 'wall-1' }])
 
-    const outcome = await runCli(['apply', planFile, batch])
+    const outcome = await runCli(['apply', planFile, batch, '--force'])
 
     expect(outcome.status).toBe(0)
     // The wall took its door and its outlet with it, and the outlet its wire.
@@ -68,7 +68,7 @@ describe('plan CLI on a plan file', () => {
     const before = await readFile(planFile, 'utf-8')
     const batch = await writeBatch('remove.json', [{ type: 'removeWall', wallId: 'wall-1' }])
 
-    const outcome = await runCli(['apply', planFile, batch, '--dry-run'])
+    const outcome = await runCli(['apply', planFile, batch, '--force', '--dry-run'])
 
     expect(outcome.status).toBe(0)
     expect(outcome.stdout).toContain('removeWall wall-1')
@@ -94,7 +94,7 @@ describe('plan CLI on a plan file', () => {
     const batch = await writeBatch('edit.json', commands)
     const inverse = path.join(directory, 'undo.json')
 
-    const applied = await runCli(['apply', planFile, batch, '--inverse-out', inverse])
+    const applied = await runCli(['apply', planFile, batch, '--force', '--inverse-out', inverse])
     const undone = await runCli(['apply', planFile, inverse])
 
     expect(applied.status).toBe(0)
@@ -111,7 +111,7 @@ describe('plan CLI on a plan file', () => {
     const batch = await writeBatch('unwire.json', [{ type: 'removeWire', wireId: 'feed' }])
     const inverse = path.join(spaced, 'undo.json')
 
-    const outcome = await runCli(['apply', spacedPlan, batch, '--inverse-out', inverse])
+    const outcome = await runCli(['apply', spacedPlan, batch, '--force', '--inverse-out', inverse])
 
     expect(outcome.stdout).toContain(`Undo with: plan apply "${spacedPlan}" "${inverse}"`)
     expect(outcome.stdout).toContain('Applied 1 command as 1 step:')
@@ -143,7 +143,7 @@ describe('plan CLI on a plan file', () => {
     const refusedBatch = await writeBatch('cut-door.json', [
       { type: 'splitWall', wallId: 'wall-1', at: { segment_index: 0, t: 30 }, newWallId: 'w2' },
     ])
-    const refused = await runCli(['apply', planFile, refusedBatch])
+    const refused = await runCli(['apply', planFile, refusedBatch, '--force'])
 
     expect(refused.status).toBe(0)
     expect(refused.stdout).toContain('Refused:\n  The cut goes through a door.')
@@ -152,7 +152,7 @@ describe('plan CLI on a plan file', () => {
     const splitBatch = await writeBatch('split.json', [
       { type: 'splitWall', wallId: 'wall-1', at: { segment_index: 0, t: 90 }, newWallId: 'w2' },
     ])
-    expect((await runCli(['apply', planFile, splitBatch])).status).toBe(0)
+    expect((await runCli(['apply', planFile, splitBatch, '--force'])).status).toBe(0)
     const split = await readPlanFileDocument(planFile)
     expect(split.walls.map((wall) => wall.id)).toEqual(['wall-1', 'w2'])
     expect(split.devices.find((device) => device.id === 'outlet')?.attachment).toMatchObject({
@@ -163,7 +163,7 @@ describe('plan CLI on a plan file', () => {
     const joinBatch = await writeBatch('join.json', [
       { type: 'joinWalls', wallId: 'wall-1', otherWallId: 'w2' },
     ])
-    expect((await runCli(['apply', planFile, joinBatch])).status).toBe(0)
+    expect((await runCli(['apply', planFile, joinBatch, '--force'])).status).toBe(0)
     expect((await readPlanFileDocument(planFile)).walls.map((wall) => wall.id)).toEqual(['wall-1'])
   })
 
@@ -192,7 +192,7 @@ describe('plan CLI on a plan file', () => {
       { type: 'removeDevice', deviceId: 'middle', wires: 'reconnect', bridgeWireIds: ['bridge'] },
     ])
 
-    const outcome = await runCli(['apply', planFile, batch])
+    const outcome = await runCli(['apply', planFile, batch, '--force'])
 
     expect(outcome.status).toBe(0)
     const wires = (await readPlanFileDocument(planFile)).wires
@@ -204,7 +204,7 @@ describe('plan CLI on a plan file', () => {
   it('reads the batch from standard input', async () => {
     const stdin = JSON.stringify({ commands: [{ type: 'removeWire', wireId: 'feed' }] })
 
-    const outcome = await runCli(['apply', planFile, '-'], stdin)
+    const outcome = await runCli(['apply', planFile, '-', '--force'], stdin)
 
     expect(outcome.status).toBe(0)
     expect((await readPlanFileDocument(planFile)).wires).toEqual([])
@@ -217,7 +217,7 @@ describe('plan CLI on a plan file', () => {
       { type: 'addWall', wall: { id: 'w2', vertices: 'nope' } },
     ])
 
-    const outcome = await runCli(['apply', planFile, batch])
+    const outcome = await runCli(['apply', planFile, batch, '--force'])
 
     expect(outcome.status).toBe(1)
     expect(outcome.stderr).toContain('commands.1.wall.vertices')
@@ -235,7 +235,7 @@ describe('plan CLI on a plan file', () => {
       { type: 'addWall', wall: { ...makeWall({ id: 'w2' }), thickness: 6 } },
     ])
 
-    const outcome = await runCli(['apply', planFile, batch])
+    const outcome = await runCli(['apply', planFile, batch, '--force'])
 
     expect(outcome.status).toBe(1)
     expect(outcome.stderr).toContain('commands.0.circuit.voltage_v: 999 is not allowed')
@@ -251,7 +251,7 @@ describe('plan CLI on a plan file', () => {
     })
     const batch = await writeBatch('stray.json', [{ type: 'addDevice', device: stray }])
 
-    const outcome = await runCli(['apply', planFile, batch])
+    const outcome = await runCli(['apply', planFile, batch, '--force'])
 
     expect(outcome.status).toBe(1)
     expect(outcome.stderr).toContain('nothing was saved')
@@ -291,7 +291,7 @@ describe('plan CLI on a plan file', () => {
       },
     ])
 
-    expect((await runCli(['apply', planFile, batch])).status).toBe(0)
+    expect((await runCli(['apply', planFile, batch, '--force'])).status).toBe(0)
     const outcome = await runCli(['show', planFile])
 
     expect(outcome.stdout).toContain('span  (0, 40) free -> (150, 0) on wall-1 vertex 1')
@@ -313,11 +313,11 @@ describe('plan CLI on a plan file', () => {
       },
     ])
 
-    expect((await runCli(['apply', planFile, add])).status).toBe(0)
+    expect((await runCli(['apply', planFile, add, '--force'])).status).toBe(0)
     const afterAdd = await readPlanFileDocument(planFile)
     expect(afterAdd.labels.map((label) => label.rotation_deg)).toEqual([0, 90])
 
-    expect((await runCli(['apply', planFile, turn])).status).toBe(0)
+    expect((await runCli(['apply', planFile, turn, '--force'])).status).toBe(0)
     const shown = await runCli(['show', planFile])
     expect(shown.stdout).toContain('hall  "Hall" at (10, 20) rotated -30 deg')
     expect(shown.stdout).toContain('bed  "Bed" at (50, 20) rotated 90 deg')
@@ -332,7 +332,7 @@ describe('plan CLI on a plan file', () => {
 
   it('validates the circuits and lists what it finds', async () => {
     const batch = await writeBatch('unwire.json', [{ type: 'removeWire', wireId: 'feed' }])
-    await runCli(['apply', planFile, batch])
+    await runCli(['apply', planFile, batch, '--force'])
 
     const outcome = await runCli(['validate', planFile])
 
@@ -353,6 +353,98 @@ describe('plan CLI on a plan file', () => {
     )
     expect(again.status).toBe(1)
     expect(again.stderr).toContain('already exists')
+  })
+
+  describe('checking a batch against its base', () => {
+    /** Saves what `show --json` prints, as a batch's author would before writing it. */
+    async function saveBase(name = 'base.json'): Promise<string> {
+      const baseFile = path.join(directory, name)
+      await writeFile(baseFile, (await runCli(['show', planFile, '--json'])).stdout, 'utf-8')
+      return baseFile
+    }
+
+    /** Edits the plan the way the editor would while the batch is being written. */
+    async function editMeanwhile(change: Partial<PlanDocument>): Promise<void> {
+      await writePlanFile(planFile, 'Room', {
+        ...(await readPlanFileDocument(planFile)),
+        ...change,
+      })
+    }
+
+    const relabel = [
+      {
+        type: 'updateDevice',
+        deviceId: 'outlet',
+        device: makeDevice({ id: 'outlet', label: 'Counter' }),
+      },
+    ]
+
+    it('refuses a batch given neither a base nor --force, and leaves the plan alone', async () => {
+      const before = await readFile(planFile, 'utf-8')
+      const batch = await writeBatch('relabel.json', relabel)
+
+      const outcome = await runCli(['apply', planFile, batch])
+
+      expect(outcome.status).toBe(1)
+      expect(outcome.stderr).toContain('--base <file>')
+      expect(outcome.stderr).toContain('--force')
+      expect(await readFile(planFile, 'utf-8')).toBe(before)
+    })
+
+    it('applies over edits made elsewhere since the base, and keeps them', async () => {
+      const base = await saveBase()
+      const batch = await writeBatch('relabel.json', relabel)
+      await editMeanwhile({ openings: [makeOpening({ id: 'door', t: 30, width_in: 36 })] })
+
+      const outcome = await runCli(['apply', planFile, batch, '--base', base])
+
+      expect(outcome.status).toBe(0)
+      expect(outcome.stdout).toContain(
+        'Base: 1 element changed since, none that this batch edits or builds on.',
+      )
+      const saved = await readPlanFileDocument(planFile)
+      expect(saved.devices.find((device) => device.id === 'outlet')?.label).toBe('Counter')
+      expect(saved.openings[0].width_in).toBe(36)
+    })
+
+    it('refuses a batch that would overwrite an edit made since its base, saving nothing', async () => {
+      const base = await saveBase()
+      const batch = await writeBatch('relabel.json', relabel)
+      await editMeanwhile({
+        devices: [
+          makeDevice({ id: 'panel', type: 'panel', attachment: null, position: { x: 0, y: 40 } }),
+          makeDevice({ id: 'outlet', notes: 'GFCI' }),
+        ],
+      })
+      const before = await readFile(planFile, 'utf-8')
+
+      const outcome = await runCli(['apply', planFile, batch, '--base', base])
+
+      expect(outcome.status).toBe(1)
+      expect(outcome.stderr).toContain('devices outlet: edited since the base')
+      expect(outcome.stderr).toContain('nothing was saved')
+      expect(await readFile(planFile, 'utf-8')).toBe(before)
+    })
+
+    it('refuses an undo once what it reverts was edited again', async () => {
+      const base = await saveBase()
+      const batch = await writeBatch('relabel.json', relabel)
+      const inverse = path.join(directory, 'undo.json')
+      await runCli(['apply', planFile, batch, '--base', base, '--inverse-out', inverse])
+      await editMeanwhile({
+        devices: [
+          makeDevice({ id: 'panel', type: 'panel', attachment: null, position: { x: 0, y: 40 } }),
+          makeDevice({ id: 'outlet', label: 'Island' }),
+        ],
+      })
+
+      const undone = await runCli(['apply', planFile, inverse])
+      const doubled = await runCli(['apply', planFile, inverse, '--base', base])
+
+      expect(undone.status).toBe(1)
+      expect(undone.stderr).toContain('devices outlet: edited since the base')
+      expect(doubled.stderr).toContain('carries its own base; leave out --base')
+    })
   })
 
   it('explains an unreadable plan file', async () => {

@@ -593,6 +593,17 @@ libraries alone. Commands from outside the editor are validated by
 variant or field has no schema; `apply` also refuses a value the document
 schemas would repair or a field they would drop.
 
+A batch is written against a copy of the plan that may be minutes old while
+the plan stays open in the editor, and its commands carry whole elements, so
+applying it blindly would overwrite whatever changed in between. `apply`
+therefore takes the batch's base (`--base`, the output of `show --json`; an
+inverse file carries its own) and `checkAgainstBase` (`engine/baseCheck.ts`)
+runs the batch on both the base and the current plan. It refuses the edit
+when an element either run changes (cascades included), or one those name,
+differs between the base and now; edits elsewhere are kept, and the view
+never conflicts. `--force` skips the check. The revision check on save still
+covers the moment between load and save.
+
 ### Stores overview
 
 | Store | Scope |
