@@ -1,5 +1,5 @@
 {
-  "include": ["vite.config.ts", "eslint.config.ts"],
+  "include": ["vite.config.ts", "eslint.config.ts", "scripts/**/*.ts"],
   "compilerOptions": {
     "composite": true,
     "noEmit": true,

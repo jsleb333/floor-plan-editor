@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "node scripts/runVitest.ts run",
     "plan": "tsx --tsconfig tsconfig.cli.json cli/main.ts"
   },
   "dependencies": {
@@ -40,7 +40,7 @@
     "tsx": "^4.23.16",
     "typescript": "~5.8",
     "vite": "^7.3.6",
-    "vitest": "^3.2.7",
+    "vitest": "^5.1.2",
     "vue-tsc": "^3.3.7"
   }
 }

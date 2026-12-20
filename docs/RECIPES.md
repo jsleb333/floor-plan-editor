@@ -3,7 +3,11 @@
 Step-by-step guides for the recurring extension tasks the architecture was
 designed to make routine. Read [ARCHITECTURE.md](ARCHITECTURE.md) first for
 the concepts each recipe leans on. Finish every recipe with `poe check` and
-`cd frontend && npm run lint && npm run test`.
+`cd frontend && npm run lint && npm run test`. Run the frontend tests through
+`npm run test` (extra arguments go after `--`), not a bare `npx vitest`: the
+script starts Vitest through `scripts/runVitest.ts`, which works around a
+Vitest bug that fails every suite when the shell's Windows drive letter is
+lower-case (`c:\`, VS Code's default).
 
 ## Add a device type
 
