@@ -3,7 +3,7 @@
 The work left between the code and `docs/REQUIREMENTS.md`, from the audit of
 2026-12-19. Each **build** item is done by one agent in its own worktree,
 branched from local `main`, then checked and fast-forwarded into `main`.
-Items run one at a time, in table order. Paused after G4 on 2026-12-19; G26 (label rotation, schema v12) is next. **Decisions** are yours to make
+Items run one at a time, in table order. Paused on 2026-12-19 after G4 and G26. **Decisions** are yours to make
 before anyone builds them.
 
 Status: `todo` · `in progress` · `done` · `partial` · `blocked`
@@ -37,7 +37,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G23 | A closed wall opened by a split has its first and last vertices on one point; their drag handles overlap | S3 | S | todo | |
 | G24 | Deleting a wall that carries wired devices offers the same reconnect-or-delete choice as deleting a device | W5 | S | todo | |
 | G25 | ARCHITECTURE.md still names `junctions` and `junctionTrim.ts` in the stored-vs-derived table and module map | docs | S | todo | |
-| G26 | Labels can be rotated: a `rotation_deg` field (schema change, after G4), drawn on canvas and in export, editable in the Inspector and the CLI. Requested 2026-12-19 | S7 | M | todo | |
+| G26 | Labels can be rotated: a `rotation_deg` field (schema change, after G4), drawn on canvas and in export, editable in the Inspector and the CLI. Requested 2026-12-19 | S7 | M | done | Schema v12; rotates about the label's anchor on canvas and in export; Inspector field with 0°/90° buttons |
 
 ## Decisions
 
@@ -62,6 +62,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-19 · **G26 done.** Labels have `rotation_deg` (schema v12), drawn rotated on canvas and in SVG/PNG export, hit-tested against the rotated box, editable in the Inspector and the CLI. Left over: untested in a browser; band selection uses the rotated label's axis-aligned box.
 - 2026-12-19 · **G4 done.** Schema v11: each dimension end can anchor to a wall vertex, face corner or point on a segment, resolved live on canvas, in export and in the CLI. Split, join and wall deletion keep or free anchors. Dragging an end re-anchors or frees it. Left over: untested in a browser; a midpoint anchor keeps its distance, not the midpoint; no pre-click anchor indicator.
 - 2026-12-19 · **G3 done.** `splitWall` and `joinWalls` engine commands (also in the plan CLI); split from the Inspector or K with a canvas pick, join two selected walls with J. Attachments, joints and guides are remapped and the drawing is tested identical before and after. Follow-ups logged as G22, G23 and G25.
 - 2026-12-19 · **G21 done.** Delete and Backspace remove the selection under any armed tool, once the tool has no typed input to edit; arrow nudge stays Select-only. Left over: no test that Backspace still edits a tool's typed buffer first.
