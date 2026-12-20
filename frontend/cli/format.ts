@@ -1,4 +1,5 @@
 import { catalogEntry } from '@/devices/catalog'
+import type { BaseConflict } from '@/engine/baseCheck'
 import type { EditorCommand } from '@/engine/commands'
 import type { DocumentIssue } from '@/schema/planDocumentSchema'
 import type {
@@ -220,6 +221,14 @@ function formatValidationSummary(validation: PlanValidation, document: PlanDocum
 /** The issues a document read repaired or dropped, one line each. */
 export function formatIssues(issues: readonly DocumentIssue[]): string[] {
   return issues.map((issue) => `${issue.path || '(document)'}: ${issue.message} [${issue.code}]`)
+}
+
+/** Each conflict with a batch's base, one line each: `device o1: edited since the base`. */
+export function formatConflicts(conflicts: readonly BaseConflict[]): string[] {
+  return conflicts.map((conflict) => {
+    const what = conflict.id === null ? conflict.part : `${conflict.part} ${conflict.id}`
+    return `${what}: ${conflict.change} since the base`
+  })
 }
 
 /** The id an applied command acts on, for a one-line description. */

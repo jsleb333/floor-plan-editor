@@ -59,7 +59,7 @@ describe('plan CLI on the backend', () => {
     const wall = makeWall({ id: 'new-wall' })
 
     const outcome = await runCli(
-      ['apply', 'Basement', '-', '--api', 'http://localhost:9000/api'],
+      ['apply', 'Basement', '-', '--force', '--api', 'http://localhost:9000/api'],
       JSON.stringify([{ type: 'addWall', wall }]),
     )
 
@@ -80,13 +80,40 @@ describe('plan CLI on the backend', () => {
       .mockResolvedValueOnce(jsonResponse({ detail: 'Stale revision' }, 409))
 
     const outcome = await runCli(
-      ['apply', 'plan-1', '-'],
+      ['apply', 'plan-1', '-', '--force'],
       JSON.stringify([{ type: 'addWall', wall: makeWall() }]),
     )
 
     expect(outcome.status).toBe(1)
     expect(outcome.stderr).toContain('changed since it was loaded')
     expect(outcome.stderr).toContain('Nothing was saved')
+  })
+
+  it('refuses a batch whose base is out of date in what it edits, before saving', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse([summary('plan-1', 'Basement')]))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          makePlan({
+            id: 'plan-1',
+            document: makeDocument({ walls: [makeWall({ thickness_in: 6 })] }),
+          }),
+        ),
+      )
+    const directory = await temporaryDirectory()
+    const base = path.join(directory, 'base.json')
+    await writeFile(base, JSON.stringify(makeDocument({ walls: [makeWall()] })), 'utf-8')
+    const recolour = { type: 'updateWall', wallId: 'wall-1', wall: makeWall({ color: '#000000' }) }
+
+    const outcome = await runCli(
+      ['apply', 'plan-1', '-', '--base', base],
+      JSON.stringify([recolour]),
+    )
+
+    expect(outcome.status).toBe(1)
+    expect(outcome.stderr).toContain('walls wall-1: edited since the base')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('explains an unreachable backend', async () => {

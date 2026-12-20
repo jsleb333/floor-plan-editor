@@ -41,7 +41,14 @@ Editing (each is one transaction under the editor's rules, then saved):
   create <name>                       Create an empty plan and print its id.
       --description <text>            Its description (backend only).
       --out <file.json>               Write a new plan file instead.
-  apply <plan> <commands.json | ->    Apply a batch of editor commands.
+  apply <plan> <commands.json | -> --base <file>
+                                      Apply a batch of editor commands. <file> is
+                                      the plan the batch was written against (save
+                                      \`show <plan> --json\` first); the batch is
+                                      refused if what it edits or builds on has
+                                      changed since. An --inverse-out file carries
+                                      its own base.
+      --force                         Apply without checking against a base.
   wall add <plan> --points "x,y x,y ..."
       [--closed] [--thickness <in>] [--reference center|left|right] [--color #rrggbb]
   opening add <plan> --kind door|window --wall <id> --at <in>
@@ -86,6 +93,7 @@ const COMMANDS: Record<string, CommandHandler> = {
 
 const STRING_OPTIONS = [
   'inverse-out',
+  'base',
   'out',
   'description',
   'width',
@@ -133,6 +141,7 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
         ...Object.fromEntries(STRING_OPTIONS.map((name) => [name, { type: 'string' as const }])),
         json: { type: 'boolean', default: false },
         'dry-run': { type: 'boolean', default: false },
+        force: { type: 'boolean', default: false },
         closed: { type: 'boolean', default: false },
         legend: { type: 'boolean', default: true },
         help: { type: 'boolean', default: false },
