@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RefreshCw, TriangleAlert, X } from 'lucide-vue-next'
+import { CloudOff, RefreshCw, TriangleAlert } from 'lucide-vue-next'
 
 import type { OutsideChange } from '@/stores/editor'
 
@@ -14,8 +14,11 @@ defineProps<{
 const emit = defineEmits<{
   load: []
   keep: []
-  dismiss: []
 }>()
+
+const CONFLICT_EXPLANATION =
+  'This plan was changed outside the editor while you had unsaved edits here. ' +
+  'Nothing is saved until you choose a version.'
 </script>
 
 <template>
@@ -23,17 +26,16 @@ const emit = defineEmits<{
     v-if="state === 'conflict'"
     role="alert"
     aria-label="Plan changed outside the editor"
-    class="border-line bg-accent-soft text-ink flex shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2 text-xs"
+    class="bg-accent-soft text-ink flex min-w-0 items-center gap-1.5 rounded-md py-0.5 pr-0.5 pl-2 text-xs"
   >
-    <TriangleAlert :size="14" class="text-accent shrink-0" aria-hidden="true" />
-    <p class="min-w-0 flex-1">
-      <strong class="font-semibold">This plan was changed outside the editor</strong>
-      while you had unsaved edits here. Nothing is saved until you choose a version.
-      <span v-if="error" class="text-danger">{{ error }}</span>
-    </p>
+    <TriangleAlert :size="13" class="text-accent shrink-0" aria-hidden="true" />
+    <span class="truncate" :title="CONFLICT_EXPLANATION">
+      changed outside the editor<span class="sr-only">. {{ CONFLICT_EXPLANATION }}</span>
+    </span>
+    <span v-if="error" class="text-danger max-w-48 truncate" :title="error">{{ error }}</span>
     <button
       type="button"
-      class="bg-accent hover:bg-accent-strong rounded-md px-2 py-1 font-semibold text-white disabled:opacity-50"
+      class="bg-accent hover:bg-accent-strong shrink-0 rounded px-1.5 py-0.5 font-semibold text-white disabled:opacity-50"
       title="Show the version saved elsewhere; your unsaved edits here are discarded"
       :disabled="busy"
       @click="emit('load')"
@@ -42,7 +44,7 @@ const emit = defineEmits<{
     </button>
     <button
       type="button"
-      class="border-line hover:bg-surface rounded-md border px-2 py-1 disabled:opacity-50"
+      class="hover:bg-surface shrink-0 rounded px-1.5 py-0.5 disabled:opacity-50"
       title="Save your version over the one saved elsewhere"
       :disabled="busy"
       @click="emit('keep')"
@@ -51,32 +53,24 @@ const emit = defineEmits<{
     </button>
   </section>
 
-  <section
+  <span
     v-else-if="state === 'reloaded'"
     role="status"
-    aria-label="Plan updated from outside the editor"
-    class="border-line bg-accent-soft text-ink flex shrink-0 items-center gap-2 border-b px-3 py-2 text-xs"
+    class="text-accent flex min-w-0 items-center gap-1 text-xs"
+    title="The plan was saved outside the editor and reloaded. Undo history starts over from here."
   >
-    <RefreshCw :size="14" class="text-accent shrink-0" aria-hidden="true" />
-    <p class="min-w-0 flex-1">
-      <strong class="font-semibold">Updated with changes saved outside the editor.</strong>
-      Undo history starts over from here.
-    </p>
-    <button
-      type="button"
-      class="hover:bg-accent/10 shrink-0 rounded p-1 transition-colors"
-      aria-label="Dismiss the update notice"
-      @click="emit('dismiss')"
-    >
-      <X :size="14" aria-hidden="true" />
-    </button>
-  </section>
+    <RefreshCw :size="13" class="shrink-0" aria-hidden="true" />
+    <span class="truncate">updated from outside · undo history starts over</span>
+  </span>
 
-  <p
+  <span
     v-else-if="error"
     role="status"
-    class="border-line text-ink-muted shrink-0 border-b px-3 py-1 text-xs"
+    class="text-ink-faint flex min-w-0 items-center gap-1 text-xs"
+    :title="`Cannot check for changes saved outside the editor: ${error}`"
   >
-    Cannot check for changes saved outside the editor: {{ error }}
-  </p>
+    <CloudOff :size="13" class="shrink-0" aria-hidden="true" />
+    <span class="truncate">outside changes unchecked</span>
+    <span class="sr-only">: {{ error }}</span>
+  </span>
 </template>

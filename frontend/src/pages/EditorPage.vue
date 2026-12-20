@@ -1368,6 +1368,7 @@ onBeforeUnmount(() => {
       :plan-name="plan?.name ?? 'Untitled'"
       :save-state="saveState"
       :save-error="saveError"
+      :save-paused="outsideChange === 'conflict'"
       :zoom-percent="zoomPercent"
       :can-undo="editorStore.canUndo"
       :can-redo="editorStore.canRedo"
@@ -1377,7 +1378,15 @@ onBeforeUnmount(() => {
       @zoom-fit="handleZoomFit"
       @zoom-reset="canvas?.zoomTo100()"
       @export="showExportDialog = true"
-    />
+    >
+      <OutsideChangeNotice
+        :state="outsideChange"
+        :busy="outsideChangeBusy"
+        :error="outsideChangeError ?? outsideCheckError"
+        @load="handleOutsideChangeChoice('load')"
+        @keep="handleOutsideChangeChoice('keep')"
+      />
+    </EditorTopBar>
 
     <div
       v-if="showSaveErrorNotice"
@@ -1398,15 +1407,6 @@ onBeforeUnmount(() => {
         <X :size="14" aria-hidden="true" />
       </button>
     </div>
-
-    <OutsideChangeNotice
-      :state="outsideChange"
-      :busy="outsideChangeBusy"
-      :error="outsideChangeError ?? outsideCheckError"
-      @load="handleOutsideChangeChoice('load')"
-      @keep="handleOutsideChangeChoice('keep')"
-      @dismiss="editorStore.dismissOutsideChange()"
-    />
 
     <!-- The canvas is full-bleed; the rail and side panel float OVER it
          (spec §6.1), so zoom-to-fit compensates via FIT_CHROME_INSETS. -->
