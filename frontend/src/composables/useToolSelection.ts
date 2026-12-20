@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import type { Ref } from 'vue'
 
 import type { ToolId } from '@/components/editor/tools'
@@ -37,6 +38,11 @@ export interface UseToolSelectionOptions {
   devices: Ref<readonly Device[]>
   /** Current screen pixels per world inch, for pixel-based hit tolerances. */
   pixelsPerInch: Ref<number>
+  /**
+   * Scale the device pictograms are drawn at (spec D4 `deviceScreenScale`), so
+   * a click hits a device where it is drawn; nominal size (1) when omitted.
+   */
+  deviceGlyphScale?: Ref<number>
 }
 
 export interface UseToolSelectionReturn {
@@ -75,6 +81,7 @@ export interface UseToolSelectionReturn {
  */
 export function useToolSelection(options: UseToolSelectionOptions): UseToolSelectionReturn {
   const { store, walls, openings, stairs, labels, dimensions, devices, pixelsPerInch } = options
+  const deviceGlyphScale = options.deviceGlyphScale ?? ref(1)
 
   function placeThenTweak<T extends { id: string }>(
     kind: ElementKind,
@@ -108,7 +115,7 @@ export function useToolSelection(options: UseToolSelectionOptions): UseToolSelec
         return dimension ? { kind: 'dimension', id: dimension.id } : null
       }
       case 'device': {
-        const device = deviceAtPoint(world, devices.value, walls.value)
+        const device = deviceAtPoint(world, devices.value, walls.value, deviceGlyphScale.value)
         return device ? { kind: 'device', id: device.id } : null
       }
       default:

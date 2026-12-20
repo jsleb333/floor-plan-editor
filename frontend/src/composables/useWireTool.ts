@@ -2,7 +2,8 @@ import { computed, ref, shallowRef } from 'vue'
 import type { ComputedRef, Ref, ShallowRef } from 'vue'
 
 import type { Circuit, Device, Point, Wall, Wire } from '@/types/plan'
-import { autoCurveControlPoints, deviceWorldPlacement, pointInPolygon } from '@/utils/geometry'
+import { autoCurveControlPoints, deviceWorldPlacement } from '@/utils/geometry'
+import { deviceAtPoint as hitDevice } from '@/utils/hitTest'
 
 export interface UseWireToolOptions {
   /** The circuit new wires are created on (spec W1); `null` disables placement. */
@@ -17,6 +18,11 @@ export interface UseWireToolOptions {
   commit: (wire: Wire) => void
   /** Called when a click needs an active circuit but none is set (raises a quiet notice, W1). */
   onRequireCircuit: () => void
+  /**
+   * Scale the device pictograms are drawn at (spec D4 `deviceScreenScale`), so
+   * a click hits a device where it is drawn; nominal size (1) when omitted.
+   */
+  deviceGlyphScale?: Ref<number>
 }
 
 /** The wire the next click would draw, plus the colour it inherits (spec W1/W2). */
@@ -58,6 +64,7 @@ export interface UseWireToolReturn {
  */
 export function useWireTool(options: UseWireToolOptions): UseWireToolReturn {
   const { activeCircuitId, circuits, devices, walls, commit, onRequireCircuit } = options
+  const deviceGlyphScale = options.deviceGlyphScale ?? ref(1)
 
   const sourceId = ref<string | null>(null)
   const cursor: ShallowRef<Point | null> = shallowRef(null)
@@ -73,12 +80,7 @@ export function useWireTool(options: UseWireToolOptions): UseWireToolReturn {
   }
 
   function deviceAtPoint(point: Point): Device | null {
-    const list = devices.value
-    for (let i = list.length - 1; i >= 0; i--) {
-      const placement = deviceWorldPlacement(list[i], walls.value)
-      if (placement && pointInPolygon(point, placement.bounds)) return list[i]
-    }
-    return null
+    return hitDevice(point, devices.value, walls.value, deviceGlyphScale.value)
   }
 
   const hoveredId = computed<string | null>(() => {

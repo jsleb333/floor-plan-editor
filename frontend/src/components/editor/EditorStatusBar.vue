@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Grid3x3, Magnet, Mouse, Ruler, TriangleAlert } from 'lucide-vue-next'
+import { Grid3x3, Magnet, Minus, Mouse, Plus, Ruler, TriangleAlert } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import { useDisplayPrecision } from '@/composables/useDisplayPrecision'
@@ -29,6 +29,10 @@ const props = defineProps<{
   activeCircuitColor: string | null
   /** Circuits at or past 80 % of their breaker (spec C4/§6.1); 0 hides the indicator. */
   warningCount?: number
+  /** Device pictogram display size factor (spec D4); 1 is the default size. */
+  deviceSize: number
+  canIncreaseDeviceSize: boolean
+  canDecreaseDeviceSize: boolean
 }>()
 
 const emit = defineEmits<{
@@ -36,6 +40,9 @@ const emit = defineEmits<{
   'cycle-scroll-mode': []
   'show-shortcuts': []
   'open-circuits': []
+  'increase-device-size': []
+  'decrease-device-size': []
+  'reset-device-size': []
 }>()
 
 const precisionIn = useDisplayPrecision()
@@ -65,6 +72,8 @@ const scrollModeTitle = computed(
 
 /** How many circuits the warning indicator stands for; 0 renders nothing. */
 const warningCount = computed(() => props.warningCount ?? 0)
+
+const deviceSizePercent = computed(() => Math.round(props.deviceSize * 100))
 
 const warningLabel = computed(
   () => `${warningCount.value} ${warningCount.value === 1 ? 'circuit' : 'circuits'} over 80%`,
@@ -143,7 +152,40 @@ const warningLabel = computed(
       <template v-else>—</template>
     </span>
 
-    <span class="ml-auto tabular-nums" aria-label="Zoom level">{{ zoomPercent }}%</span>
+    <div class="ml-auto flex items-center gap-0.5" aria-label="Device symbol size">
+      <span class="text-ink-faint mr-1">devices:</span>
+      <button
+        type="button"
+        class="text-ink-faint hover:text-ink flex h-5 w-5 items-center justify-center rounded transition-colors disabled:opacity-40"
+        title="Smaller device symbols"
+        aria-label="Smaller device symbols"
+        :disabled="!canDecreaseDeviceSize"
+        @click="emit('decrease-device-size')"
+      >
+        <Minus :size="12" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        class="text-ink hover:bg-canvas min-w-10 rounded px-1 py-0.5 tabular-nums transition-colors"
+        title="Device symbol size — click to reset to 100%"
+        :aria-label="`Device symbol size ${deviceSizePercent}%, click to reset`"
+        @click="emit('reset-device-size')"
+      >
+        {{ deviceSizePercent }}%
+      </button>
+      <button
+        type="button"
+        class="text-ink-faint hover:text-ink flex h-5 w-5 items-center justify-center rounded transition-colors disabled:opacity-40"
+        title="Larger device symbols"
+        aria-label="Larger device symbols"
+        :disabled="!canIncreaseDeviceSize"
+        @click="emit('increase-device-size')"
+      >
+        <Plus :size="12" aria-hidden="true" />
+      </button>
+    </div>
+
+    <span class="tabular-nums" aria-label="Zoom level">{{ zoomPercent }}%</span>
 
     <button
       type="button"

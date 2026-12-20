@@ -144,6 +144,11 @@ export interface UseSelectToolOptions {
   underlayImageSize: Ref<ImageSize | null>
   /** Current screen pixels per world inch, for pixel-based thresholds. */
   pixelsPerInch: Ref<number>
+  /**
+   * Scale the device pictograms are drawn at (spec D4 `deviceScreenScale`), so
+   * a click hits a device where it is drawn; nominal size (1) when omitted.
+   */
+  deviceGlyphScale?: Ref<number>
   /** Shared snap toggles (grid / angle / walls). */
   snapSettings: SnapSettings
   /** Display precision for the drag dimension chips (spec §5.9 tier 2); 1/8" when omitted. */
@@ -378,6 +383,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     pixelsPerInch,
     snapSettings,
   } = options
+  const deviceGlyphScale = options.deviceGlyphScale ?? ref(1)
   const guideLines = options.guideLines ?? shallowRef(NO_GUIDE_LINES)
   const network = options.network
 
@@ -603,7 +609,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     if (dimension) return { kind: 'dimension', id: dimension.id }
     const label = labelAtPoint(point, labels.value)
     if (label) return { kind: 'label', id: label.id }
-    const device = deviceAtPoint(point, devices.value, walls.value)
+    const device = deviceAtPoint(point, devices.value, walls.value, deviceGlyphScale.value)
     if (device) return { kind: 'device', id: device.id }
     const wire = wireAtPoint(point)
     if (wire) return { kind: 'wire', id: wire.id }

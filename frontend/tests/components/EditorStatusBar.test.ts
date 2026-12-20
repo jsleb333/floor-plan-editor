@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest'
 
 import EditorStatusBar from '@/components/editor/EditorStatusBar.vue'
 
-function mountStatusBar(warningCount?: number): VueWrapper {
+function mountStatusBar(
+  warningCount?: number,
+  deviceSize = { size: 1, canIncrease: true, canDecrease: true },
+): VueWrapper {
   return mount(EditorStatusBar, {
     global: { plugins: [createPinia()] },
     props: {
@@ -20,6 +23,9 @@ function mountStatusBar(warningCount?: number): VueWrapper {
       activeCircuitName: null,
       activeCircuitColor: null,
       warningCount,
+      deviceSize: deviceSize.size,
+      canIncreaseDeviceSize: deviceSize.canIncrease,
+      canDecreaseDeviceSize: deviceSize.canDecrease,
     },
   })
 }
@@ -28,6 +34,12 @@ function warningIndicator(wrapper: VueWrapper): DOMWrapper<Element> | undefined 
   return wrapper
     .findAll('button')
     .find((button) => button.attributes('aria-label')?.includes('over 80%'))
+}
+
+function deviceSizeButton(wrapper: VueWrapper, label: string): DOMWrapper<Element> {
+  const button = wrapper.findAll('button').find((b) => b.attributes('aria-label') === label)
+  if (!button) throw new Error(`no button labelled ${label}`)
+  return button
 }
 
 describe('EditorStatusBar', () => {
@@ -49,5 +61,28 @@ describe('EditorStatusBar', () => {
     await warningIndicator(wrapper)?.trigger('click')
 
     expect(wrapper.emitted('open-circuits')).toHaveLength(1)
+  })
+
+  it('shows the device symbol size and emits a step or reset for each control', async () => {
+    const wrapper = mountStatusBar(0, { size: 1.5, canIncrease: true, canDecrease: true })
+
+    await deviceSizeButton(wrapper, 'Smaller device symbols').trigger('click')
+    await deviceSizeButton(wrapper, 'Larger device symbols').trigger('click')
+    const value = deviceSizeButton(wrapper, 'Device symbol size 150%, click to reset')
+    await value.trigger('click')
+
+    expect(value.text()).toBe('150%')
+    expect(wrapper.emitted('decrease-device-size')).toHaveLength(1)
+    expect(wrapper.emitted('increase-device-size')).toHaveLength(1)
+    expect(wrapper.emitted('reset-device-size')).toHaveLength(1)
+  })
+
+  it('disables the step that would leave the device size range', () => {
+    const wrapper = mountStatusBar(0, { size: 3, canIncrease: false, canDecrease: true })
+
+    expect(deviceSizeButton(wrapper, 'Larger device symbols').attributes('disabled')).toBeDefined()
+    expect(
+      deviceSizeButton(wrapper, 'Smaller device symbols').attributes('disabled'),
+    ).toBeUndefined()
   })
 })

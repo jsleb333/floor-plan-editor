@@ -8,13 +8,16 @@ import { useEditorStore } from '@/stores/editor'
 import { useLayersStore } from '@/stores/layers'
 import type { Circuit, Device } from '@/types/plan'
 import { deviceCircuitColor } from '@/utils/circuitMembership'
-import { DEVICE_NOMINAL_IN, deviceScreenScale, deviceWorldPlacement } from '@/utils/geometry'
+import { DEVICE_NOMINAL_IN, deviceWorldPlacement } from '@/utils/geometry'
 
 const props = defineProps<{
   /** World-unit stroke width rendering as ~1px on screen. */
   hairline: number
-  /** Current screen pixels per world inch, for the min-size clamp (spec D4). */
-  pixelsPerInch: number
+  /**
+   * Scale the pictograms draw at, from `deviceScreenScale` (spec D4): the
+   * zoom-damped legibility scale times the user's device display size.
+   */
+  glyphScale: number
   /** Transient device previewed by the device tool, if any. */
   preview?: Device | null
   /**
@@ -105,10 +108,10 @@ function buildView(device: Device, selected: boolean, isPreview: boolean): Devic
   if (!placement) return null
   const dimmed = isDimmed(device, isPreview)
   // The footprint rectangle is real geometry and stays at true size; only the
-  // glyph inscribed in it takes the min-screen-size clamp (spec D4). The
-  // trailing translate applies the baseline offset INSIDE that scale, so it
-  // tracks the clamp instead of sinking into the wall as `scale` grows.
-  const scale = deviceScreenScale(props.pixelsPerInch)
+  // glyph inscribed in it takes the legibility scale (spec D4). The trailing
+  // translate applies the baseline offset INSIDE that scale, so the glyph's
+  // baseline stays on the wall face whatever `scale` is.
+  const scale = props.glyphScale
   const { glyphAnchor, glyphOffsetIn, angleDeg } = placement
   return {
     id: device.id,

@@ -1,5 +1,6 @@
 import type { Device, Dimension, Label, Opening, Point, Stairs, Wall } from '@/types/plan'
 import {
+  deviceGlyphBox,
   deviceWorldPlacement,
   dimensionHitTest,
   labelBounds,
@@ -67,15 +68,29 @@ export function dimensionAtPoint(
   return null
 }
 
-/** Topmost device whose pictogram box contains `point`, else null. */
+/**
+ * Topmost device drawn under `point`, else null: inside its pictogram as drawn
+ * at `glyphScale` (the D4 `deviceScreenScale` of the current zoom), or inside
+ * the true-size footprint rectangle of a sized device.
+ *
+ * @param point World point to test.
+ * @param devices Devices in render order.
+ * @param walls Document walls, to place attached devices.
+ * @param glyphScale Scale the pictograms are drawn at (1 = nominal size).
+ */
 export function deviceAtPoint(
   point: Point,
   devices: readonly Device[],
   walls: readonly Wall[],
+  glyphScale: number = 1,
 ): Device | null {
   for (let i = devices.length - 1; i >= 0; i--) {
     const placement = deviceWorldPlacement(devices[i], walls)
-    if (placement && pointInPolygon(point, placement.bounds)) return devices[i]
+    if (!placement) continue
+    if (placement.footprintRect && pointInPolygon(point, placement.footprintRect)) {
+      return devices[i]
+    }
+    if (pointInPolygon(point, deviceGlyphBox(placement, glyphScale))) return devices[i]
   }
   return null
 }

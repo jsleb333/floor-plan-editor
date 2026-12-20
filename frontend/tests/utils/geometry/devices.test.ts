@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { PICTOGRAM_CENTER, pictogramBaselineY } from '@/devices/pictograms'
 import type { Point } from '@/types/plan'
 import {
+  DEVICE_MIN_SCREEN_PX,
+  DEVICE_NOMINAL_IN,
+  DEVICE_REFERENCE_PIXELS_PER_INCH,
+  DEVICE_ZOOM_RESPONSE,
   deviceGlyphBox,
   deviceScreenScale,
   deviceWallGaps,
@@ -197,9 +201,9 @@ describe('deviceWorldPlacement', () => {
     expect(placement.glyphOffsetIn).toBeCloseTo(pictogramBaselineY('switch') - PICTOGRAM_CENTER, 9)
 
     // The stem tip (local y = the baseline, i.e. `glyphOffsetIn` above the box
-    // centre) lands exactly on the face at scale 1 AND at the D4 zoomed-out
-    // clamp (ppi 0.5, s ≈ 2.33) alike — the fix for the bug where the offset
-    // sat OUTSIDE the D4 scale and the stem sank ~7.3" into the wall as s grew.
+    // centre) lands exactly on the face at scale 1 AND at a zoomed-out D4
+    // legibility scale alike — the fix for the bug where the offset sat
+    // OUTSIDE the D4 scale and the stem sank ~7.3" into the wall as s grew.
     for (const glyphScale of [1, deviceScreenScale(0.5)]) {
       const stemTip = applyGlyphTransform(
         placement,
@@ -228,9 +232,9 @@ describe('deviceWorldPlacement', () => {
     expect(placement.position).toEqual({ x: 60, y: -5.35 })
 
     // The circle's wall-facing edge (local y = 9.6, i.e. `glyphOffsetIn` above
-    // the box centre) touches the face exactly — at scale 1 and at the D4
-    // zoomed-out clamp alike — instead of half the circle sitting inside the
-    // wall as it did before the fix.
+    // the box centre) touches the face exactly — at scale 1 and at a
+    // zoomed-out D4 legibility scale alike — instead of half the circle
+    // sitting inside the wall as it did before the fix.
     for (const glyphScale of [1, deviceScreenScale(0.5)]) {
       const faceTouch = applyGlyphTransform(
         placement,
@@ -265,11 +269,39 @@ describe('deviceWorldPlacement', () => {
 })
 
 describe('deviceScreenScale', () => {
-  it('does not shrink devices below the minimum screen size', () => {
-    // Nominal 12" box is 24 px at 2 px/in — already above the 14 px floor.
-    expect(deviceScreenScale(2)).toBe(1)
-    // At 0.5 px/in the box is 6 px; scale up to reach 14 px.
-    expect(deviceScreenScale(0.5)).toBeCloseTo(14 / 6, 9)
+  /** On-screen pixel size of the device box at `pixelsPerInch`. */
+  function screenPx(pixelsPerInch: number, sizeFactor?: number): number {
+    return deviceScreenScale(pixelsPerInch, sizeFactor) * DEVICE_NOMINAL_IN * pixelsPerInch
+  }
+
+  it('draws devices at their nominal size at 100 % zoom with the default size', () => {
+    expect(deviceScreenScale(DEVICE_REFERENCE_PIXELS_PER_INCH)).toBe(1)
+  })
+
+  it('grows devices only damped when zooming in, so they stay readable instead of ballooning', () => {
+    // A 40x zoom-in grows a true-size symbol 40x; the damped one ~3x.
+    const growth = screenPx(80) / screenPx(DEVICE_REFERENCE_PIXELS_PER_INCH)
+    expect(growth).toBeCloseTo(40 ** DEVICE_ZOOM_RESPONSE, 9)
+    expect(growth).toBeLessThan(4)
+    expect(deviceScreenScale(80)).toBeLessThan(1)
+  })
+
+  it('keeps zoomed-out devices at the minimum screen size', () => {
+    expect(screenPx(0.04)).toBeCloseTo(DEVICE_MIN_SCREEN_PX, 9)
+  })
+
+  it('never shrinks a device on screen as the zoom grows', () => {
+    const zooms = [0.04, 0.2, 0.5, 1, 2, 8, 30, 80]
+    const sizes = zooms.map((ppi) => screenPx(ppi))
+    for (let i = 1; i < sizes.length; i++)
+      expect(sizes[i]).toBeGreaterThanOrEqual(sizes[i - 1] - 1e-9)
+  })
+
+  it('multiplies the on-screen size by the size factor at every zoom', () => {
+    for (const ppi of [0.04, 2, 80]) {
+      expect(screenPx(ppi, 2)).toBeCloseTo(2 * screenPx(ppi), 9)
+      expect(screenPx(ppi, 0.5)).toBeCloseTo(0.5 * screenPx(ppi), 9)
+    }
   })
 })
 
@@ -289,6 +321,26 @@ describe('deviceGlyphBox', () => {
       { x: 6, y: 6 },
       { x: -6, y: 6 },
     ])
+  })
+
+  it('covers the glyph as drawn at a legibility scale, its baseline still on the wall face', () => {
+    const wall = makeWall({ thickness_in: 3.5 })
+    const device = makeDevice({
+      type: 'outlet',
+      attachment: { wall_id: 'wall-1', segment_index: 0, t: 60, side: 'left' },
+    })
+    const placement = deviceWorldPlacement(device, [wall])
+    if (!placement) throw new Error('expected a placement')
+
+    const box = deviceGlyphBox(placement, 0.5)
+    const ys = box.map((point) => point.y)
+    const xs = box.map((point) => point.x)
+    // Half-size box: 6" wide, centred on the outlet; its centre sits the scaled
+    // baseline offset off the left face (y = -1.75), into the room (-y).
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(6, 9)
+    expect(centroid(box).x).toBeCloseTo(60, 9)
+    expect(centroid(box).y).toBeCloseTo(-1.75 - placement.glyphOffsetIn * 0.5, 9)
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(6, 9)
   })
 })
 

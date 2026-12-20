@@ -50,6 +50,7 @@ import { useDimensionTool } from '@/composables/useDimensionTool'
 import { useOpeningTool } from '@/composables/useOpeningTool'
 import { useOutsideChangeWatch } from '@/composables/useOutsideChangeWatch'
 import { useSelectTool } from '@/composables/useSelectTool'
+import { useDeviceDisplaySize } from '@/composables/useDeviceDisplaySize'
 import { nextScrollMode, useScrollMode } from '@/composables/useScrollMode'
 import { useSnapSettings } from '@/composables/useSnapSettings'
 import { useSnapping } from '@/composables/useSnapping'
@@ -90,7 +91,7 @@ import type {
 } from '@/types/plan'
 import { circuitsByDevice } from '@/utils/circuitMembership'
 import { controlLinkKind } from '@/utils/circuits'
-import { deviceWorldPlacement } from '@/utils/geometry'
+import { deviceScreenScale, deviceWorldPlacement } from '@/utils/geometry'
 import type { GuideLine } from '@/utils/geometry'
 import { deviceAtPoint } from '@/utils/hitTest'
 import {
@@ -328,6 +329,11 @@ const circuitMembership = computed<ReadonlyMap<string, readonly Circuit[]>>(() =
 const snapSettings = useSnapSettings()
 const { grid: snapGrid, angle: snapAngle, walls: snapWalls } = snapSettings
 const scrollMode = useScrollMode()
+const deviceDisplaySize = useDeviceDisplaySize()
+/** Scale device pictograms draw and hit-test at (spec D4): zoom-damped, times the user's size. */
+const deviceGlyphScale = computed(() =>
+  deviceScreenScale(pixelsPerInch.value, deviceDisplaySize.size.value),
+)
 
 const snapping = useSnapping({
   walls: documentWalls,
@@ -371,6 +377,7 @@ const selectTool = useSelectTool({
   underlay: documentUnderlay,
   underlayImageSize,
   pixelsPerInch,
+  deviceGlyphScale,
   snapSettings,
   displayPrecisionIn,
 })
@@ -426,6 +433,7 @@ const toolSelection = useToolSelection({
   dimensions: documentDimensions,
   devices: documentDevices,
   pixelsPerInch,
+  deviceGlyphScale,
 })
 
 const wireTool = useWireTool({
@@ -439,6 +447,7 @@ const wireTool = useWireTool({
   commit: (wire) => editorStore.mutate({ type: 'addWire', wire }),
   onRequireCircuit: () =>
     showStatusNotice('Create a circuit first — the Wire tool lists them in the panel.'),
+  deviceGlyphScale,
 })
 
 const deviceTool = useDeviceTool({
@@ -745,7 +754,12 @@ function placeLabel(point: Point): void {
 function pickControlLinkTarget(point: Point): void {
   const switchId = armedControlLinkSwitchId.value
   if (!switchId) return
-  const target = deviceAtPoint(point, documentDevices.value, documentWalls.value)
+  const target = deviceAtPoint(
+    point,
+    documentDevices.value,
+    documentWalls.value,
+    deviceGlyphScale.value,
+  )
   if (!target || target.id === switchId) return
   const switchDevice = documentDevices.value.find((device) => device.id === switchId)
   if (!switchDevice) {
@@ -1436,7 +1450,7 @@ onBeforeUnmount(() => {
             />
             <DevicesLayer
               :hairline="hairline"
-              :pixels-per-inch="pixelsPerInch"
+              :glyph-scale="deviceGlyphScale"
               :preview="devicePreview"
               :highlight-device-ids="isolationHighlightIds"
               :membership="circuitMembership"
@@ -1630,7 +1644,13 @@ onBeforeUnmount(() => {
       :active-circuit-name="activeTool === 'wire' ? (activeCircuit?.name ?? null) : null"
       :active-circuit-color="activeTool === 'wire' ? (activeCircuit?.color ?? null) : null"
       :warning-count="warningCount"
+      :device-size="deviceDisplaySize.size.value"
+      :can-increase-device-size="deviceDisplaySize.canIncrease.value"
+      :can-decrease-device-size="deviceDisplaySize.canDecrease.value"
       @toggle-snap="toggleSnap"
+      @increase-device-size="deviceDisplaySize.increase()"
+      @decrease-device-size="deviceDisplaySize.decrease()"
+      @reset-device-size="deviceDisplaySize.reset()"
       @cycle-scroll-mode="cycleScrollMode"
       @show-shortcuts="showShortcuts = true"
       @open-circuits="setMode('electrical')"

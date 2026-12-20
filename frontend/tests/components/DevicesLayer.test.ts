@@ -14,7 +14,7 @@ import { useLayersStore } from '@/stores/layers'
 import type { Circuit, DeviceType, PlanDocument } from '@/types/plan'
 import { circuitsByDevice } from '@/utils/circuitMembership'
 import { validatePlan } from '@/utils/circuits'
-import { deviceScreenScale, deviceWorldPlacement } from '@/utils/geometry'
+import { deviceWorldPlacement } from '@/utils/geometry'
 import { makeCircuit, makeDevice, makeDocument, makeWall, makeWire } from '../helpers/planFactory'
 
 /**
@@ -23,14 +23,14 @@ import { makeCircuit, makeDevice, makeDocument, makeWall, makeWire } from '../he
  */
 function mountLayer(
   extraProps: Record<string, unknown> = {},
-  pixelsPerInch = 2,
+  glyphScale = 1,
 ): VueWrapper<InstanceType<typeof DevicesLayer>> {
   const document = useEditorStore().document
   const membership: ReadonlyMap<string, readonly Circuit[]> = document
     ? circuitsByDevice(validatePlan(document), document.circuits)
     : new Map<string, readonly Circuit[]>()
   return mount(DevicesLayer, {
-    props: { hairline: 0.5, pixelsPerInch, membership, ...extraProps },
+    props: { hairline: 0.5, glyphScale, membership, ...extraProps },
   })
 }
 
@@ -93,7 +93,7 @@ describe('DevicesLayer', () => {
     )
   })
 
-  it('D4: zooming out shrinks the footprint rectangle but clamps only the glyph', () => {
+  it('D4: the legibility scale applies to the glyph only, never to the footprint rectangle', () => {
     const store = useEditorStore()
     store.document = makeDocument({
       devices: [
@@ -106,11 +106,10 @@ describe('DevicesLayer', () => {
       ],
     })
 
-    const wrapper = mountLayer({}, 0.5)
+    const wrapper = mountLayer({}, 2.5)
     // The rectangle keeps its real world size — it is meant to shrink on screen.
     expect(wrapper.find('polygon').attributes('points')).toBe('-11,-11 11,-11 11,11 -11,11')
-    // The glyph counter-scales to stay legible (14 px floor over a 6 px box).
-    expect(wrapper.find('use').attributes('transform')).toContain(`scale(${14 / 6})`)
+    expect(wrapper.find('use').attributes('transform')).toContain('scale(2.5)')
   })
 
   it("D4: keeps a wall symbol's baseline on the face at every zoom, not sinking into the wall as the glyph grows", () => {
@@ -129,14 +128,10 @@ describe('DevicesLayer', () => {
     const placement = deviceWorldPlacement(store.document.devices[0], [wall])
     if (!placement) throw new Error('expected a placement')
 
-    // At the default zoom the glyph is already legible (scale 1); at ppi 0.5
-    // it hits the D4 floor (scale 14/6 ≈ 2.33) — the bug this fixes let the
-    // offset sit OUTSIDE that scale, sinking the stem into the wall as it grew.
-    for (const [pixelsPerInch, expectedScale] of [
-      [2, 1],
-      [0.5, deviceScreenScale(0.5)],
-    ] as const) {
-      const wrapper = mountLayer({}, pixelsPerInch)
+    // The baseline offset sits INSIDE the D4 scale, whatever it is — the bug
+    // this fixes let it sit outside, sinking the stem into the wall as it grew.
+    for (const expectedScale of [1, 2.5, 0.4]) {
+      const wrapper = mountLayer({}, expectedScale)
       expect(requireGlyph(wrapper, 'switch').attributes('transform')).toBe(
         `translate(${placement.glyphAnchor.x} ${placement.glyphAnchor.y}) rotate(${placement.angleDeg}) ` +
           `scale(${expectedScale}) translate(0 ${-placement.glyphOffsetIn})`,
