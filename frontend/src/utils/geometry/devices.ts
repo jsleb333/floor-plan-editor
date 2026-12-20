@@ -18,13 +18,26 @@ import { wallFaceOffsets } from './wallOutline'
 export const DEVICE_NOMINAL_IN = 12
 /** Default screen size (px) a device never shrinks below (spec D4). */
 export const DEVICE_MIN_SCREEN_PX = 14
+/**
+ * Screen pixels per world inch at which a device draws at exactly its nominal
+ * size (with a size factor of 1): the editor's 100 % zoom.
+ */
+export const DEVICE_REFERENCE_PIXELS_PER_INCH = 2
+/**
+ * How strongly a pictogram's on-screen size follows the zoom (spec D4): its
+ * screen size grows as `zoomRatio ** DEVICE_ZOOM_RESPONSE`, so 0 would pin it
+ * to a constant pixel size and 1 would draw it at true world size. At 0.3 a
+ * 40x zoom-in grows it only ~3x, keeping devices readable at every zoom while
+ * they still feel part of the drawing.
+ */
+export const DEVICE_ZOOM_RESPONSE = 0.3
 
 /** A device's world placement, plus its true-size footprint rectangle when it has one. */
 export interface DevicePlacement {
   /**
    * Wire/attachment anchor: on the host face for attached devices, else
    * `position`. Evaluated at scale 1 and never moves as the user zooms — wire
-   * endpoints must track the wall, not the D4 legibility clamp.
+   * endpoints must track the wall, not the D4 legibility scale.
    */
   position: Point
   /** Pictogram rotation in degrees (SVG clockwise from +x). */
@@ -32,10 +45,10 @@ export interface DevicePlacement {
   /** Host face for attached devices, else `null`. */
   side: 'left' | 'right' | null
   /**
-   * Hit polygon: the nominal box for symbols, the footprint rectangle
+   * True-size extent: the nominal box for symbols, the footprint rectangle
    * otherwise. Built at scale 1, like `position` — it does NOT track the D4
-   * legibility clamp `glyphOffsetIn`/`glyphAnchor` apply to the drawn glyph.
-   * That is a pre-existing limitation of hit-testing, out of scope here.
+   * legibility scale the drawn glyph takes; hit-testing adds the scaled glyph
+   * box itself (`deviceGlyphBox`).
    */
   bounds: Point[]
   /** Oriented true-size rectangle corners for a footprint device, else `null`. */
@@ -132,10 +145,10 @@ function boxCorners(centre: Point, hx: number, hy: number, ex: Point, ey: Point)
  * positioned, the rectangle centres on `position` and honours `rotation_deg`.
  *
  * D4 interaction: the footprint rectangle is real geometry, so it draws at true
- * size and NEVER takes the minimum-screen-size counter-scale — a 22" water
+ * size and NEVER takes the D4 legibility scale — a 22" water
  * heater is meant to shrink as you zoom out. Only the pictogram glyph inscribed
  * in it stays legible, drawn at `glyphAnchor` (the rectangle's centre, with a
- * zero `glyphOffsetIn`) under the usual `deviceScreenScale` clamp. A positioned
+ * zero `glyphOffsetIn`) under the usual `deviceScreenScale`. A positioned
  * free/ceiling device is likewise unshifted: its `glyphAnchor` is `position`.
  *
  * Returns `null` when the host wall or segment is missing.
@@ -228,32 +241,43 @@ export function deviceWorldPlacement(
  * rotated with the placement. Identical to `bounds` for a symbolic device; for
  * a footprint device it is the ink the inscribed glyph adds around its
  * true-size rectangle, which content extents (and therefore the export
- * viewBox) must cover. Used only for that static, unzoomed content bounds, so
- * it never takes the D4 legibility scale.
+ * viewBox) must cover.
+ *
+ * With a `glyphScale` (the D4 `deviceScreenScale`), it is instead the box the
+ * glyph occupies on the canvas at the current zoom — the region a click must
+ * land in to hit it. The baseline shift scales with it, as in the renderer.
+ *
+ * @param placement The device's world placement.
+ * @param glyphScale Scale applied to the nominal box (1 = unzoomed content).
  */
-export function deviceGlyphBox(placement: DevicePlacement): Point[] {
+export function deviceGlyphBox(placement: DevicePlacement, glyphScale: number = 1): Point[] {
   const angleRad = (placement.angleDeg * Math.PI) / 180
   const ex = { x: Math.cos(angleRad), y: Math.sin(angleRad) }
   const ey = { x: -Math.sin(angleRad), y: Math.cos(angleRad) }
-  const centre = add(placement.glyphAnchor, scale(ey, -placement.glyphOffsetIn))
-  const half = DEVICE_NOMINAL_IN / 2
+  const centre = add(placement.glyphAnchor, scale(ey, -placement.glyphOffsetIn * glyphScale))
+  const half = (DEVICE_NOMINAL_IN / 2) * glyphScale
   return boxCorners(centre, half, half, ex, ey)
 }
 
 /**
- * Counter-scale that keeps a device pictogram legible at any zoom (spec D4):
- * `1` when the nominal box is already at least `minScreenPx` on screen, else
- * the factor that grows it (in world units) up to `minScreenPx`.
+ * Scale applied to a device pictogram's nominal box so it stays readable at any
+ * zoom (spec D4). The pictogram's on-screen size follows the zoom only damped
+ * (`DEVICE_ZOOM_RESPONSE`) instead of linearly, never drops below
+ * `DEVICE_MIN_SCREEN_PX`, and is multiplied throughout by the user's
+ * `sizeFactor` — so at 100 % zoom and a factor of 1 it is exactly 1 (true
+ * nominal size), above it the glyph draws smaller than true size, below it
+ * larger.
  *
  * @param pixelsPerInch Current screen pixels per world inch.
- * @param minScreenPx Minimum on-screen box size (defaults to the D4 clamp).
+ * @param sizeFactor User display-size multiplier (1 = default size).
+ * @returns The world-space scale to apply to the nominal pictogram box.
  */
-export function deviceScreenScale(
-  pixelsPerInch: number,
-  minScreenPx: number = DEVICE_MIN_SCREEN_PX,
-): number {
-  const nominalPx = DEVICE_NOMINAL_IN * Math.max(pixelsPerInch, Number.EPSILON)
-  return Math.max(1, minScreenPx / nominalPx)
+export function deviceScreenScale(pixelsPerInch: number, sizeFactor: number = 1): number {
+  const ppi = Math.max(pixelsPerInch, Number.EPSILON)
+  const referencePx = DEVICE_NOMINAL_IN * DEVICE_REFERENCE_PIXELS_PER_INCH
+  const dampedPx = referencePx * (ppi / DEVICE_REFERENCE_PIXELS_PER_INCH) ** DEVICE_ZOOM_RESPONSE
+  const screenPx = sizeFactor * Math.max(DEVICE_MIN_SCREEN_PX, dampedPx)
+  return screenPx / (DEVICE_NOMINAL_IN * ppi)
 }
 
 /**

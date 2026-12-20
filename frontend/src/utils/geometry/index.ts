@@ -175,6 +175,8 @@ export {
 export {
   DEVICE_MIN_SCREEN_PX,
   DEVICE_NOMINAL_IN,
+  DEVICE_REFERENCE_PIXELS_PER_INCH,
+  DEVICE_ZOOM_RESPONSE,
   deviceGlyphBox,
   deviceScreenScale,
   deviceWallGaps,
