@@ -2,6 +2,7 @@
 import {
   ArrowLeft,
   Check,
+  CirclePause,
   Download,
   LoaderCircle,
   Maximize,
@@ -19,6 +20,8 @@ const props = defineProps<{
   planName: string
   saveState: SaveState
   saveError: string | null
+  /** Autosave is held until the user settles a conflict; "saved" would be untrue. */
+  savePaused?: boolean
   zoomPercent: number
   canUndo: boolean
   canRedo: boolean
@@ -110,11 +113,19 @@ function cancelRename(): void {
         <TriangleAlert :size="13" class="text-danger" aria-hidden="true" />
         <span class="text-danger" :title="saveError ?? undefined">save failed</span>
       </template>
+      <template v-else-if="savePaused">
+        <CirclePause :size="13" class="text-ink-faint" aria-hidden="true" />
+        <span class="text-ink-muted">not saved</span>
+      </template>
       <template v-else>
         <Check :size="13" class="text-ink-faint" aria-hidden="true" />
         <span class="text-ink-muted">saved</span>
       </template>
     </span>
+
+    <!-- Sync notices sit beside the save state, inside the bar's fixed
+         height, so their coming and going never moves the canvas. -->
+    <slot />
 
     <div class="ml-auto flex items-center gap-1">
       <span class="text-ink-muted w-12 text-right text-xs tabular-nums">{{ zoomPercent }}%</span>

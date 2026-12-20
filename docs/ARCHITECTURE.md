@@ -444,7 +444,9 @@ edits, nothing is replaced: autosave stops, `outsideChange` becomes
 `conflict`, and the notice asks which version wins. `resolveOutsideChange`
 loads the other version (discarding the edits) or saves this one over it. A
 409 on save lands in the same conflict rather than reloading, so a save that
-loses a race never drops what the user just did.
+loses a race never drops what the user just did. The notice sits in the top bar
+beside the save state (which reads "not saved" during a conflict), inside the
+bar's fixed height, so it comes and goes without moving the canvas.
 
 ### Tool system
 

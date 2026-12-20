@@ -41,22 +41,24 @@ describe('OutsideChangeNotice', () => {
     expect(wrapper.text()).toContain('Server unreachable')
   })
 
-  it('tells that the plan was updated and that undo starts over, until dismissed', async () => {
+  it('tells that the plan was updated and that undo starts over', () => {
     const wrapper = mount(OutsideChangeNotice, {
       props: { state: 'reloaded', busy: false, error: null },
     })
 
-    await wrapper.get('button[aria-label="Dismiss the update notice"]').trigger('click')
-
-    expect(wrapper.text()).toContain('Undo history starts over')
-    expect(wrapper.emitted('dismiss')).toHaveLength(1)
+    expect(wrapper.text()).toContain('updated from outside')
+    expect(wrapper.text()).toContain('undo history starts over')
   })
 
-  it('says when it cannot check for outside changes', () => {
+  it('says, quietly, when it cannot check for outside changes, and why on hover', () => {
     const wrapper = mount(OutsideChangeNotice, {
       props: { state: 'none', busy: false, error: 'Server unreachable' },
     })
 
-    expect(wrapper.text()).toContain('Cannot check for changes saved outside the editor')
+    const status = wrapper.get('[role="status"]')
+    expect(status.text()).toContain('outside changes unchecked')
+    expect(status.attributes('title')).toBe(
+      'Cannot check for changes saved outside the editor: Server unreachable',
+    )
   })
 })

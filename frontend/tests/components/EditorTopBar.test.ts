@@ -33,4 +33,24 @@ describe('EditorTopBar', () => {
     expect(wrapper.get('button[aria-label="Undo"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('button[aria-label="Redo"]').attributes('disabled')).toBeDefined()
   })
+
+  it('says the plan is not saved while autosave is held, instead of "saved"', () => {
+    const wrapper = mount(EditorTopBar, {
+      global: { stubs: { RouterLink: true } },
+      props: {
+        planName: 'Basement',
+        saveState: 'idle' as const,
+        saveError: null,
+        savePaused: true,
+        zoomPercent: 100,
+        canUndo: false,
+        canRedo: false,
+      },
+      slots: { default: '<p>changed outside the editor</p>' },
+    })
+
+    expect(wrapper.text()).toContain('not saved')
+    expect(wrapper.text()).not.toMatch(/(?<!not )saved/)
+    expect(wrapper.get('header').text()).toContain('changed outside the editor')
+  })
 })
