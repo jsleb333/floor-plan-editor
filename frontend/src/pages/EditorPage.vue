@@ -1388,29 +1388,31 @@ onBeforeUnmount(() => {
       />
     </EditorTopBar>
 
-    <div
-      v-if="showSaveErrorNotice"
-      role="alert"
-      class="border-line bg-danger-soft text-danger flex shrink-0 items-center gap-2 border-b px-3 py-2 text-xs"
-    >
-      <TriangleAlert :size="14" class="shrink-0" aria-hidden="true" />
-      <p class="min-w-0 flex-1">
-        <strong class="font-semibold">Autosave failed.</strong>
-        {{ saveError ?? 'The plan could not be saved.' }}
-      </p>
-      <button
-        type="button"
-        class="hover:bg-danger/10 shrink-0 rounded p-1 transition-colors"
-        aria-label="Dismiss the autosave warning"
-        @click="saveErrorDismissed = true"
-      >
-        <X :size="14" aria-hidden="true" />
-      </button>
-    </div>
-
     <!-- The canvas is full-bleed; the rail and side panel float OVER it
          (spec §6.1), so zoom-to-fit compensates via FIT_CHROME_INSETS. -->
     <div class="relative min-h-0 flex-1">
+      <!-- Floats over the canvas, below the mode switcher, so it never
+           pushes the editor down. -->
+      <div
+        v-if="showSaveErrorNotice"
+        role="alert"
+        class="border-danger/30 bg-danger-soft text-danger shadow-panel absolute top-20 left-1/2 z-20 flex w-max max-w-[min(36rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-2 rounded-md border px-3 py-2 text-xs"
+      >
+        <TriangleAlert :size="14" class="shrink-0" aria-hidden="true" />
+        <p class="min-w-0 flex-1">
+          <strong class="font-semibold">Autosave failed.</strong>
+          {{ saveError ?? 'The plan could not be saved.' }}
+        </p>
+        <button
+          type="button"
+          class="hover:bg-danger/10 shrink-0 rounded p-1 transition-colors"
+          aria-label="Dismiss the autosave warning"
+          @click="saveErrorDismissed = true"
+        >
+          <X :size="14" aria-hidden="true" />
+        </button>
+      </div>
+
       <main class="absolute inset-0" aria-label="Canvas">
         <ViewportCanvas
           v-if="loadState.status === 'ready' && initialViewport"
