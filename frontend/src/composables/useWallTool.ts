@@ -56,8 +56,11 @@ const THICKNESS_TOLERANCE_IN = 1e-9
 const MIN_COMMIT_VERTICES = 2
 const REFERENCE_CYCLE: readonly WallReference[] = ['center', 'left', 'right']
 const BUFFER_CHAR_PATTERN = /^[0-9'"/. ]$/
-/** Cycles the active offset chip's anchor (spec S2a); a letter no tool or mode claims. */
-const ANCHOR_KEY = 'a'
+/**
+ * Cycles the active host-offset chip's anchor (spec S2a), in the wall tool and
+ * during a vertex drag; a letter no tool or mode claims.
+ */
+export const DIMENSION_ANCHOR_KEY = 'a'
 
 /** True for single characters that belong to the exact-input buffer (spec S2). */
 export function isBufferKey(key: string): boolean {
@@ -648,7 +651,7 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
       }
       return true
     }
-    if (key.toLowerCase() === ANCHOR_KEY && offsetGaps.value) {
+    if (key.toLowerCase() === DIMENSION_ANCHOR_KEY && offsetGaps.value) {
       cycleChipAnchor(activeOffsetSide.value)
       return true
     }

@@ -346,6 +346,7 @@ const snapping = useSnapping({
 
 const wallTool = useWallTool({
   snapping,
+  walls: documentWalls,
   network: computed(() => editorStore.wallNetwork),
   presetsIn: thicknessPresetsIn,
   hasClosedLoop,
@@ -1478,6 +1479,7 @@ onBeforeUnmount(() => {
               v-if="activeTool === 'wall' && wallPreview"
               :preview="wallPreview"
               :hairline="hairline"
+              @cycle-chip="wallTool.cycleChipAnchor"
             />
             <!-- Select-tool affordances only: with a placement tool armed the
                  layers still tint the selection, but no drag handles render,

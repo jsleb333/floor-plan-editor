@@ -86,12 +86,10 @@ import { formatFeetInches, parseFeetInches } from '@/utils/units'
 import { dimensionEndFor } from './useDimensionTool'
 import { GRID_STEP_IN, useSnapping } from './useSnapping'
 import type { SnapSettings } from './useSnapping'
-import { isBufferKey } from './useWallTool'
+import { DIMENSION_ANCHOR_KEY, isBufferKey } from './useWallTool'
 
 export type { DimensionChip } from '@/utils/geometry'
 
-/** Cycles the active along-host chip's anchor during a vertex drag (spec S2a), as in the wall tool. */
-const ANCHOR_KEY = 'a'
 /** Pointer travel (screen px) before a press becomes a drag instead of a click. */
 const DRAG_START_PX = 4
 /** Capture radius (screen px) of a vertex grab handle. */
@@ -1571,7 +1569,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     if (current.mode === 'vertexDrag') {
       const gaps = currentVertexGaps(current)
       if (!gaps && inputBuffer.value === '') return false
-      if (gaps && key.toLowerCase() === ANCHOR_KEY) {
+      if (gaps && key.toLowerCase() === DIMENSION_ANCHOR_KEY) {
         const side = effectiveSide(gaps)
         hostAnchors.value = {
           ...hostAnchors.value,

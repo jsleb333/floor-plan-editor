@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import TempDimensionChips from '@/components/editor/TempDimensionChips.vue'
 import type { WallToolPreview } from '@/composables/useWallTool'
 import { add, angleOf, lerp, normalize, perpendicular, scale, sub } from '@/utils/geometry'
 import { polylineToPath, ringsToPath } from '@/utils/svgPath'
@@ -19,6 +20,11 @@ const props = defineProps<{
   preview: WallToolPreview
   /** World-unit stroke width rendering as ~1px on screen. */
   hairline: number
+}>()
+
+const emit = defineEmits<{
+  /** A host-offset chip was clicked to cycle what it measures from (spec S2a). */
+  'cycle-chip': [side: 'left' | 'right']
 }>()
 
 const silhouettePath = computed(() => ringsToPath(props.preview.rings))
@@ -69,6 +75,13 @@ const labelPosition = computed(() => {
 
 <template>
   <g aria-label="Wall drawing preview">
+    <TempDimensionChips
+      :chips="preview.chips"
+      :hairline="hairline"
+      :interactive="preview.chipsLocked"
+      @cycle="emit('cycle-chip', $event)"
+    />
+
     <path
       v-if="silhouettePath"
       :d="silhouettePath"

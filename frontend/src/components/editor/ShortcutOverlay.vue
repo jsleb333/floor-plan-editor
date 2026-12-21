@@ -3,6 +3,7 @@ import { X } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 
 import { MODES, WALL_ACTION_KEYS, toolsForMode } from '@/components/editor/tools'
+import { DIMENSION_ANCHOR_KEY } from '@/composables/useWallTool'
 
 const emit = defineEmits<{
   close: []
@@ -74,9 +75,14 @@ const groups = computed<ShortcutGroup[]>(() => [
     shortcuts: [
       { keys: ['Tab'], label: 'Cycle reference side / dimension' },
       { keys: ['Alt'], label: 'Free angle (hold)' },
-      { keys: ['Enter'], label: 'Commit typed length / finish' },
+      { keys: ['Enter'], label: 'Commit typed length or offset / finish' },
+      {
+        keys: [DIMENSION_ANCHOR_KEY.toUpperCase()],
+        label: 'Measure from near face / reference / far face',
+      },
       { keys: ['Esc'], label: 'Finish wall chain / cancel current action' },
     ],
+    note: 'On a host wall before the first click, typing sets the offset along it (Tab picks the side); once the wall has started, typing sets its length.',
   },
   {
     title: 'Pan',

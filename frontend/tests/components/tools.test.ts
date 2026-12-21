@@ -13,6 +13,7 @@ import {
   toolsForMode,
 } from '@/components/editor/tools'
 import type { ModeId } from '@/components/editor/tools'
+import { DIMENSION_ANCHOR_KEY } from '@/composables/useWallTool'
 import { makeDevice, makeDocument, makeUnderlay, makeWall } from '../helpers/planFactory'
 
 describe('toolsForMode', () => {
@@ -79,6 +80,12 @@ describe('mode shortcut invariants (spec E10)', () => {
 
     expect(letters).not.toContain(WALL_ACTION_KEYS.split)
     expect(letters).not.toContain(WALL_ACTION_KEYS.join)
+  })
+
+  it('keeps the dimension-anchor key clear of every tool and mode letter (spec S2a)', () => {
+    const letters = [...MODES.map((mode) => mode.shortcut), ...TOOLS.map((tool) => tool.shortcut)]
+
+    expect(letters).not.toContain(DIMENSION_ANCHOR_KEY)
   })
 
   it('keeps every mode reachable: no mode letter collides with a tool letter of another mode', () => {
