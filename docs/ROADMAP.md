@@ -16,7 +16,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G2 | Deleting a device offers to reconnect or delete its wires, not a silent cascade | W5 | M | done | A non-modal bar offers Reconnect, Delete or Cancel; one undo step |
 | G3 | Split and join walls, reassigning openings and devices to the right piece | S3, §4.2 | L | done | Inspector actions plus K (split) and J (join); refused with a reason when the drawing would change |
 | G4 | Dimension annotations attach to geometry and update when it moves | S8 | L | done | Ends anchor to a wall vertex, face corner or segment point (schema v11); free otherwise |
-| G5 | Temporary dimensions while drawing walls and dragging wall vertices; click a chip to cycle its anchor | S2a | L | todo | |
+| G5 | Temporary dimensions while drawing walls and dragging wall vertices; click a chip to cycle its anchor | S2a | L | partial | Wall tool's first vertex and vertex drags; A or a chip click cycles the anchor. See log |
 | G6 | Layer locks for structure, devices and annotations; hidden or locked layers can't be selected | E7 | M | todo | |
 | G7 | App-wide preferences: display precision, grid size, panel collapsed states; the creation card seeds from them | §5.9 tier 1, P5 | M | todo | |
 | G8 | Per-plan device catalog defaults: edit default load per type, with "apply to existing" | §5.9 tier 2 | M | todo | |
@@ -38,6 +38,9 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G24 | Deleting a wall that carries wired devices offers the same reconnect-or-delete choice as deleting a device | W5 | S | todo | |
 | G25 | ARCHITECTURE.md still names `junctions` and `junctionTrim.ts` in the stored-vs-derived table and module map | docs | S | todo | |
 | G26 | Labels can be rotated: a `rotation_deg` field (schema change, after G4), drawn on canvas and in export, editable in the Inspector and the CLI. Requested 2026-12-19 | S7 | M | done | Schema v12; rotates about the label's anchor on canvas and in export; Inspector field with 0°/90° buttons |
+| G27 | Status bar says "Typed offset" when typing drives an offset, not "Typed length" | S2a | S | todo | |
+| G28 | Vertex-drag chips rarely show with angle snap on (the vertex leaves the host at once); segment-drag chips can't cycle their anchor | S2a | M | todo | |
+| G29 | Host-offset chips at a corner turning away from the measured side can be off by half the host's thickness | S2a | S | todo | |
 
 ## Decisions
 
@@ -62,6 +65,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-21 · **G5 partial.** Along-host temporary dimensions: the wall tool's first vertex on a host wall can be placed by a typed offset (once the chain has started, typing stays the segment length), vertex drags on a host get the same chips, and A or a chip click cycles near face / reference line / far face. Device chips now measure the same way. Gaps logged as G27 to G29. Untested in a browser.
 - 2026-12-21 · **G20 done.** `addWire` and endpoint/circuit-changing `updateWire` are refused when a non-source device would be on two circuits, in the editor and the CLI. Plans already breaking the rule still open. Untested in a browser.
 - 2026-12-21 · **G18 done.** Esc finishes a wall chain (a lone vertex is discarded); the shortcut overlay says so. Untested in a browser.
 - 2026-12-19 · **G26 done.** Labels have `rotation_deg` (schema v12), drawn rotated on canvas and in SVG/PNG export, hit-tested against the rotated box, editable in the Inspector and the CLI. Left over: untested in a browser; band selection uses the rotated label's axis-aligned box.
