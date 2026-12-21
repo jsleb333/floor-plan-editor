@@ -261,6 +261,12 @@ follow their devices; only interior control points are absolute.
   can be clicked to cycle its anchor (near face / reference line / far face)
   for the rare non-face measurement. The same mechanism applies when dragging
   an existing wall segment or vertex along a host wall.
+  In the wall tool, offsets place the **first** vertex: while the pending
+  point rides a host before the first click, typing is an offset and Tab
+  switches chips; once the chain has started, typing is the segment length
+  (S2) and Tab cycles the reference side (S1a). Typing an offset freezes the
+  pending point, which is what lets a chip be clicked; **A** cycles the
+  active chip's anchor from the keyboard (the only way during a drag).
 - **S3 Editing** — Walls can be selected, moved, split, joined; connected
   walls stay connected. **Vertex drag preserves angles by default**: candidate
   positions are constrained so both adjacent segments stay on allowed

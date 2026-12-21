@@ -213,7 +213,7 @@ inches, y grows down (SVG space), angles in radians. Module map:
 | `vertexDrag.ts` | Angle-preserving vertex drag candidates (S3) |
 | `openings.ts` | Parametric address → jambs, opening rect, window glazing; `doorFigure` dispatches the six door styles (S4) to strokes — polylines plus optional quarter arcs, one dashed for the pocket cavity — with `doorSymbol` still the swing leaf/arc primitive; `projectOntoWalls` for placement |
 | `devices.ts` | `deviceWorldPlacement` — attachment → world anchor/angle/bounds (+ true-size footprint rect and inscribed-glyph anchor); `deviceGlyphBox`; `deviceScreenScale` (min 14 px legibility clamp); wall-gap measurement for temp dimensions |
-| `stairs.ts`, `annotations.ts`, `tempDimensions.ts` | Stairs frame/treads/arrow; dimension-line layout; live face-to-face gap chips (S2a) |
+| `stairs.ts`, `annotations.ts`, `tempDimensions.ts` | Stairs frame/treads/arrow; dimension-line layout; temporary dimension chips (S2a): `parallelFaceGaps` for a dragged segment, `hostOffsetGaps` along a host wall (near face / reference / far face anchors, `hostOffsetT` solving a typed value back to a position, `hostContactAt` telling whether a point stands on a host) — device slides use the same along-host measure for a point subject |
 | `dimensionAnchors.ts` | `resolveDimension` — a dimension with its anchored ends at their live position (S8); `dimensionAnchorAt` — the anchor a snapped end records |
 | `wires.ts` | `wireEndpoint` (device id → live world centre), `autoCurveControlPoints`, `wirePathData` (cubic Bézier, Catmull-Rom fallback), sampled hit-testing |
 
@@ -513,6 +513,24 @@ input keep an `inputBuffer` ref fed by `handleKey` (chars matching
 `parseFeetInches` (`frontend/src/utils/units.ts`) on Enter. `EditorPage`
 aggregates the active tool's buffer into the status bar echo
 (`EditorStatusBar.vue`).
+
+Temporary dimensions (S2a) put the same buffer to a second use: an exact
+offset. The wall tool routes typing by state — before the first vertex, with
+the pending point on a host wall (surface or projection snap), it is an
+**offset along the host**: the chips show, typing freezes the pending point,
+<kbd>Tab</kbd> picks the chip side (instead of cycling the reference side) and
+Enter places the first vertex so that chip reads the value. Once the chain has
+started it is the **length** of the next segment and <kbd>Tab</kbd> cycles the
+reference side again — a chain end landing on a host is placed by its snapped
+direction, and an offset there would break the angle. The select tool takes
+offsets while dragging a segment, sliding a device, or dragging a vertex that
+stands on a host wall (`hostContactAt`). Host-offset chips measure from the
+near face of the wall being placed by default; <kbd>A</kbd>
+(`DIMENSION_ANCHOR_KEY`) or a click on a chip cycles near face → reference
+line → far face. A chip is clickable only while its point is frozen (wall
+tool, offset typed), since a live chip moves with the cursor;
+`TempDimensionChips.vue` renders every chip set, tinted by the face it
+measures from (S1a).
 
 ### Client-side circuit validation
 

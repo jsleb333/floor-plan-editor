@@ -134,6 +134,7 @@ exact-length checks.
 | 3 | task | Type an exact length: make a segment exactly 10' — anchor: status bar | `someSegment(doc, len => abs(len - 120) < EPS)` |
 | 4 | task | Close a loop (click the ring at the start vertex) | `doc.walls.some(w => w.closed)` |
 | 5 | info | Reference sides (<kbd>Tab</kbd> while drawing); thickness presets live in the tool options and the Structure mode overview | — |
+| 6 | info | Start a wall at an exact distance along another: hover the host wall, type the offset the chip should read and press Enter (<kbd>Tab</kbd> picks the chip, <kbd>A</kbd> or a click on it measures from the reference line or far face instead) | — |
 
 ### Chapter 3 — True-up with the tape measure
 
