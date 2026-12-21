@@ -132,9 +132,9 @@ REQUIREMENTS C1).
 Editing cannot grow a multi-circuit device: the plan engine
 (`frontend/src/engine/wireCircuits.ts`) refuses an `addWire`, or an
 `updateWire` that changes a wire's circuit or an end, that would put a
-non-source device on a second circuit (REQUIREMENTS C3). Sources are exempt,
-and `data`/`low_voltage` pseudo-circuits count apart from `power` ones, so a
-device holds at most one circuit of each class. The refusal is an
+non-source device on a second circuit (REQUIREMENTS C3). Sources are exempt;
+every other device holds at most one circuit of any kind (`data` and
+`low_voltage` pseudo-circuits count like `power` ones). The refusal is an
 `EngineResult.refusals` entry; the wire tool leaves an ineligible target
 unhighlighted, shows the reason on hover and on a refused click. Plans that
 already break the rule still open and edit freely (reshaping a wire is never

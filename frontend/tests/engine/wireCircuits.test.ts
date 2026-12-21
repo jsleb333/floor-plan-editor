@@ -49,9 +49,8 @@ describe('wireCircuitRefusal', () => {
     expect(wireCircuitRefusal(doc, wire)).toBeNull()
   })
 
-  it('lets a device be on one power and one pseudo-circuit, but not two of a class', () => {
+  it('refuses a second circuit of any kind: a jack on a data circuit cannot join a power one', () => {
     const doc = documentWith([
-      makeWire({ id: 'w1', circuit_id: 'c1', from_device_id: 'a', to_device_id: 'b' }),
       makeWire({ id: 'w3', circuit_id: 'net', from_device_id: 'jack', to_device_id: 'a' }),
     ])
     const power = makeWire({
@@ -66,8 +65,8 @@ describe('wireCircuitRefusal', () => {
       from_device_id: 'jack',
       to_device_id: 'c',
     })
-    expect(wireCircuitRefusal(doc, power)).toBeNull()
-    expect(wireCircuitRefusal(doc, second)).toContain('data/low-voltage')
+    expect(wireCircuitRefusal(doc, power)).toContain('"Data"')
+    expect(wireCircuitRefusal(doc, second)).toContain('at most one circuit')
   })
 })
 
