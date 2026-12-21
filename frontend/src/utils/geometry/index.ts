@@ -169,11 +169,13 @@ export {
 export {
   NEAR_FACE_ANCHORS,
   hostContactAt,
+  hostOffsetChips,
   hostOffsetGaps,
   hostOffsetT,
   nextDimensionAnchor,
   parallelFaceGaps,
   type DimensionAnchor,
+  type DimensionChip,
   type FaceGap,
   type GapSubject,
   type HostContact,

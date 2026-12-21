@@ -295,6 +295,60 @@ export function hostOffsetT(gap: HostOffsetGap, typedIn: number): number {
     : gap.featureT - typedIn - gap.anchorShiftIn
 }
 
+/** A temporary dimension chip as the overlays draw it (spec S2a). */
+export interface DimensionChip {
+  side: 'left' | 'right'
+  distanceIn: number
+  label: string
+  from: Point
+  to: Point
+  /** The chip a typed value applies to (Tab switches, spec S2a). */
+  active: boolean
+  /**
+   * Wall face the measurement anchors on, when it has one — the dragged
+   * segment's face, or the placed wall's face for an along-host chip — so the
+   * chip carries that face's S1a tint. Null for the reference line and for
+   * device chips, which have no face identity.
+   */
+  faceSide: 'left' | 'right' | null
+  /** What an along-host chip measures from, which a click cycles; null when it cannot cycle. */
+  anchor: DimensionAnchor | null
+}
+
+const ANCHOR_SUFFIX: Record<DimensionAnchor, string> = {
+  near: '',
+  reference: ' · ref',
+  far: ' · far',
+}
+
+/**
+ * The chips for along-host gaps, the `active` side highlighted and any chip
+ * not on the near face labelled with what it measures from.
+ *
+ * @param format Formats a length in inches for the label.
+ */
+export function hostOffsetChips(
+  gaps: HostOffsetGaps,
+  active: 'left' | 'right',
+  format: (inches: number) => string,
+): DimensionChip[] {
+  const chips: DimensionChip[] = []
+  for (const gap of [gaps.left, gaps.right]) {
+    if (!gap) continue
+    chips.push({
+      side: gap.side,
+      distanceIn: gap.distanceIn,
+      label: format(gap.distanceIn) + ANCHOR_SUFFIX[gap.anchor],
+      from: gap.from,
+      to: gap.to,
+      active: gap.side === active,
+      faceSide: gap.subjectFace,
+      anchor: gap.anchor,
+    })
+  }
+  return chips
+}
+
 /** Where a point sits on a host wall segment, along it and across it. */
 export interface HostContact {
   wall: Wall

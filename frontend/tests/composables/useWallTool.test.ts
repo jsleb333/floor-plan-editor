@@ -52,6 +52,7 @@ function makeTool(overrides: HarnessOverrides = {}): Harness {
   const hasClosedLoop = ref(overrides.hasClosedLoop ?? false)
   const tool = useWallTool({
     snapping,
+    walls,
     network,
     presetsIn: ref<readonly number[]>(overrides.presetsIn ?? []),
     hasClosedLoop,
@@ -782,5 +783,141 @@ describe('useWallTool colour (spec S1f)', () => {
     tool.handleKey('Enter')
 
     expect(committed.map((wall) => wall.color)).toEqual(['#b91c1c', '#b91c1c', null])
+  })
+})
+
+describe('useWallTool placement by offset (spec S2a)', () => {
+  /** A 20' host on the x axis, 6" centred (faces y = ±3), crossed by a 4" partition at x = 48. */
+  const HOST = makeWall({
+    id: 'host',
+    thickness_in: 6,
+    vertices: [
+      { x: 0, y: 0 },
+      { x: 240, y: 0 },
+    ],
+  })
+  const PARTITION = makeWall({
+    id: 'partition',
+    thickness_in: 4,
+    vertices: [
+      { x: 48, y: -60 },
+      { x: 48, y: 60 },
+    ],
+  })
+
+  /** Hovers the host's lower surface at x = 150, clear of its midpoint. */
+  function hoverHost(): Harness {
+    const harness = makeTool({ walls: [HOST, PARTITION], surfaces: true })
+    harness.tool.setCursor({ x: 150, y: 4 })
+    return harness
+  }
+
+  it('shows the live offsets along the host before the first click, from the near face of the wall to draw', () => {
+    const { tool } = hoverHost()
+
+    const chips = tool.preview.value?.chips ?? []
+    // Partition face x=50 to the new wall's near face 150 - 1.75; host end x=240 to 151.75.
+    expect(chips.map((chip) => [chip.side, chip.distanceIn, chip.active])).toEqual([
+      ['left', expect.closeTo(98.25), true],
+      ['right', expect.closeTo(88.25), false],
+    ])
+  })
+
+  it('places the first vertex at a typed offset on Enter and records the T', () => {
+    const { tool, committed, committedJoints } = hoverHost()
+
+    type(tool, "5'")
+    expect(tool.handleKey('Enter')).toBe(true)
+    tool.onClick({ x: 111.75, y: 100 })
+    tool.handleKey('Enter')
+
+    // Near face 60" from the partition face: reference line at 50 + 60 + 1.75.
+    expect(committed[0].vertices[0]).toEqual({ x: 111.75, y: 3 })
+    expect(committedJoints[0]).toEqual([
+      expect.objectContaining({ kind: 'tee', host: { wall_id: 'host', segment_index: 0 } }),
+    ])
+  })
+
+  it('switches the typed side with Tab while the offsets show, leaving the reference side alone', () => {
+    const { tool } = hoverHost()
+
+    expect(tool.handleKey('Tab')).toBe(true)
+    expect(tool.reference.value).toBe('center')
+    type(tool, '24')
+    tool.handleKey('Enter')
+
+    expect(tool.preview.value?.vertices).toEqual([{ x: 214.25, y: 3 }])
+  })
+
+  it('freezes the pending point while an offset is typed; Escape clears it and lets go', () => {
+    const { tool } = hoverHost()
+
+    tool.handleKey('6')
+    tool.setCursor({ x: 200, y: 4 })
+    expect(tool.preview.value?.point).toEqual({ x: 150, y: 3 })
+    expect(tool.preview.value?.chipsLocked).toBe(true)
+
+    expect(tool.handleKey('Escape')).toBe(true)
+    expect(tool.inputBuffer.value).toBe('')
+    expect(tool.preview.value?.point).toEqual({ x: 200, y: 3 })
+  })
+
+  it('cycles a chip between near face, reference line and far face, and types against that anchor', () => {
+    const { tool } = hoverHost()
+
+    tool.cycleChipAnchor('left')
+    const chip = tool.preview.value?.chips.find((candidate) => candidate.side === 'left')
+    expect(chip?.anchor).toBe('reference')
+    expect(chip?.distanceIn).toBeCloseTo(100)
+    expect(chip?.label).toContain('ref')
+
+    type(tool, '60')
+    tool.handleKey('Enter')
+    expect(tool.preview.value?.vertices).toEqual([{ x: 110, y: 3 }])
+  })
+
+  it('cycles the active chip anchor from the keyboard with A', () => {
+    const { tool } = hoverHost()
+
+    expect(tool.handleKey('a')).toBe(true)
+    expect(tool.handleKey('a')).toBe(true)
+
+    const chip = tool.preview.value?.chips.find((candidate) => candidate.side === 'left')
+    expect(chip?.anchor).toBe('far')
+    expect(chip?.distanceIn).toBeCloseTo(101.75)
+  })
+
+  it('refuses an offset that would land past the host segment, keeping the buffer', () => {
+    const { tool } = hoverHost()
+
+    type(tool, '300')
+    tool.handleKey('Enter')
+
+    expect(tool.isDrawing.value).toBe(false)
+    expect(tool.inputBuffer.value).toBe('300')
+  })
+
+  it('once the chain has started, digits drive the length and Tab the reference side again', () => {
+    const { tool } = hoverHost()
+    tool.onClick({ x: 150, y: 4 })
+    tool.setCursor({ x: 150, y: 80 })
+
+    expect(tool.preview.value?.chips).toEqual([])
+    tool.handleKey('Tab')
+    expect(tool.reference.value).toBe('left')
+    type(tool, '24')
+    tool.handleKey('Enter')
+    expect(tool.preview.value?.vertices).toEqual([
+      { x: 150, y: 3 },
+      { x: 150, y: 27 },
+    ])
+  })
+
+  it('shows no offsets away from a host', () => {
+    const { tool } = makeTool({ walls: [HOST, PARTITION], surfaces: true })
+    tool.setCursor({ x: 150, y: 80 })
+
+    expect(tool.preview.value?.chips).toEqual([])
+    expect(tool.handleKey('1')).toBe(false)
   })
 })

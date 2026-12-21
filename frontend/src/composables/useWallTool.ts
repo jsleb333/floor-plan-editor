@@ -4,13 +4,22 @@ import type { ComputedRef, Ref, ShallowRef } from 'vue'
 import type { Joint, Point, TeeJoint, Wall, WallEnd } from '@/types/plan'
 import {
   EPSILON,
+  NEAR_FACE_ANCHORS,
   add,
   alignedClose,
   autoSquareClose,
   cornerJointId,
+  cross,
   distance,
+  dot,
   flushJointId,
   flushSpinePoint,
+  hostOffsetChips,
+  hostOffsetGaps,
+  hostOffsetT,
+  nextDimensionAnchor,
+  normalize,
+  perpendicular,
   scale,
   sub,
   surfaceAnchor,
@@ -20,7 +29,10 @@ import {
 } from '@/utils/geometry'
 import type {
   AlignmentGuide,
+  DimensionChip,
   FlushPlacement,
+  HostOffsetAnchors,
+  HostOffsetGaps,
   ResolvedNetwork,
   SurfaceAnchor,
   WallFacePolylines,
@@ -44,6 +56,8 @@ const THICKNESS_TOLERANCE_IN = 1e-9
 const MIN_COMMIT_VERTICES = 2
 const REFERENCE_CYCLE: readonly WallReference[] = ['center', 'left', 'right']
 const BUFFER_CHAR_PATTERN = /^[0-9'"/. ]$/
+/** Cycles the active offset chip's anchor (spec S2a); a letter no tool or mode claims. */
+const ANCHOR_KEY = 'a'
 
 /** True for single characters that belong to the exact-input buffer (spec S2). */
 export function isBufferKey(key: string): boolean {
@@ -80,11 +94,26 @@ export interface WallToolPreview {
   closePoint: Point | null
   reference: WallReference
   thicknessIn: number
+  /**
+   * Live offsets along the host wall the first vertex would land on (spec
+   * S2a); empty once the chain has started or away from a host.
+   */
+  chips: DimensionChip[]
+  /**
+   * Whether the pending point is frozen while an offset is typed — the only
+   * time the chips hold still long enough to click (anchor cycling).
+   */
+  chipsLocked: boolean
 }
 
 export interface UseWallToolOptions {
   /** Shared snap engine; also provides the snap settings and threshold. */
   snapping: UseSnappingReturn
+  /**
+   * The plan's walls, for the temporary dimensions along a host wall (spec
+   * S2a). Without them no offsets show and typing waits for the first vertex.
+   */
+  walls?: Ref<readonly Wall[]> | ComputedRef<readonly Wall[]>
   /** Receives each finished wall; the caller dispatches the store command. */
   commit: (wall: Wall, joints: Joint[]) => void
   /**
@@ -123,12 +152,21 @@ export interface UseWallToolReturn {
   setReference: (reference: WallReference) => void
   setColor: (color: string | null) => void
   cycleReference: () => void
+  /** Cycles one offset chip between near face, reference line and far face, and makes it active (spec S2a). */
+  cycleChipAnchor: (side: 'left' | 'right') => void
   onClick: (world: Point) => void
   onDoubleClick: () => void
   /**
    * Routes a key press to the tool; returns true when consumed (the caller
    * must then preventDefault/stopPropagation). Handles Enter, Escape, Tab,
-   * Backspace, Alt and the exact-input buffer characters.
+   * Backspace, Alt, A and the exact-input buffer characters.
+   *
+   * What typing drives depends on the state (specs S2/S2a): before the first
+   * vertex, with the pending point on a host wall, it is an OFFSET along that
+   * host — Tab picks which side's chip, A cycles its anchor, Enter places the
+   * first vertex; once the chain has started it is the LENGTH of the next
+   * segment and Tab cycles the reference side. Esc clears a typed value
+   * before it finishes anything.
    */
   handleKey: (key: string) => boolean
   cancel: () => void
@@ -144,13 +182,15 @@ export interface UseWallToolReturn {
 }
 
 /**
- * Wall drawing state machine (specs S1/S1a/S1c/S1d/S2): click to place
+ * Wall drawing state machine (specs S1/S1a/S1c/S1d/S2/S2a): click to place
  * reference vertices, Enter/double-click to finish (a click landing on an
  * existing wall finishes there), Esc likewise finishes, Tab to cycle the reference
  * side, typed lengths for exact input, a close-loop affordance with
  * aligned-close correction and auto-square corner insertion, and the smart
  * thickness flow — exterior preset on an empty plan, interior default once a
- * loop exists or closes, always overridden by an explicit pick. Committed
+ * loop exists or closes, always overridden by an explicit pick. Before the
+ * first click, a pending point on a host wall shows its offsets along that
+ * wall and takes a typed one (placement by offset). Committed
  * walls carry the tool's colour override, `null` by default so each wall takes
  * the role colour its thickness implies (spec S1f).
  *
@@ -160,6 +200,7 @@ export interface UseWallToolReturn {
  */
 export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
   const { snapping, commit, onAutoPreset, network } = options
+  const walls = options.walls ?? ref<readonly Wall[]>([])
   const presetsIn = options.presetsIn ?? ref<readonly number[]>([])
   const hasClosedLoop = options.hasClosedLoop ?? ref(false)
 
@@ -170,6 +211,10 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
   const vertices: ShallowRef<Point[]> = shallowRef([])
   const cursor: ShallowRef<Point | null> = shallowRef(null)
   const altHeld = ref(false)
+  const offsetSide = ref<'left' | 'right'>('left')
+  const offsetAnchors = ref<HostOffsetAnchors>(NEAR_FACE_ANCHORS)
+  /** The pending point frozen when an offset started being typed (spec S2a). */
+  const lockedSnap: ShallowRef<{ snap: SnapResult; cursor: Point } | null> = shallowRef(null)
 
   let startAttachment: WallSnapAttachment | null = null
   let lastAttachment: WallSnapAttachment | null = null
@@ -191,9 +236,85 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
     return { start: chain[0], last: chain[chain.length - 1], vertexCount: chain.length }
   }
 
+  const offsetLocked = computed(() => lockedSnap.value !== null && inputBuffer.value !== '')
+
   const currentSnap = computed<SnapResult | null>(() => {
+    if (offsetLocked.value && lockedSnap.value) return lockedSnap.value.snap
     if (!cursor.value) return null
     return snapping.resolve(cursor.value, chainContext(), altHeld.value)
+  })
+
+  /**
+   * The host wall the first vertex would stand on (spec S2a): a surface snap
+   * names its face, a projection onto a reference line takes the cursor's side.
+   * Only before the chain starts — after that the segment's direction decides
+   * where it meets a wall, and an offset would break its angle.
+   */
+  const hostPlacement = computed<HostPlacement | null>(() => {
+    if (vertices.value.length > 0) return null
+    const snap = currentSnap.value
+    if (!snap) return null
+    const rawCursor =
+      offsetLocked.value && lockedSnap.value ? lockedSnap.value.cursor : cursor.value
+    if (snap.target?.kind === 'surface') {
+      const { wallId, segmentIndex, side } = snap.target
+      return placementOn(wallId, segmentIndex, snap.point, () => side)
+    }
+    if (snap.target === null && snap.attachment) {
+      const { wallId, segmentIndex } = snap.attachment
+      return placementOn(wallId, segmentIndex, snap.point, (a, b) =>
+        rawCursor && cross(sub(b, a), sub(rawCursor, a)) > 0 ? 'right' : 'left',
+      )
+    }
+    return null
+  })
+
+  function placementOn(
+    wallId: string,
+    segmentIndex: number,
+    point: Point,
+    sideOf: (a: Point, b: Point) => 'left' | 'right',
+  ): HostPlacement | null {
+    const host = walls.value.find((wall) => wall.id === wallId)
+    if (!host) return null
+    const a = host.vertices[segmentIndex]
+    const b = host.vertices[(segmentIndex + 1) % host.vertices.length]
+    if (!a || !b || distance(a, b) <= EPSILON) return null
+    const side = sideOf(a, b)
+    const u = normalize(sub(b, a))
+    return {
+      host,
+      segmentIndex,
+      side,
+      t: dot(sub(point, a), u),
+      offsetIn: dot(sub(point, a), perpendicular(u)),
+      lengthIn: distance(a, b),
+    }
+  }
+
+  const offsetGaps = computed<HostOffsetGaps | null>(() => {
+    const placement = hostPlacement.value
+    if (!placement) return null
+    return hostOffsetGaps(
+      placement.host,
+      placement.segmentIndex,
+      {
+        t: placement.t,
+        side: placement.side,
+        direction: null,
+        thicknessIn: thicknessIn.value,
+        reference: reference.value,
+      },
+      walls.value,
+      { anchors: offsetAnchors.value },
+    )
+  })
+
+  /** The chip a typed offset applies to: the chosen side, or the other when it has none. */
+  const activeOffsetSide = computed<'left' | 'right'>(() => {
+    const gaps = offsetGaps.value
+    if (!gaps || gaps[offsetSide.value]) return offsetSide.value
+    return offsetSide.value === 'left' ? 'right' : 'left'
   })
 
   const preview = computed<WallToolPreview | null>(() => {
@@ -240,6 +361,12 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
       closePoint: snap?.marker === 'close' ? snap.point : null,
       reference: reference.value,
       thicknessIn: thicknessIn.value,
+      chips: offsetGaps.value
+        ? hostOffsetChips(offsetGaps.value, activeOffsetSide.value, (inches) =>
+            formatFeetInches(inches, options.displayPrecisionIn?.value),
+          )
+        : [],
+      chipsLocked: offsetLocked.value && offsetGaps.value !== null,
     }
   })
 
@@ -297,6 +424,14 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
     reference.value = REFERENCE_CYCLE[(index + 1) % REFERENCE_CYCLE.length]
   }
 
+  function cycleChipAnchor(side: 'left' | 'right'): void {
+    offsetSide.value = side
+    offsetAnchors.value = {
+      ...offsetAnchors.value,
+      [side]: nextDimensionAnchor(offsetAnchors.value[side]),
+    }
+  }
+
   function pushVertex(
     point: Point,
     attachment: WallSnapAttachment | null,
@@ -315,6 +450,8 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
   }
 
   function onClick(world: Point): void {
+    // A click places where it lands: a half-typed offset is dropped with it.
+    if (vertices.value.length === 0) clearOffset()
     const snap = snapping.resolve(world, chainContext(), altHeld.value)
     if (snap.marker === 'close') {
       closeChain()
@@ -468,13 +605,51 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
     inputBuffer.value = ''
   }
 
+  /**
+   * Places the first vertex so the active chip reads the typed offset (spec
+   * S2a), on the same host line the pending point rides. An offset landing
+   * past the host segment is refused, the buffer kept for correction.
+   */
+  function commitTypedOffset(): void {
+    const placement = hostPlacement.value
+    const gaps = offsetGaps.value
+    const snap = currentSnap.value
+    const gap = gaps?.[activeOffsetSide.value]
+    const typed = parseFeetInches(inputBuffer.value)
+    if (!placement || !gap || !snap || typed === null || typed < 0) return
+    const t = hostOffsetT(gap, typed)
+    if (t <= 0 || t >= placement.lengthIn) return
+    const a = placement.host.vertices[placement.segmentIndex]
+    const b = placement.host.vertices[(placement.segmentIndex + 1) % placement.host.vertices.length]
+    const u = normalize(sub(b, a))
+    const point = add(add(a, scale(u, t)), scale(perpendicular(u), placement.offsetIn))
+    const attachment = snap.attachment ? { ...snap.attachment, tIn: t } : null
+    pushVertex(point, attachment, snap.target)
+    clearOffset()
+  }
+
+  /** Drops a typed offset, its frozen point and any anchor picks. */
+  function clearOffset(): void {
+    inputBuffer.value = ''
+    lockedSnap.value = null
+    offsetAnchors.value = NEAR_FACE_ANCHORS
+  }
+
   function handleKey(key: string): boolean {
     if (key === 'Alt') {
       altHeld.value = true
       return true
     }
     if (key === 'Tab') {
-      cycleReference()
+      if (offsetGaps.value) {
+        offsetSide.value = activeOffsetSide.value === 'left' ? 'right' : 'left'
+      } else {
+        cycleReference()
+      }
+      return true
+    }
+    if (key.toLowerCase() === ANCHOR_KEY && offsetGaps.value) {
+      cycleChipAnchor(activeOffsetSide.value)
       return true
     }
     if (key === 'Escape') {
@@ -490,7 +665,8 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
     }
     if (key === 'Enter') {
       if (inputBuffer.value !== '') {
-        commitTypedLength()
+        if (vertices.value.length > 0) commitTypedLength()
+        else commitTypedOffset()
         return true
       }
       if (vertices.value.length > 0) {
@@ -504,8 +680,16 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
       inputBuffer.value = inputBuffer.value.slice(0, -1)
       return true
     }
-    if (BUFFER_CHAR_PATTERN.test(key) && vertices.value.length > 0) {
+    if (BUFFER_CHAR_PATTERN.test(key) && (vertices.value.length > 0 || offsetGaps.value)) {
       if (key === ' ' && inputBuffer.value === '') return false
+      if (
+        vertices.value.length === 0 &&
+        inputBuffer.value === '' &&
+        currentSnap.value &&
+        cursor.value
+      ) {
+        lockedSnap.value = { snap: currentSnap.value, cursor: { ...cursor.value } }
+      }
       inputBuffer.value += key
       return true
     }
@@ -514,7 +698,7 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
 
   function reset(): void {
     vertices.value = []
-    inputBuffer.value = ''
+    clearOffset()
     startAttachment = null
     lastAttachment = null
     startTarget = null
@@ -544,6 +728,7 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
     setReference,
     setColor,
     cycleReference,
+    cycleChipAnchor,
     onClick,
     onDoubleClick,
     handleKey,
@@ -551,6 +736,19 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
     deactivate,
     arm,
   }
+}
+
+/** Where the first vertex would stand on a host wall segment (spec S2a). */
+interface HostPlacement {
+  host: Wall
+  segmentIndex: number
+  /** The host face it stands on, as a side of the host segment's travel. */
+  side: 'left' | 'right'
+  /** Inches along the host segment's reference line. */
+  t: number
+  /** Signed offset of the host line it rides (reference or a face), positive left of travel. */
+  offsetIn: number
+  lengthIn: number
 }
 
 /**
