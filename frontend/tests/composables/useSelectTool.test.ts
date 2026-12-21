@@ -320,6 +320,103 @@ describe('useSelectTool', () => {
     expect(store.canUndo).toBe(false)
   })
 
+  /**
+   * A 20' host (6" centred, faces y = ±3) crossed by a 4" partition at x = 48,
+   * and a 3½" wall teed onto the host's lower face at x = 150, running down.
+   */
+  function teedOnHost(): Wall[] {
+    return [
+      makeWall({
+        id: 'host',
+        thickness_in: 6,
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 240, y: 0 },
+        ],
+      }),
+      makeWall({
+        id: 'partition',
+        thickness_in: 4,
+        vertices: [
+          { x: 48, y: -60 },
+          { x: 48, y: 60 },
+        ],
+      }),
+      makeWall({
+        id: 'teed',
+        vertices: [
+          { x: 150, y: 3 },
+          { x: 150, y: 100 },
+        ],
+      }),
+    ]
+  }
+
+  it('shows offsets along the host while a vertex standing on it drags, and places it at a typed one', async () => {
+    const { store, tool } = await setup(teedOnHost())
+    store.select([{ kind: 'wall', id: 'teed' }])
+
+    tool.onPointerDown({ x: 150, y: 3 }, NO_MODIFIERS)
+    tool.onPointerMove({ x: 158, y: 3 })
+
+    // The dragged wall's near faces: 148.25 from the partition face at 50, 151.75 from the host end.
+    expect(
+      tool.preview.value.chips.map((chip) => [chip.side, chip.distanceIn, chip.active]),
+    ).toEqual([
+      ['left', expect.closeTo(98.25), true],
+      ['right', expect.closeTo(88.25), false],
+    ])
+
+    tool.handleKey('6')
+    tool.handleKey('0')
+    expect(tool.handleKey('Enter')).toBe(true)
+
+    expect(tool.isDragging.value).toBe(false)
+    expect(store.document?.walls.find((wall) => wall.id === 'teed')?.vertices[0]).toEqual({
+      x: 111.75,
+      y: 3,
+    })
+    store.undo()
+    expect(store.document?.walls.find((wall) => wall.id === 'teed')?.vertices[0]).toEqual({
+      x: 150,
+      y: 3,
+    })
+  })
+
+  it('switches the typed chip with Tab and cycles its anchor with A during a vertex drag', async () => {
+    const { store, tool } = await setup(teedOnHost())
+    store.select([{ kind: 'wall', id: 'teed' }])
+
+    tool.onPointerDown({ x: 150, y: 3 }, NO_MODIFIERS)
+    tool.onPointerMove({ x: 158, y: 3 })
+    expect(tool.handleKey('Tab')).toBe(true)
+    expect(tool.handleKey('a')).toBe(true)
+
+    const right = tool.preview.value.chips.find((chip) => chip.side === 'right')
+    expect(right?.active).toBe(true)
+    expect(right?.anchor).toBe('reference')
+    expect(right?.distanceIn).toBeCloseTo(90)
+
+    tool.handleKey('3')
+    tool.handleKey('0')
+    tool.handleKey('Enter')
+    expect(store.document?.walls.find((wall) => wall.id === 'teed')?.vertices[0]).toEqual({
+      x: 210,
+      y: 3,
+    })
+  })
+
+  it('shows no host offsets while a vertex drags off any wall', async () => {
+    const { store, tool } = await setup(teedOnHost())
+    store.select([{ kind: 'wall', id: 'teed' }])
+
+    tool.onPointerDown({ x: 150, y: 100 }, NO_MODIFIERS)
+    tool.onPointerMove({ x: 150, y: 110 })
+
+    expect(tool.preview.value.chips).toEqual([])
+    expect(tool.handleKey('6')).toBe(false)
+  })
+
   it('translates every wall of a multi-selection on body drag, one undo step', async () => {
     const walls = [
       makeWall({ id: 'a' }),

@@ -17,20 +17,27 @@ import type {
 } from '@/types/plan'
 import {
   EPSILON,
+  NEAR_FACE_ANCHORS,
   add,
   boundsIntersect,
   boundsOfPoints,
   boundsOfRings,
   clampOpeningT,
   constrainedVertexPosition,
+  cross,
   deviceWallGaps,
   deviceWorldPlacement,
   dimensionLayout,
   dimensionOffsetFor,
   distance,
   dot,
+  hostContactAt,
+  hostOffsetChips,
+  hostOffsetGaps,
+  hostOffsetT,
   labelBounds,
   lineIntersection,
+  nextDimensionAnchor,
   normalize,
   openingWorldRect,
   parallelFaceGaps,
@@ -48,7 +55,17 @@ import {
   wireHitDistance,
   sampleWirePoints,
 } from '@/utils/geometry'
-import type { Bounds, DeviceGaps, FaceGap, GuideLine, ResolvedNetwork } from '@/utils/geometry'
+import type {
+  Bounds,
+  DeviceGaps,
+  DimensionChip,
+  FaceGap,
+  GuideLine,
+  HostContact,
+  HostOffsetAnchors,
+  HostOffsetGaps,
+  ResolvedNetwork,
+} from '@/utils/geometry'
 import {
   deviceAtPoint,
   dimensionAtPoint,
@@ -71,6 +88,10 @@ import { GRID_STEP_IN, useSnapping } from './useSnapping'
 import type { SnapSettings } from './useSnapping'
 import { isBufferKey } from './useWallTool'
 
+export type { DimensionChip } from '@/utils/geometry'
+
+/** Cycles the active along-host chip's anchor during a vertex drag (spec S2a), as in the wall tool. */
+const ANCHOR_KEY = 'a'
 /** Pointer travel (screen px) before a press becomes a drag instead of a click. */
 const DRAG_START_PX = 4
 /** Capture radius (screen px) of a vertex grab handle. */
@@ -155,23 +176,6 @@ export interface UseSelectToolOptions {
   displayPrecisionIn?: Ref<number> | ComputedRef<number>
 }
 
-/** A temporary dimension chip shown while a segment drags (spec S2a). */
-export interface DimensionChip {
-  side: 'left' | 'right'
-  distanceIn: number
-  label: string
-  from: Point
-  to: Point
-  /** The chip a typed value applies to (Tab switches, spec S2a). */
-  active: boolean
-  /**
-   * Wall face the measurement anchors on, when `side` is a face side
-   * (walker's left/right of the dragged segment) — drives the S1a face tint.
-   * Null for along-wall chips (device slides), which have no face identity.
-   */
-  faceSide: 'left' | 'right' | null
-}
-
 /** Transient refusal highlight for locked segments (spec S3b). */
 export interface LockFlash {
   wallId: string
@@ -213,7 +217,8 @@ export interface UseSelectToolReturn {
   /**
    * Routes a key press to the tool; returns true when consumed. Handles
    * Escape (cancel drag / clear selection), Alt, Tab and the typed-dimension
-   * buffer during segment drags.
+   * buffer during segment drags, device slides and drags of a vertex standing
+   * on a host wall — the last also taking A to cycle the active chip's anchor.
    */
   handleKey: (key: string) => boolean
   setAlt: (held: boolean) => void
@@ -390,6 +395,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
   const state: ShallowRef<PointerState> = shallowRef({ mode: 'idle' })
   const inputBuffer = ref('')
   const activeSide = ref<'left' | 'right'>('left')
+  const hostAnchors = ref<HostOffsetAnchors>(NEAR_FACE_ANCHORS)
   const altHeld = ref(false)
   const lockFlashState = shallowRef<LockFlash | null>(null)
   let lockFlashTimer: ReturnType<typeof setTimeout> | null = null
@@ -778,6 +784,9 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
         return
       }
       store.beginTransaction()
+      inputBuffer.value = ''
+      activeSide.value = 'left'
+      hostAnchors.value = NEAR_FACE_ANCHORS
       state.value = {
         mode: 'vertexDrag',
         wallId: wall.id,
@@ -1326,6 +1335,59 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     )
   }
 
+  /**
+   * The host wall the dragged vertex stands on, with the side its wall leaves
+   * the host on and the wall's travel direction there (spec S2a); `null` while
+   * it is off every wall.
+   */
+  function vertexHost(current: Extract<PointerState, { mode: 'vertexDrag' }>): {
+    contact: HostContact
+    side: 'left' | 'right'
+    direction: Point
+    wall: Wall
+  } | null {
+    const wall = wallById(current.wallId)
+    if (!wall) return null
+    const n = wall.vertices.length
+    const vertex = wall.vertices[current.vertexIndex]
+    const contact = vertex ? hostContactAt(vertex, walls.value, wall.id) : null
+    if (!vertex || !contact) return null
+    const atEnd = current.vertexIndex === n - 1 && !wall.closed
+    const inner = wall.vertices[atEnd ? n - 2 : (current.vertexIndex + 1) % n]
+    if (!inner) return null
+    const a = contact.wall.vertices[contact.segmentIndex]
+    const b = contact.wall.vertices[(contact.segmentIndex + 1) % contact.wall.vertices.length]
+    const side = cross(sub(b, a), sub(inner, a)) < 0 ? 'left' : 'right'
+    return { contact, side, direction: atEnd ? sub(vertex, inner) : sub(inner, vertex), wall }
+  }
+
+  /** Live along-host gaps for a dragged vertex standing on a host wall (spec S2a). */
+  function currentVertexGaps(
+    current: Extract<PointerState, { mode: 'vertexDrag' }>,
+  ): HostOffsetGaps | null {
+    const host = vertexHost(current)
+    if (!host) return null
+    return hostOffsetGaps(
+      host.contact.wall,
+      host.contact.segmentIndex,
+      {
+        t: host.contact.t,
+        side: host.side,
+        direction: host.direction,
+        thicknessIn: host.wall.thickness_in,
+        reference: host.wall.reference,
+      },
+      walls.value,
+      {
+        anchors: hostAnchors.value,
+        exclude: segmentsAtVertex(host.wall, current.vertexIndex).map((segmentIndex) => ({
+          wallId: host.wall.id,
+          segmentIndex,
+        })),
+      },
+    )
+  }
+
   function onPointerUp(world: Point): void {
     const current = state.value
     if (current.mode === 'pending') {
@@ -1464,6 +1526,34 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     state.value = { mode: 'idle' }
   }
 
+  /**
+   * Moves a dragged vertex along its host so the active chip reads the typed
+   * value (spec S2a), keeping it on the host line it rides. A value landing
+   * past the host segment is refused and the drag goes on.
+   */
+  function applyTypedVertexOffset(current: Extract<PointerState, { mode: 'vertexDrag' }>): void {
+    const typed = parseFeetInches(inputBuffer.value)
+    inputBuffer.value = ''
+    const host = vertexHost(current)
+    const gaps = currentVertexGaps(current)
+    if (typed === null || typed < 0 || !host || !gaps) return
+    const gap = gaps[effectiveSide(gaps)]
+    if (!gap) return
+    const { wall: hostWall, segmentIndex, offsetIn } = host.contact
+    const a = hostWall.vertices[segmentIndex]
+    const b = hostWall.vertices[(segmentIndex + 1) % hostWall.vertices.length]
+    const t = hostOffsetT(gap, typed)
+    if (t <= 0 || t >= distance(a, b)) return
+    const u = normalize(sub(b, a))
+    const position = add(add(a, scale(u, t)), scale(perpendicular(u), offsetIn))
+    const vertices = host.wall.vertices.map((vertex, index) =>
+      index === current.vertexIndex ? position : { ...vertex },
+    )
+    store.mutate({ type: 'updateWall', wallId: host.wall.id, wall: { ...host.wall, vertices } })
+    store.commitTransaction()
+    state.value = { mode: 'idle' }
+  }
+
   function handleKey(key: string): boolean {
     if (key === 'Alt') {
       setAlt(true)
@@ -1478,7 +1568,20 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       return false
     }
     const current = state.value
-    if (current.mode !== 'segmentDrag' && current.mode !== 'deviceSlide') return false
+    if (current.mode === 'vertexDrag') {
+      const gaps = currentVertexGaps(current)
+      if (!gaps && inputBuffer.value === '') return false
+      if (gaps && key.toLowerCase() === ANCHOR_KEY) {
+        const side = effectiveSide(gaps)
+        hostAnchors.value = {
+          ...hostAnchors.value,
+          [side]: nextDimensionAnchor(hostAnchors.value[side]),
+        }
+        return true
+      }
+    } else if (current.mode !== 'segmentDrag' && current.mode !== 'deviceSlide') {
+      return false
+    }
     if (key === 'Tab') {
       activeSide.value = activeSide.value === 'left' ? 'right' : 'left'
       return true
@@ -1486,7 +1589,8 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     if (key === 'Enter') {
       if (inputBuffer.value === '') return false
       if (current.mode === 'segmentDrag') applyTypedGap(current)
-      else applyTypedDeviceGap(current)
+      else if (current.mode === 'deviceSlide') applyTypedDeviceGap(current)
+      else applyTypedVertexOffset(current)
       return true
     }
     if (key === 'Backspace') {
@@ -1647,6 +1751,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
           to: gap.to,
           active: gap.side === active,
           faceSide: gap.side,
+          anchor: null,
         })
       }
     } else if (current.mode === 'deviceSlide') {
@@ -1662,7 +1767,17 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
           to: gap.to,
           active: gap.side === active,
           faceSide: null,
+          anchor: null,
         })
+      }
+    } else if (current.mode === 'vertexDrag') {
+      const gaps = currentVertexGaps(current)
+      if (gaps) {
+        chips.push(
+          ...hostOffsetChips(gaps, effectiveSide(gaps), (inches) =>
+            formatFeetInches(inches, options.displayPrecisionIn?.value),
+          ),
+        )
       }
     }
 
