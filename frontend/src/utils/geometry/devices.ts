@@ -2,9 +2,9 @@ import { effectiveDeviceFootprint } from '@/devices/catalog'
 import { PICTOGRAM_CENTER, pictogramBaselineY } from '@/devices/pictograms'
 import type { Device, Point, Wall } from '@/types/plan'
 
-import { lineIntersection } from './lines'
-import { add, angleOf, distance, dot, normalize, perpendicular, scale, sub } from './vec'
+import { add, angleOf, distance, normalize, perpendicular, scale, sub } from './vec'
 import { wallSegmentSpan } from './openings'
+import { hostOffsetGaps } from './tempDimensions'
 import { wallFaceOffsets } from './wallOutline'
 
 /**
@@ -77,11 +77,6 @@ export interface DevicePlacement {
    */
   glyphOffsetIn: number
 }
-
-/** Below this the two segment directions count as parallel (no crossing). */
-const CROSS_PARALLEL_TOLERANCE = 1e-6
-/** Parameter tolerance for a real crossing to lie within both segments. */
-const CROSS_EXTENT_TOLERANCE = 1e-6
 
 /**
  * One live temporary-dimension chip for device placement/slide (spec S2a):
@@ -327,15 +322,17 @@ export function projectDeviceOntoWalls(
 
 /**
  * Temporary dimensions for a wall-mounted device along its host segment
- * (spec S2a/D1): the nearest crossing wall's near FACE — or the host segment's
- * own end corner as a fallback — on each side of the device's position `t`,
- * measured face to face. Chip anchors sit on the device's host `side` face.
+ * (spec S2a/D1): the nearest wall standing across the host on the device's
+ * face — its facing FACE — or the host segment's own end corner as a
+ * fallback, on each side of the device's position `t`. The same measurement
+ * as a wall placed on the host (`hostOffsetGaps`), for a subject with no
+ * thickness. Chip anchors sit on the device's host `side` face.
  *
  * @param host The host wall.
  * @param segmentIndex The host segment the device sits on.
  * @param t The device position in inches along the segment reference line.
  * @param side The host face the device sits on (anchors the chips).
- * @param walls All walls; the host wall is excluded from crossing detection.
+ * @param walls All walls; the host segment itself is never a feature.
  */
 export function deviceWallGaps(
   host: Wall,
@@ -346,71 +343,11 @@ export function deviceWallGaps(
 ): DeviceGaps {
   const span = wallSegmentSpan(host, segmentIndex)
   if (!span || span.lengthIn <= 0) return { left: null, right: null }
-  const u = normalize(sub(span.b, span.a))
-  const perp = perpendicular(u)
-  const [leftOffset, rightOffset] = wallFaceOffsets(host.reference, host.thickness_in)
-  const faceOffset = side === 'left' ? leftOffset : rightOffset
-  const deviceT = clampT(t, span.lengthIn)
-
-  const anchor = (tc: number): Point => add(add(span.a, scale(u, tc)), scale(perp, faceOffset))
-
-  // Feature candidates as t-coordinates along the host segment: the crossing
-  // walls' near faces plus the segment's own end corners.
-  const leftFeatures: number[] = [0]
-  const rightFeatures: number[] = [span.lengthIn]
-
-  for (const wall of walls) {
-    if (wall.id === host.id) continue
-    const segmentCount = wall.closed ? wall.vertices.length : wall.vertices.length - 1
-    for (let j = 0; j < segmentCount; j++) {
-      const va = wall.vertices[j]
-      const vb = wall.vertices[(j + 1) % wall.vertices.length]
-      const lenC = distance(va, vb)
-      if (lenC <= 0) continue
-      const uc = normalize(sub(vb, va))
-      if (Math.abs(u.x * uc.y - u.y * uc.x) < CROSS_PARALLEL_TOLERANCE) continue
-      // A real crossing: reference lines meet within both segments' extents.
-      const meet = lineIntersection(span.a, u, va, uc)
-      if (!meet) continue
-      const th = dot(sub(meet, span.a), u)
-      const sc = dot(sub(meet, va), uc)
-      if (th < -CROSS_EXTENT_TOLERANCE || th > span.lengthIn + CROSS_EXTENT_TOLERANCE) continue
-      if (sc < -CROSS_EXTENT_TOLERANCE || sc > lenC + CROSS_EXTENT_TOLERANCE) continue
-      const [faceLeft, faceRight] = wallFaceOffsets(wall.reference, wall.thickness_in)
-      const faceTs: number[] = []
-      for (const fo of [faceLeft, faceRight]) {
-        const faceOrigin = add(va, scale(perpendicular(uc), fo))
-        const hit = lineIntersection(span.a, u, faceOrigin, uc)
-        if (hit) faceTs.push(dot(sub(hit, span.a), u))
-      }
-      if (faceTs.length < 2) continue
-      const lo = Math.min(...faceTs)
-      const hi = Math.max(...faceTs)
-      if (hi <= deviceT) leftFeatures.push(hi)
-      else if (lo >= deviceT) rightFeatures.push(lo)
-    }
-  }
-
-  const bestLeft = leftFeatures.reduce((a, b) => (b > a ? b : a), Number.NEGATIVE_INFINITY)
-  const bestRight = rightFeatures.reduce((a, b) => (b < a ? b : a), Number.POSITIVE_INFINITY)
-
-  const left: DeviceGap | null = Number.isFinite(bestLeft)
-    ? {
-        side: 'left',
-        distanceIn: deviceT - bestLeft,
-        featureT: bestLeft,
-        from: anchor(deviceT),
-        to: anchor(bestLeft),
-      }
-    : null
-  const right: DeviceGap | null = Number.isFinite(bestRight)
-    ? {
-        side: 'right',
-        distanceIn: bestRight - deviceT,
-        featureT: bestRight,
-        from: anchor(deviceT),
-        to: anchor(bestRight),
-      }
-    : null
-  return { left, right }
+  // A device is a point subject: no faces, so both chips measure from its position.
+  return hostOffsetGaps(
+    host,
+    segmentIndex,
+    { t: clampT(t, span.lengthIn), side, direction: null, thicknessIn: 0, reference: 'center' },
+    walls,
+  )
 }

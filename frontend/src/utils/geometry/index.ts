@@ -167,10 +167,22 @@ export {
   resolveDimensions,
 } from './dimensionAnchors'
 export {
+  NEAR_FACE_ANCHORS,
+  hostContactAt,
+  hostOffsetGaps,
+  hostOffsetT,
+  nextDimensionAnchor,
   parallelFaceGaps,
+  type DimensionAnchor,
   type FaceGap,
   type GapSubject,
+  type HostContact,
+  type HostOffsetAnchors,
+  type HostOffsetGap,
+  type HostOffsetGaps,
+  type HostOffsetSubject,
   type ParallelFaceGaps,
+  type SegmentRef,
 } from './tempDimensions'
 export {
   DEVICE_MIN_SCREEN_PX,
