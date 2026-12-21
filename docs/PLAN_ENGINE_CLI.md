@@ -320,7 +320,9 @@ browser's own PNG export, which needs a browser.
   S8); `show` prints each end where it is drawn and what it follows.
 - `splitWall` and `joinWalls` exist only as engine commands: `applyCommand`
   gives them no primitive meaning, so a `"primitive": true` batch ignores them.
-  When the engine refuses one (a cut through a door, walls that do not meet),
+  When the engine refuses one (a cut through a door, walls that do not meet, or
+  an `addWire`/`updateWire` that would put a non-source device on a second
+  circuit of its class, REQUIREMENTS C3),
   `apply` (like every command that edits, through `cli/editPlan.ts`) lists the
   reason under `Refused:` (`refusals` in `--json`) and the
   rest of the batch still applies.

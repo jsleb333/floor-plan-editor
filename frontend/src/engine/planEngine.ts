@@ -1,5 +1,6 @@
 import { applyCommand, invertCommand } from '@/engine/commands'
 import type { EditorCommand } from '@/engine/commands'
+import { wireCircuitRefusal } from '@/engine/wireCircuits'
 import { planJoinWalls, planSplitWall } from '@/engine/wallSplitJoin'
 import type { WallEditPlan } from '@/engine/wallSplitJoin'
 import type { Dimension, Guide, PlanDocument, Point } from '@/types/plan'
@@ -196,15 +197,35 @@ function expand(run: Run, command: EditorCommand): boolean {
     case 'updateDimension':
       applyPrimitive(run, { ...command, dimension: withLiveEnds(run.document, command.dimension) })
       return false
-    case 'updateWire':
-      // A direct edit of the curve is the shape later device moves start from.
-      run.wireBaselines.delete(command.wireId)
-      applyPrimitive(run, command)
-      return false
+    case 'addWire':
+      return applyWireEdit(run, command, wireCircuitRefusal(run.document, command.wire))
+    case 'updateWire': {
+      const previous = run.document.wires.find((wire) => wire.id === command.wireId)
+      const rewired =
+        previous !== undefined &&
+        (previous.circuit_id !== command.wire.circuit_id ||
+          previous.from_device_id !== command.wire.from_device_id ||
+          previous.to_device_id !== command.wire.to_device_id)
+      const refusal = rewired
+        ? wireCircuitRefusal(run.document, command.wire, command.wireId)
+        : null
+      if (refusal === null) {
+        // A direct edit of the curve is the shape later device moves start from.
+        run.wireBaselines.delete(command.wireId)
+      }
+      return applyWireEdit(run, command, refusal)
+    }
     default:
       applyPrimitive(run, command)
       return false
   }
+}
+
+/** Applies a wire edit unless the one-circuit rule refuses it, then records why. */
+function applyWireEdit(run: Run, command: EditorCommand, refusal: string | null): boolean {
+  if (refusal === null) applyPrimitive(run, command)
+  else run.refusals.push(refusal)
+  return false
 }
 
 /**

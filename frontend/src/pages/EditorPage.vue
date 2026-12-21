@@ -62,6 +62,7 @@ import { useUnderlayImage } from '@/composables/useUnderlayImage'
 import { isTypingTarget, useToolShortcuts } from '@/composables/useToolShortcuts'
 import { BASE_PIXELS_PER_INCH } from '@/composables/useViewport'
 import { useWallSplitPick } from '@/composables/useWallSplitPick'
+import { wireTargetRefusal } from '@/engine/wireCircuits'
 import { useWireTool } from '@/composables/useWireTool'
 import { isBufferKey, useWallTool } from '@/composables/useWallTool'
 import { isSourceType } from '@/devices/catalog'
@@ -447,8 +448,15 @@ const wireTool = useWireTool({
   commit: (wire) => editorStore.mutate({ type: 'addWire', wire }),
   onRequireCircuit: () =>
     showStatusNotice('Create a circuit first — the Wire tool lists them in the panel.'),
+  refusalFor: (circuitId, fromId, toId) =>
+    planDocument.value ? wireTargetRefusal(planDocument.value, circuitId, fromId, toId) : null,
+  onRefused: showStatusNotice,
   deviceGlyphScale,
 })
+
+const wireHoverNotice = computed(() =>
+  activeTool.value === 'wire' ? wireTool.hoverRefusal.value : null,
+)
 
 const deviceTool = useDeviceTool({
   armedType: deviceArmedType,
@@ -1643,7 +1651,7 @@ onBeforeUnmount(() => {
       :scroll-mode="scrollMode"
       :wall-reference="activeTool === 'wall' ? wallReference : null"
       :input-buffer="statusInputBuffer"
-      :notice="statusNotice"
+      :notice="statusNotice ?? wireHoverNotice"
       :active-circuit-name="activeTool === 'wire' ? (activeCircuit?.name ?? null) : null"
       :active-circuit-color="activeTool === 'wire' ? (activeCircuit?.color ?? null) : null"
       :warning-count="warningCount"

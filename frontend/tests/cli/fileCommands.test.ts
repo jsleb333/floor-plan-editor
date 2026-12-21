@@ -167,6 +167,48 @@ describe('plan CLI on a plan file', () => {
     expect((await readPlanFileDocument(planFile)).walls.map((wall) => wall.id)).toEqual(['wall-1'])
   })
 
+  it('refuses a wire that would put a device on a second circuit', async () => {
+    await writePlanFile(
+      planFile,
+      'Two circuits',
+      makeDocument({
+        devices: [
+          makeDevice({ id: 'panel', type: 'panel', attachment: null }),
+          makeDevice({ id: 'outlet', attachment: null }),
+          makeDevice({ id: 'other', attachment: null }),
+        ],
+        circuits: [makeCircuit({ id: 'one', name: 'Kitchen' }), makeCircuit({ id: 'two' })],
+        wires: [
+          makeWire({
+            id: 'feed',
+            circuit_id: 'one',
+            from_device_id: 'panel',
+            to_device_id: 'outlet',
+          }),
+        ],
+      }),
+    )
+    const batch = await writeBatch('second-circuit.json', [
+      {
+        type: 'addWire',
+        wire: {
+          id: 'extra',
+          circuit_id: 'two',
+          from_device_id: 'outlet',
+          to_device_id: 'other',
+          control_points: [],
+        },
+      },
+    ])
+
+    const outcome = await runCli(['apply', planFile, batch, '--force'])
+
+    expect(outcome.status).toBe(0)
+    expect(outcome.stdout).toContain('Refused:\n  A device belongs to at most one circuit')
+    expect(outcome.stdout).toContain('Nothing applied.')
+    expect((await readPlanFileDocument(planFile)).wires.map((wire) => wire.id)).toEqual(['feed'])
+  })
+
   it('passes a device removal its wire option, reconnecting what the device joined', async () => {
     await writePlanFile(
       planFile,

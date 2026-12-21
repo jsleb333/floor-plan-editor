@@ -89,4 +89,29 @@ describe('useWireTool', () => {
     expect(tool.sourceId.value).toBeNull()
     expect(tool.handleKey('Enter')).toBe(false)
   })
+
+  it('does not highlight or draw to a target the one-circuit rule refuses, and says why', () => {
+    const committed: Wire[] = []
+    const onRefused = vi.fn()
+    const devices: Device[] = [freeDevice('a', 0), freeDevice('b', 100)]
+    const tool = useWireTool({
+      activeCircuitId: ref<string | null>('c'),
+      circuits: computed(() => [makeCircuit({ id: 'c' })]),
+      devices: computed(() => devices),
+      walls: computed(() => []),
+      commit: (wire) => committed.push(wire),
+      onRequireCircuit: vi.fn(),
+      refusalFor: (_circuitId, _from, to) => (to === 'b' ? 'already on Kitchen' : null),
+      onRefused,
+    })
+    tool.onClick({ x: 0, y: 0 })
+    tool.setCursor({ x: 100, y: 0 })
+    expect(tool.hoveredId.value).toBeNull()
+    expect(tool.hoverRefusal.value).toBe('already on Kitchen')
+
+    tool.onClick({ x: 100, y: 0 })
+    expect(committed).toHaveLength(0)
+    expect(onRefused).toHaveBeenCalledWith('already on Kitchen')
+    expect(tool.sourceId.value).toBe('a')
+  })
 })

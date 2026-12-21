@@ -19,6 +19,13 @@ export interface UseWireToolOptions {
   /** Called when a click needs an active circuit but none is set (raises a quiet notice, W1). */
   onRequireCircuit: () => void
   /**
+   * Why a wire from `fromId` to `toId` on `circuitId` is not allowed (the
+   * one-circuit rule, spec C3), else `null`; without it every target is eligible.
+   */
+  refusalFor?: (circuitId: string, fromId: string, toId: string) => string | null
+  /** Called with the reason when a click's wire is refused (quiet status notice, E6). */
+  onRefused?: (reason: string) => void
+  /**
    * Scale the device pictograms are drawn at (spec D4 `deviceScreenScale`), so
    * a click hits a device where it is drawn; nominal size (1) when omitted.
    */
@@ -38,6 +45,8 @@ export interface UseWireToolReturn {
   sourceId: Ref<string | null>
   /** The eligible target device under the cursor (highlighted), else `null`. */
   hoveredId: ComputedRef<string | null>
+  /** Why the device under the cursor cannot end the next wire, else `null` (E6). */
+  hoverRefusal: ComputedRef<string | null>
   /** The rubber-band wire from the source to the hovered target/cursor, else `null`. */
   preview: ComputedRef<WireToolPreview | null>
   setCursor: (point: Point | null) => void
@@ -83,12 +92,26 @@ export function useWireTool(options: UseWireToolOptions): UseWireToolReturn {
     return hitDevice(point, devices.value, walls.value, deviceGlyphScale.value)
   }
 
-  const hoveredId = computed<string | null>(() => {
+  function refusalOf(targetId: string): string | null {
+    if (sourceId.value === null || activeCircuitId.value === null || !options.refusalFor) {
+      return null
+    }
+    return options.refusalFor(activeCircuitId.value, sourceId.value, targetId)
+  }
+
+  const hoveredDevice = computed<Device | null>(() => {
     if (!cursor.value) return null
     const device = deviceAtPoint(cursor.value)
-    if (!device) return null
-    return device.id === sourceId.value ? null : device.id
+    return device && device.id !== sourceId.value ? device : null
   })
+
+  const hoverRefusal = computed<string | null>(() =>
+    hoveredDevice.value ? refusalOf(hoveredDevice.value.id) : null,
+  )
+
+  const hoveredId = computed<string | null>(() =>
+    hoveredDevice.value && hoverRefusal.value === null ? hoveredDevice.value.id : null,
+  )
 
   const activeColor = computed<string>(
     () =>
@@ -121,6 +144,11 @@ export function useWireTool(options: UseWireToolOptions): UseWireToolReturn {
       return
     }
     if (device.id === sourceId.value) return
+    const refusal = refusalOf(device.id)
+    if (refusal !== null) {
+      options.onRefused?.(refusal)
+      return
+    }
     const from = deviceCenter(sourceId.value)
     const to = deviceCenter(device.id)
     if (from && to) {
@@ -149,5 +177,5 @@ export function useWireTool(options: UseWireToolOptions): UseWireToolReturn {
     cursor.value = null
   }
 
-  return { sourceId, hoveredId, preview, setCursor, onClick, handleKey, deactivate }
+  return { sourceId, hoveredId, hoverRefusal, preview, setCursor, onClick, handleKey, deactivate }
 }
