@@ -75,7 +75,7 @@ const groups = computed<ShortcutGroup[]>(() => [
       { keys: ['Tab'], label: 'Cycle reference side / dimension' },
       { keys: ['Alt'], label: 'Free angle (hold)' },
       { keys: ['Enter'], label: 'Commit typed length / finish' },
-      { keys: ['Esc'], label: 'Cancel current action' },
+      { keys: ['Esc'], label: 'Finish wall chain / cancel current action' },
     ],
   },
   {

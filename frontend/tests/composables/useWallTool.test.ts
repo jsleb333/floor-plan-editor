@@ -105,13 +105,31 @@ describe('useWallTool drawing', () => {
     expect(tool.isDrawing.value).toBe(false)
   })
 
-  it('Escape cancels the in-progress chain without committing', () => {
+  it('Escape finishes the in-progress chain, committing only the placed vertices', () => {
     const { tool, committed } = makeTool()
     tool.onClick({ x: 0, y: 0 })
     tool.onClick({ x: 120, y: 0 })
+    tool.setCursor({ x: 200, y: 0 })
+    expect(tool.handleKey('Escape')).toBe(true)
+    expect(committed).toHaveLength(1)
+    expect(committed[0].vertices).toEqual([
+      { x: 0, y: 0 },
+      { x: 120, y: 0 },
+    ])
+    expect(tool.isDrawing.value).toBe(false)
+  })
+
+  it('Escape with a single vertex commits nothing and ends drawing', () => {
+    const { tool, committed } = makeTool()
+    tool.onClick({ x: 0, y: 0 })
     expect(tool.handleKey('Escape')).toBe(true)
     expect(committed).toHaveLength(0)
     expect(tool.isDrawing.value).toBe(false)
+  })
+
+  it('Escape with no chain in progress is left to the page', () => {
+    const { tool } = makeTool()
+    expect(tool.handleKey('Escape')).toBe(false)
   })
 
   it('double-click finishes the chain, dropping the stray duplicate vertex', () => {
@@ -142,7 +160,7 @@ describe('useWallTool drawing', () => {
     expect(committed[0].vertices[1].y).toBeCloseTo(0)
   })
 
-  it('Backspace edits the buffer; Escape clears it before cancelling the chain', () => {
+  it('Backspace edits the buffer; Escape clears it before finishing the chain', () => {
     const { tool, committed } = makeTool()
     tool.onClick({ x: 0, y: 0 })
     tool.setCursor({ x: 50, y: 0 })

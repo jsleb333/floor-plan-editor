@@ -146,7 +146,7 @@ export interface UseWallToolReturn {
 /**
  * Wall drawing state machine (specs S1/S1a/S1c/S1d/S2): click to place
  * reference vertices, Enter/double-click to finish (a click landing on an
- * existing wall finishes there), Esc to cancel, Tab to cycle the reference
+ * existing wall finishes there), Esc likewise finishes, Tab to cycle the reference
  * side, typed lengths for exact input, a close-loop affordance with
  * aligned-close correction and auto-square corner insertion, and the smart
  * thickness flow — exterior preset on an empty plan, interior default once a
@@ -483,7 +483,7 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
         return true
       }
       if (vertices.value.length > 0) {
-        cancel()
+        finish()
         return true
       }
       return false
