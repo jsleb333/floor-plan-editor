@@ -3,7 +3,7 @@
 The work left between the code and `docs/REQUIREMENTS.md`, from the audit of
 2026-12-19. Each **build** item is done by one agent in its own worktree,
 branched from local `main`, then checked and fast-forwarded into `main`.
-Items run one at a time, in table order. Paused on 2026-12-19 after G4 and G26. **Decisions** are yours to make
+Items run one at a time, in table order. Resumed 2026-12-21. **Decisions** are yours to make
 before anyone builds them.
 
 Status: `todo` · `in progress` · `done` · `partial` · `blocked`
@@ -29,7 +29,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G15 | Export can leave out structure and devices | X4 | S | todo | |
 | G16 | Inspector editing for dimension endpoints | §5.9 tier 3 | S | todo | |
 | G17 | Free PNG export scale and custom label size | X3, S7 | S | todo | |
-| G18 | Esc finishes a wall chain instead of cancelling it | S1, E4 (D2) | S | todo | |
+| G18 | Esc finishes a wall chain instead of cancelling it | S1, E4 (D2) | S | done | Esc commits the placed vertices like Enter; the first Esc still clears a typed length |
 | G19 | The tape measure is available in every mode, Electrical included | E10 (D3) | S | todo | |
 | G20 | The wire tool refuses to put a device on a second circuit (data and low-voltage pseudo-circuits keep their exception) | C3 (D7) | M | todo | |
 | G21 | Delete removes the selection whatever tool is armed | E4 (D8) | S | done | Falls through after the armed tool's own key handling |
@@ -62,6 +62,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-21 · **G18 done.** Esc finishes a wall chain (a lone vertex is discarded); the shortcut overlay says so. Untested in a browser.
 - 2026-12-19 · **G26 done.** Labels have `rotation_deg` (schema v12), drawn rotated on canvas and in SVG/PNG export, hit-tested against the rotated box, editable in the Inspector and the CLI. Left over: untested in a browser; band selection uses the rotated label's axis-aligned box.
 - 2026-12-19 · **G4 done.** Schema v11: each dimension end can anchor to a wall vertex, face corner or point on a segment, resolved live on canvas, in export and in the CLI. Split, join and wall deletion keep or free anchors. Dragging an end re-anchors or frees it. Left over: untested in a browser; a midpoint anchor keeps its distance, not the midpoint; no pre-click anchor indicator.
 - 2026-12-19 · **G3 done.** `splitWall` and `joinWalls` engine commands (also in the plan CLI); split from the Inspector or K with a canvas pick, join two selected walls with J. Attachments, joints and guides are remapped and the drawing is tested identical before and after. Follow-ups logged as G22, G23 and G25.
