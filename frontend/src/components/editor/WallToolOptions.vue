@@ -110,6 +110,10 @@ function applyCustom(): void {
       <h3 class="text-ink mb-2 text-xs font-semibold">Reference side</h3>
       <WallReferenceControl :reference="reference" @set-reference="emit('set-reference', $event)" />
       <p class="text-ink-faint mt-1.5 text-xs">Tab cycles the side while drawing.</p>
+      <p class="text-ink-faint mt-1.5 text-xs">
+        Starting on a wall: type the offset its chip should read, then Enter. Tab picks the chip, A
+        measures from the reference line or far face.
+      </p>
     </div>
   </section>
 </template>
