@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { Trash2 } from 'lucide-vue-next'
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
+import { MAX_LABEL_SIZE_IN, MIN_LABEL_SIZE_IN, parseLabelSize } from '@/engine/labelSize'
 import type { Label } from '@/types/plan'
+import { formatInches, parseFeetInches } from '@/utils/units'
 
 /** Font size presets in inches of plan space (spec S7). */
 const SIZE_PRESETS_IN = [6, 8, 12]
 /** Quick rotation presets in degrees: horizontal and vertical (spec S7). */
 const ROTATION_PRESETS_DEG = [0, 90]
+const SIZE_TOLERANCE_IN = 1e-9
+const SIZE_DECIMALS = 3
 
 const props = defineProps<{
   label: Label
@@ -25,6 +29,52 @@ const textInput = ref<HTMLInputElement | null>(null)
 const textDraft = ref(props.label.text)
 const rotationDraft = ref('')
 const rotationError = ref(false)
+
+const isCustomSize = computed(() => !SIZE_PRESETS_IN.some(isCurrentSize))
+/** What the custom field reads at rest: the size itself, unless a preset already shows it. */
+const restingSizeText = computed(() => (isCustomSize.value ? sizeText(props.label.size_in) : ''))
+const sizeDraft = ref(restingSizeText.value)
+const sizeError = ref(false)
+const sizeFieldClasses = computed(() => {
+  if (sizeError.value) return 'border-danger'
+  return isCustomSize.value ? 'border-accent bg-accent-soft text-accent' : 'border-line'
+})
+
+function isCurrentSize(sizeIn: number): boolean {
+  return Math.abs(sizeIn - props.label.size_in) < SIZE_TOLERANCE_IN
+}
+
+/** The size as a fraction of an inch when that is exact, as a decimal otherwise. */
+function sizeText(sizeIn: number): string {
+  const fraction = formatInches(sizeIn)
+  return parseFeetInches(fraction) === sizeIn
+    ? fraction
+    : `${Number(sizeIn.toFixed(SIZE_DECIMALS))}"`
+}
+
+function resetSizeDraft(): void {
+  sizeDraft.value = restingSizeText.value
+  sizeError.value = false
+}
+
+function setSize(sizeIn: number): void {
+  resetSizeDraft()
+  if (!isCurrentSize(sizeIn)) update({ size_in: sizeIn })
+}
+
+function applyCustomSize(): void {
+  const text = sizeDraft.value.trim()
+  if (text === '' || text === restingSizeText.value) {
+    resetSizeDraft()
+    return
+  }
+  const sizeIn = parseLabelSize(text)
+  if (sizeIn === null) {
+    sizeError.value = true
+    return
+  }
+  setSize(sizeIn)
+}
 
 function update(patch: Partial<Label>): void {
   emit('update-label', { ...props.label, ...patch })
@@ -62,6 +112,8 @@ watch(
     }
   },
 )
+
+watch([() => props.label.id, () => props.label.size_in], resetSizeDraft)
 
 watch(
   () => props.label.text,
@@ -105,18 +157,39 @@ onMounted(() => {
           v-for="preset in SIZE_PRESETS_IN"
           :key="preset"
           type="button"
-          :aria-pressed="preset === label.size_in"
+          :aria-pressed="isCurrentSize(preset)"
           class="rounded-md border px-2 py-1 transition-colors"
           :class="
-            preset === label.size_in
+            isCurrentSize(preset)
               ? 'border-accent bg-accent-soft text-accent'
               : 'border-line text-ink-muted hover:text-ink'
           "
-          @click="update({ size_in: preset })"
+          @click="setSize(preset)"
         >
           {{ preset }}"
         </button>
       </div>
+      <label class="mt-2 block">
+        <span class="text-ink-muted">Custom</span>
+        <input
+          v-model="sizeDraft"
+          type="text"
+          :placeholder="sizeText(label.size_in)"
+          class="focus:border-accent mt-1 w-full rounded-md border px-2 py-1 outline-none"
+          :class="sizeFieldClasses"
+          :aria-invalid="sizeError"
+          aria-label="Custom label size in inches"
+          @keydown.enter.prevent="applyCustomSize"
+          @blur="applyCustomSize"
+        />
+      </label>
+      <p
+        v-if="sizeError"
+        role="alert"
+        class="bg-danger-soft text-danger mt-1.5 rounded-md px-2 py-1.5 leading-snug"
+      >
+        Enter a size from {{ MIN_LABEL_SIZE_IN }}" to {{ MAX_LABEL_SIZE_IN }}", like 10 or 4 1/2.
+      </p>
     </div>
 
     <div>
