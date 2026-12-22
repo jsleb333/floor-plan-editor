@@ -198,7 +198,8 @@ and limits: [PLAN_ENGINE_CLI.md](PLAN_ENGINE_CLI.md). Run it from `frontend/`;
    the type to the catalog default. Without `fromLoadW`, the second command
    replaces every other load of the type, including those set by hand.
 4. **Check it.** `render <plan> --out plan.png` draws the editor's SVG export
-   (`.svg` writes it as is).
+   (`.svg` writes it as is). `--no-structure`, `--no-devices` and `--no-legend`
+   each leave that part out; wires stay without the devices.
 
 Every edit takes `--dry-run` (report, save nothing) and `--inverse-out
 <file>` (write the batch that undoes it, applied with `apply`; it carries its

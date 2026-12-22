@@ -54,6 +54,20 @@ describe('plan render', () => {
     )
   })
 
+  it.each([
+    ['--no-structure', { includeStructure: false }],
+    ['--no-devices', { includeDevices: false }],
+  ])('leaves a layer out on request: %s', async (flag, options) => {
+    const target = path.join(directory, 'room.svg')
+
+    const outcome = await runCli(['render', planFile, '--out', target, flag])
+
+    expect(outcome.status).toBe(0)
+    expect(await readFile(target, 'utf-8')).toBe(
+      buildPlanSvg(labelledRoom(), { includeLegend: true, ...options }),
+    )
+  })
+
   it('rasterises a PNG at the requested width', async () => {
     const target = path.join(directory, 'room.png')
 

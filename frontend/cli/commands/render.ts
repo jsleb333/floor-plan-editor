@@ -30,7 +30,7 @@ export async function renderPlan(context: CommandContext): Promise<number> {
   const [planRef] = context.positionals
   if (!planRef || context.out === null) {
     throw new CliError(
-      'Usage: plan render <plan> --out <file.png | file.svg> [--width <px>] [--no-legend]',
+      'Usage: plan render <plan> --out <file.png | file.svg> [--width <px>] [--no-structure] [--no-devices] [--no-legend]',
     )
   }
   const target = path.resolve(context.out)
@@ -43,7 +43,11 @@ export async function renderPlan(context: CommandContext): Promise<number> {
     throw new CliError(`--width must be a whole number of pixels from 1 to ${MAX_RENDER_WIDTH_PX}.`)
   }
   const plan = await storeFor(planRef).load(planRef)
-  const svg = buildPlanSvg(plan.document, { includeLegend: context.values.legend !== false })
+  const svg = buildPlanSvg(plan.document, {
+    includeStructure: context.values.structure !== false,
+    includeDevices: context.values.devices !== false,
+    includeLegend: context.values.legend !== false,
+  })
   let size: string
   if (extension === '.svg') {
     await writeFile(target, svg, 'utf-8')

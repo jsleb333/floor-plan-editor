@@ -36,6 +36,8 @@ Reading:
                                       the editor runs.
   render <plan> --out <file>          The editor's export as .svg, or as .png.
       --width <px>                    PNG width (default ${DEFAULT_RENDER_WIDTH_PX}).
+      --no-structure                  Leave the walls, openings and stairs out.
+      --no-devices                    Leave the devices out; wires stay.
       --no-legend                     Leave the legend out.
 
 Editing (each is one transaction under the editor's rules, then saved):
@@ -144,6 +146,8 @@ export async function run(argv: readonly string[], io: CliIo): Promise<number> {
         'dry-run': { type: 'boolean', default: false },
         force: { type: 'boolean', default: false },
         closed: { type: 'boolean', default: false },
+        structure: { type: 'boolean', default: true },
+        devices: { type: 'boolean', default: true },
         legend: { type: 'boolean', default: true },
         help: { type: 'boolean', default: false },
         api: { type: 'string', default: DEFAULT_API_URL },
