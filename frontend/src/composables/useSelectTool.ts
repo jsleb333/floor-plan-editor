@@ -40,6 +40,7 @@ import {
   hostOffsetChips,
   hostOffsetGaps,
   hostOffsetT,
+  isFoldedRing,
   labelBounds,
   lineIntersection,
   nextDimensionAnchor,
@@ -415,12 +416,48 @@ function pointerAngleDeg(centre: Point, point: Point): number {
   return (Math.atan2(point.y - centre.y, point.x - centre.x) * 180) / Math.PI
 }
 
-/** Segment indices adjacent to (touching) a vertex, respecting closed-loop wrap. */
+/**
+ * The vertices of a wall that take a handle: all of them, but for a wall ending
+ * where it starts, whose two ends are one corner and share the first one's
+ * handle (spec S3).
+ */
+function handleVertices(wall: Wall): Point[] {
+  return isFoldedRing(wall) ? wall.vertices.slice(0, -1) : wall.vertices
+}
+
+/** The wall with the vertex of a handle moved, and the other end with it when they share one. */
+function withHandleAt(wall: Wall, vertexIndex: number, position: Point): Wall {
+  const last = wall.vertices.length - 1
+  const bothEnds = isFoldedRing(wall) && vertexIndex === 0
+  return {
+    ...wall,
+    vertices: wall.vertices.map((vertex, index) =>
+      index === vertexIndex || (bothEnds && index === last) ? { ...position } : { ...vertex },
+    ),
+  }
+}
+
+/** The vertices before and after the one of a handle; `null` past the end of an open wall. */
+function handleNeighbours(
+  wall: Wall,
+  vertexIndex: number,
+): { prev: Point | null; next: Point | null } {
+  const ring = wall.closed || isFoldedRing(wall)
+  const vertices = handleVertices(wall)
+  const n = vertices.length
+  return {
+    prev: vertexIndex > 0 || ring ? vertices[(vertexIndex - 1 + n) % n] : null,
+    next: vertexIndex < n - 1 || ring ? vertices[(vertexIndex + 1) % n] : null,
+  }
+}
+
+/** Segment indices adjacent to (touching) a vertex handle, respecting the wrap of a ring. */
 function segmentsAtVertex(wall: Wall, vertexIndex: number): number[] {
   const n = wall.vertices.length
   const segmentCount = wall.closed ? n : n - 1
   const result: number[] = []
-  const before = wall.closed ? (vertexIndex - 1 + segmentCount) % segmentCount : vertexIndex - 1
+  const ring = wall.closed || isFoldedRing(wall)
+  const before = ring ? (vertexIndex - 1 + segmentCount) % segmentCount : vertexIndex - 1
   if (before >= 0 && before < segmentCount) result.push(before)
   if (vertexIndex < segmentCount) result.push(vertexIndex)
   return [...new Set(result)]
@@ -765,13 +802,13 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     let bestDistance = Infinity
     for (const wall of walls.value) {
       if (!store.selectedWallIds.has(wall.id)) continue
-      for (let i = 0; i < wall.vertices.length; i++) {
-        const gap = distance(point, wall.vertices[i])
+      handleVertices(wall).forEach((vertex, vertexIndex) => {
+        const gap = distance(point, vertex)
         if (gap <= radius && gap < bestDistance) {
-          best = { wallId: wall.id, vertexIndex: i }
+          best = { wallId: wall.id, vertexIndex }
           bestDistance = gap
         }
-      }
+      })
     }
     return best
   }
@@ -1404,25 +1441,18 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     world: Point,
   ): void {
     const original = current.original
-    const n = original.vertices.length
     let position: Point
     if (altHeld.value || !snapSettings.angle.value) {
       position = snapping.resolve(world, null, false).point
     } else {
-      const prev =
-        current.vertexIndex > 0 || original.closed
-          ? original.vertices[(current.vertexIndex - 1 + n) % n]
-          : null
-      const next =
-        current.vertexIndex < n - 1 || original.closed
-          ? original.vertices[(current.vertexIndex + 1) % n]
-          : null
+      const { prev, next } = handleNeighbours(original, current.vertexIndex)
       position = constrainedVertexPosition(prev, next, world)
     }
-    const vertices = original.vertices.map((v, index) =>
-      index === current.vertexIndex ? position : { ...v },
-    )
-    store.mutate({ type: 'updateWall', wallId: original.id, wall: { ...original, vertices } })
+    store.mutate({
+      type: 'updateWall',
+      wallId: original.id,
+      wall: withHandleAt(original, current.vertexIndex, position),
+    })
   }
 
   function applySegmentOffset(
@@ -1746,10 +1776,11 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     if (t <= 0 || t >= distance(a, b)) return
     const u = normalize(sub(b, a))
     const position = add(add(a, scale(u, t)), scale(perpendicular(u), offsetIn))
-    const vertices = host.wall.vertices.map((vertex, index) =>
-      index === current.vertexIndex ? position : { ...vertex },
-    )
-    store.mutate({ type: 'updateWall', wallId: host.wall.id, wall: { ...host.wall, vertices } })
+    store.mutate({
+      type: 'updateWall',
+      wallId: host.wall.id,
+      wall: withHandleAt(host.wall, current.vertexIndex, position),
+    })
     store.commitTransaction()
     state.value = { mode: 'idle' }
   }
@@ -1952,7 +1983,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     const handles: SelectToolPreview['handles'] = []
     for (const wall of walls.value) {
       if (!store.selectedWallIds.has(wall.id)) continue
-      wall.vertices.forEach((point, vertexIndex) => {
+      handleVertices(wall).forEach((point, vertexIndex) => {
         handles.push({ wallId: wall.id, vertexIndex, point })
       })
     }

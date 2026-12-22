@@ -33,6 +33,7 @@ import {
   endKey,
   flushJointId,
   isEndRef,
+  isFoldedRing,
   lineIntersection,
   normalize,
   perpendicular,
@@ -110,8 +111,7 @@ interface SplitLocation {
  * thickness, reference side, colour and the locks of the segments they hold (a
  * locked segment cut in two leaves both halves locked). A closed wall becomes
  * ONE open wall that starts and ends at the split point: it still draws as a
- * ring, since its ends coincide, but those ends can now be moved apart or split
- * again. Openings and devices move to the piece and segment that contain them
+ * ring, since its ends coincide, and a second split leaves two walls. Openings and devices move to the piece and segment that contain them
  * (spec §4.2), relations, guides and dimension anchors naming the wall to the
  * piece that holds their end, vertex or segment, and wires follow their devices
  * on their own.
@@ -146,7 +146,7 @@ export function planSplitWall(document: PlanDocument, command: SplitWallCommand)
   const cutThrough = straddledAttachment(document, wall, location)
   if (cutThrough) return refuse(`The cut goes through ${cutThrough}.`)
 
-  const folded = isFolded(wall)
+  const folded = isFoldedRing(wall)
   if (!wall.closed) {
     const meetingPoints = folded ? [vertices[k], vertices[0]] : [vertices[k]]
     if (meetingPoints.some((point) => anotherWallEndsAt(document, wall.id, point))) {
@@ -825,19 +825,9 @@ function distanceAlong(wall: Wall, segment: number, point: Point): number {
   return projectPointOnSegment(point, span.a, span.b).tRaw * span.lengthIn
 }
 
-/** An open wall whose last vertex returns to its first: the geometry folds it into a ring. */
-function isFolded(wall: Wall): boolean {
-  const vertices = wall.vertices
-  return (
-    !wall.closed &&
-    vertices.length >= 3 &&
-    distance(vertices[0], vertices[vertices.length - 1]) <= EPSILON
-  )
-}
-
 /** A wall with no free ends: closed, or folded back onto its start. */
 function isRingLike(wall: Wall): boolean {
-  return wall.closed || isFolded(wall)
+  return wall.closed || isFoldedRing(wall)
 }
 
 /** Whether a free end of any other wall lies at `point`, so a derived corner would claim it. */

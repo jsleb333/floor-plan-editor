@@ -149,6 +149,19 @@ export function wallSpine(input: WallGeometryInput): WallSpine {
   return { points, closed }
 }
 
+/**
+ * An open wall whose last vertex returns to its first, as splitting a closed
+ * wall leaves it: {@link wallSpine} folds it into a ring, so it draws closed.
+ */
+export function isFoldedRing(wall: { vertices: readonly Point[]; closed: boolean }): boolean {
+  const { vertices, closed } = wall
+  return (
+    !closed &&
+    vertices.length >= 3 &&
+    distance(vertices[0], vertices[vertices.length - 1]) <= EPSILON
+  )
+}
+
 /** Signed offsets `[leftFace, rightFace]` from the reference line (positive = left of travel). */
 export function wallFaceOffsets(reference: WallReference, thickness: number): [number, number] {
   switch (reference) {

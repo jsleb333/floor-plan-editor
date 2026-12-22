@@ -53,6 +53,7 @@ export {
   type AnchorAlignment,
 } from './anchorAlignment'
 export {
+  isFoldedRing,
   offsetPolyline,
   wallFaceOffsets,
   wallFacePolylines,

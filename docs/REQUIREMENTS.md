@@ -288,7 +288,10 @@ follow their devices; only interior control points are absolute.
   dimension measured to it, an element clamped there). **Vertex drag preserves angles by default**: candidate
   positions are constrained so both adjacent segments stay on allowed
   0°/45°/90° directions (the vertex snaps to intersections of allowed
-  direction lines through its neighbours); hold **Alt** to drag freely.
+  direction lines through its neighbours); hold **Alt** to drag freely. A wall
+  that ends where it starts, as splitting a closed wall leaves it, has one
+  handle on that corner, which moves both ends as if the wall were closed; it
+  does not move while the segment on either side of it is locked.
   **Segment drag** translates a wall segment parallel to itself, stretching
   the two adjacent segments while keeping their directions — the primary way
   to resize a room without breaking its right angles.

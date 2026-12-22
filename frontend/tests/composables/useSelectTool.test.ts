@@ -384,6 +384,123 @@ describe('useSelectTool', () => {
     expect(store.canUndo).toBe(false)
   })
 
+  describe('the corner where a wall starts and ends (spec S3)', () => {
+    /** A 120 x 80 room as splitting a closed wall at (120, 80) leaves it. */
+    function openedRoom(overrides: Partial<Wall> = {}): Wall {
+      return makeWall({
+        id: 'room',
+        vertices: [
+          { x: 120, y: 80 },
+          { x: 0, y: 80 },
+          { x: 0, y: 0 },
+          { x: 120, y: 0 },
+          { x: 120, y: 80 },
+        ],
+        ...overrides,
+      })
+    }
+
+    function drag(tool: UseSelectToolReturn, from: Point, to: Point): void {
+      tool.onPointerDown(from, NO_MODIFIERS)
+      tool.onPointerMove(to)
+      tool.onPointerUp(to)
+    }
+
+    it('shows one handle there, and one on every other vertex', async () => {
+      const { store, tool } = await setup([openedRoom()])
+      store.select([{ kind: 'wall', id: 'room' }])
+
+      expect(tool.preview.value.handles.map((handle) => handle.point)).toEqual(
+        openedRoom().vertices.slice(0, 4),
+      )
+    })
+
+    it('moves both ends as a closed wall would move the corner, in one undo step', async () => {
+      const { store, tool } = await setup([
+        openedRoom(),
+        makeWall({
+          id: 'closed',
+          closed: true,
+          vertices: openedRoom()
+            .vertices.slice(0, 4)
+            .map(({ x, y }) => ({ x: x + 500, y })),
+        }),
+      ])
+
+      store.select([{ kind: 'wall', id: 'closed' }])
+      drag(tool, { x: 620, y: 80 }, { x: 618, y: 198 })
+      const closedCorner = store.document?.walls[1].vertices[0] ?? { x: 0, y: 0 }
+      expect(closedCorner).not.toEqual({ x: 620, y: 80 })
+      store.undo()
+
+      store.select([{ kind: 'wall', id: 'room' }])
+      drag(tool, { x: 120, y: 80 }, { x: 118, y: 198 })
+      const { vertices } = store.document?.walls[0] ?? openedRoom()
+      expect(vertices[0].x).toBeCloseTo(closedCorner.x - 500, 9)
+      expect(vertices[0].y).toBeCloseTo(closedCorner.y, 9)
+      expect(vertices[4]).toEqual(vertices[0])
+      expect(vertices.slice(1, 4)).toEqual(openedRoom().vertices.slice(1, 4))
+
+      store.undo()
+      expect(store.document?.walls[0].vertices).toEqual(openedRoom().vertices)
+      expect(store.canUndo).toBe(false)
+    })
+
+    it.each([0, 3])('refuses the drag when segment %i, on either side, is locked', async (lock) => {
+      const { store, tool } = await setup([openedRoom({ locked_segments: [lock] })])
+      store.select([{ kind: 'wall', id: 'room' }])
+
+      drag(tool, { x: 120, y: 80 }, { x: 118, y: 118 })
+
+      expect(store.document?.walls[0].vertices).toEqual(openedRoom().vertices)
+      expect(tool.preview.value.lockFlash).not.toBeNull()
+    })
+
+    it('places both ends at an offset typed along a wall the corner stands on', async () => {
+      const { store, tool } = await setup([
+        openedRoom(),
+        makeWall({
+          id: 'host',
+          thickness_in: 6,
+          vertices: [
+            { x: -100, y: 83 },
+            { x: 300, y: 83 },
+          ],
+        }),
+      ])
+      store.select([{ kind: 'wall', id: 'room' }])
+
+      tool.onPointerDown({ x: 120, y: 80 }, NO_MODIFIERS)
+      tool.onPointerMove({ x: 125, y: 80 })
+      for (const key of ['6', '0', 'Enter']) tool.handleKey(key)
+
+      const { vertices } = store.document?.walls[0] ?? openedRoom()
+      expect(vertices[0]).not.toEqual({ x: 120, y: 80 })
+      expect(vertices[0].y).toBeCloseTo(80, 9)
+      expect(vertices[4]).toEqual(vertices[0])
+    })
+
+    it('matches two walls meeting at a corner, where dragging one end brings the other', async () => {
+      const { vertices } = openedRoom()
+      const { store, tool } = await setupDocument({
+        walls: [
+          makeWall({ id: 'a', vertices: vertices.slice(0, 3) }),
+          makeWall({ id: 'b', vertices: vertices.slice(2) }),
+        ],
+      })
+      store.select([
+        { kind: 'wall', id: 'a' },
+        { kind: 'wall', id: 'b' },
+      ])
+
+      drag(tool, { x: 120, y: 80 }, { x: 118, y: 118 })
+
+      const [a, b] = store.document?.walls ?? []
+      expect(a.vertices[0]).not.toEqual({ x: 120, y: 80 })
+      expect(b.vertices[2]).toEqual(a.vertices[0])
+    })
+  })
+
   it('shows temporary dimension chips during a segment drag and applies a typed exact gap', async () => {
     const walls = [
       makeWall({ id: 'a' }),

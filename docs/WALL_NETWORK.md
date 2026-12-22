@@ -452,9 +452,10 @@ inserted there; `t` at either end is that end's vertex).
   leaves both halves locked.
 - A **closed** wall becomes ONE open wall, same id, starting and ending at the
   split point. Its ends coincide, so `wallSpine` still folds it into a ring and
-  it draws exactly as before; what changes is that those ends are now vertices
-  of their own, which a vertex drag can pull apart and a second split turns into
-  two walls with a corner at each meeting point. Two walls from one click would
+  it draws exactly as before; what changes is that a second split turns it into
+  two walls with a corner at each meeting point. No joint relates a wall's own
+  two ends (§9), so the select tool keeps them together itself: they share one
+  vertex handle, which moves both (spec S3). Two walls from one click would
   need a second cut point the user never gave.
 - Openings and devices move to the piece and segment that contain their drawn
   position (`t` clamped as drawn, then re-measured from the new segment start).
