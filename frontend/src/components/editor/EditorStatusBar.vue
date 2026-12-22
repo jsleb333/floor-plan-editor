@@ -30,6 +30,8 @@ const props = defineProps<{
   wallReference: WallReference | null
   /** Exact-input buffer echo (spec S2); hidden when empty. */
   inputBuffer: string
+  /** What the typed value is, e.g. "Typed length" or "Typed offset" (spec S2a). */
+  inputLabel: string
   /** Transient quiet notice (spec §6.2, e.g. the S1d preset switch); null hides it. */
   notice: string | null
   /** Active circuit name shown while the wire tool is active; null hides it (spec §6.1). */
@@ -138,7 +140,7 @@ const clampedLabel = computed(() =>
       ref: <span class="text-ink">{{ REFERENCE_LABELS[wallReference] }}</span>
     </span>
 
-    <span v-if="inputBuffer" class="text-ink tabular-nums" aria-label="Typed length">
+    <span v-if="inputBuffer" class="text-ink tabular-nums" :aria-label="inputLabel">
       {{ inputBuffer }} ⏎
     </span>
 
