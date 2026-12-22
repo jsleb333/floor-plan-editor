@@ -24,7 +24,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G10 | Control-link arcs show on hover, not only on selection | D6 | S | done | With the Select and Device tools, over devices that are drawn |
 | G11 | Exact-length typing on the canvas for a selected segment; a context menu with the segment padlock | S3b | M | done | Clicking a wall makes that segment active; type a length and press Enter. Right-click has lock/unlock segment, lock all, unlock all |
 | G12 | Attachments clamped by a shrunk segment are flagged in a validation list | §4.2 | M | done | Status bar count opens a list in the Structure overview; "Keep here" stores the drawn position. `plan validate` reports the same |
-| G13 | Mitred interior corners of a chain are snap targets | S3a | S | todo | |
+| G13 | Mitred interior corners of a chain are snap targets | S3a | S | done | Both face corners at every bend, and at every vertex of a closed wall; the new wall is joined to the surface it faces |
 | G14 | Inspector progressive disclosure: rarely used fields behind a "More" expander | §6.2 | S | todo | |
 | G15 | Export can leave out structure and devices | X4 | S | todo | |
 | G16 | Inspector editing for dimension endpoints | §5.9 tier 3 | S | todo | |
@@ -43,6 +43,8 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G29 | Host-offset chips at a corner turning away from the measured side can be off by half the host's thickness | S2a | S | todo | |
 | G30 | Devices hidden through their circuit's device toggle can still be clicked and band-selected, and keep their control-link arcs when selected. `isDeviceHiddenByCircuits` already holds the rule | C6, E7 | S | todo | |
 | G31 | Splitting a wall, reversing one in a join, or changing a clamped opening's width stores the clamped position silently, so the original is lost without a list entry | §4.2 | S | todo | |
+| G32 | A wall started or ended on the mitred corner between two separate walls is usually left unattached; it records a relation only when square to the mitre line | S3a | S | todo | |
+| G33 | Outer bend corners can't anchor dimensions, and inner ones anchor by distance along the segment, so a thickness change shifts them off the corner. Needs a new anchor kind (schema change) | S8 | M | todo | |
 
 ## Decisions
 
@@ -68,6 +70,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-22 · **G13 done.** Walls, dimensions and the tape land exactly on the corners where a wall bends. A wall ending there is joined to whichever surface it faces most squarely, and follows that surface, not the corner. A wall end already joined near a bend no longer gains a second joint on the other segment, which could tilt it. Left over: untested in a browser; at an outer corner, thinning the host can leave a gap; vertex drags still don't snap to corners; follow-ups logged as G32 and G33.
 - 2026-12-22 · **G12 done.** Doors, windows, wall devices and dimension ends that no longer fit where they were placed are counted in the status bar and listed, worked out from the plan with nothing stored. Clicking an entry selects it and pans to it. Lengthening the wall or moving the element clears it. Left over: untested in a browser; walls are named by thickness and segment, so similar walls read alike; a baseboard that only overhangs the end isn't listed; silent clamps logged as G31.
 - 2026-12-22 · **G11 done.** With the Select tool, a length typed after clicking a wall segment sets it exactly; refusals and blocking locks show the same way as from the Inspector. Right-clicking a wall opens the lock menu. A held Backspace no longer deletes the selection. Left over: untested in a browser (highlight, text placement, menu near window edges); lengths typed on walls joined to other walls have no test; the menu can't be opened from the keyboard.
 - 2026-12-21 · **G10 done.** Hovering a linked switch or target shows its control-link arcs, with the Select and Device tools and not during a drag. Left over: untested in a browser; frame rate not measured; where a label or opening lies over a device, hovering shows the device's arcs though a click picks the other element.
