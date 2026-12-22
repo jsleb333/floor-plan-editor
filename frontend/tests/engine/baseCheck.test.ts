@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { checkAgainstBase } from '@/engine/baseCheck'
 import type { BaseCheck } from '@/engine/baseCheck'
 import type { EditorCommand } from '@/engine/commands'
-import { applyBatch } from '@/engine/planEngine'
+import { applyBatch, replayCommands } from '@/engine/planEngine'
 import type { PlanDocument } from '@/types/plan'
 
 import { makeDevice, makeDocument, makeLabel, makeWall } from '../helpers/planFactory'
@@ -139,5 +139,25 @@ describe('checkAgainstBase', () => {
     expect(check(room(), current, [presets]).conflicts).toEqual([
       { part: 'thickness_presets_in', id: null, change: 'edited' },
     ])
+  })
+
+  it('refuses a replayed default load that would change a device placed since the base', () => {
+    const base: PlanDocument = { ...room(), catalog_defaults: { outlet: 100 } }
+    const current: PlanDocument = {
+      ...base,
+      devices: [...base.devices, makeDevice({ id: 'added', load_w: null })],
+    }
+    const undo: EditorCommand[] = [
+      { type: 'setDeviceDefaultLoad', deviceType: 'outlet', loadW: null },
+    ]
+
+    const { conflicts } = checkAgainstBase({
+      base,
+      baseResult: replayCommands(base, undo).document,
+      current,
+      currentResult: replayCommands(current, undo).document,
+    })
+
+    expect(conflicts).toEqual([{ part: 'devices', id: 'added', change: 'added' }])
   })
 })

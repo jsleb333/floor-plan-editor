@@ -1,3 +1,4 @@
+import { effectiveDeviceLoad } from '@/devices/catalog'
 import { readPlanDocument } from '@/schema/planDocumentSchema'
 import type { PlanDocument } from '@/types/plan'
 
@@ -76,7 +77,8 @@ interface Entry {
  * the base:
  *
  * - it edits whatever the batch changes, cascades included, applied to either
- *   document: a removed wall also takes the devices added on it since;
+ *   document: a removed wall also takes the devices added on it since, and a
+ *   replayed default load reaches the devices that follow it;
  * - it builds on the elements those name (the wall a device sits on, the
  *   devices a wire joins, the circuit it belongs to).
  *
@@ -88,7 +90,12 @@ export function checkAgainstBase(runs: BaseCheckRuns): BaseCheck {
   const current = entriesOf(runs.current)
   const versions = [base, entriesOf(runs.baseResult), current, entriesOf(runs.currentResult)]
 
-  const touched = new Set([...changedKeys(base, versions[1]), ...changedKeys(current, versions[3])])
+  const touched = new Set([
+    ...changedKeys(base, versions[1]),
+    ...changedKeys(current, versions[3]),
+    ...devicesWithNewLoad(runs.base, runs.baseResult),
+    ...devicesWithNewLoad(runs.current, runs.currentResult),
+  ])
   const keysById = new Map<string, string[]>()
   for (const version of versions) {
     for (const [key, entry] of version) {
@@ -153,6 +160,28 @@ function entriesOf(document: PlanDocument): Map<string, Entry> {
 function changedKeys(before: Map<string, Entry>, after: Map<string, Entry>): string[] {
   const keys = new Set([...before.keys(), ...after.keys()])
   return [...keys].filter((key) => !valuesEqual(before.get(key)?.value, after.get(key)?.value))
+}
+
+/**
+ * Keys of the devices whose load differs between the two documents, whether
+ * their own load changed or the plan default they follow did (spec §5.9 tier 2).
+ */
+function devicesWithNewLoad(before: PlanDocument, after: PlanDocument): string[] {
+  const loadsBefore = new Map(
+    before.devices.map((device) => [
+      device.id,
+      effectiveDeviceLoad(device, before.catalog_defaults),
+    ]),
+  )
+  return after.devices
+    .filter((device) => {
+      const loadBefore = loadsBefore.get(device.id)
+      return (
+        loadBefore !== undefined &&
+        loadBefore !== effectiveDeviceLoad(device, after.catalog_defaults)
+      )
+    })
+    .map((device) => `devices/${device.id}`)
 }
 
 function stringsIn(value: unknown): string[] {

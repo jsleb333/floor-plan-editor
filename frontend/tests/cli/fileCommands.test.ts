@@ -487,6 +487,54 @@ describe('plan CLI on a plan file', () => {
       expect(undone.stderr).toContain('devices outlet: edited since the base')
       expect(doubled.stderr).toContain('carries its own base; leave out --base')
     })
+
+    it('changes a default load without changing the circuit, and undoes it exactly', async () => {
+      const before = await readPlanFileDocument(planFile)
+      const base = await saveBase()
+      const batch = await writeBatch('default.json', [
+        { type: 'setDeviceDefaultLoad', deviceType: 'outlet', loadW: 100 },
+      ])
+      const inverse = path.join(directory, 'undo.json')
+
+      const outcome = await runCli([
+        ...['apply', planFile, batch, '--base', base],
+        ...['--inverse-out', inverse],
+      ])
+
+      expect(outcome.stdout).toContain('setDeviceDefaultLoad outlet 100 W')
+      expect((await readPlanFileDocument(planFile)).catalog_defaults).toEqual({ outlet: 100 })
+      expect((await runCli(['show', planFile])).stdout).toContain('load 180 W')
+
+      expect((await runCli(['apply', planFile, inverse])).status).toBe(0)
+      expect(await readPlanFileDocument(planFile)).toEqual(before)
+    })
+
+    it('applies a default load to the existing devices when asked', async () => {
+      const batch = await writeBatch('default.json', [
+        { type: 'setDeviceDefaultLoad', deviceType: 'outlet', loadW: 100 },
+        { type: 'applyDeviceDefaultLoad', deviceType: 'outlet', fromLoadW: 180 },
+      ])
+
+      await runCli(['apply', planFile, batch, '--base', await saveBase()])
+
+      expect((await runCli(['show', planFile])).stdout).toContain('load 100 W')
+    })
+
+    it.each([-5, '100', undefined])(
+      'rejects %j as a default load, and an unknown type',
+      async (loadW) => {
+        const batch = await writeBatch('bad.json', [
+          { type: 'setDeviceDefaultLoad', deviceType: 'outlet', loadW },
+          { type: 'setDeviceDefaultLoad', deviceType: 'toaster', loadW: 100 },
+        ])
+
+        const outcome = await runCli(['apply', planFile, batch, '--force'])
+
+        expect(outcome.status).toBe(1)
+        expect(outcome.stderr).toContain('commands.0.loadW')
+        expect(outcome.stderr).toContain('commands.1.deviceType')
+      },
+    )
   })
 
   it('explains an unreadable plan file', async () => {
