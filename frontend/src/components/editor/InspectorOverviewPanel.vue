@@ -2,6 +2,7 @@
 import { Download, Eye, EyeOff, Lock, LockOpen } from 'lucide-vue-next'
 import { computed } from 'vue'
 
+import AppPreferencesPanel from '@/components/editor/AppPreferencesPanel.vue'
 import PlanSettingsPanel from '@/components/editor/PlanSettingsPanel.vue'
 import { useEditorStore } from '@/stores/editor'
 import { useLayersStore } from '@/stores/layers'
@@ -123,6 +124,8 @@ function toggleUnderlay(): void {
         device visibility lives on each circuit's row, in Electrical mode.
       </p>
     </section>
+
+    <AppPreferencesPanel class="border-line border-t pt-4" />
 
     <button
       type="button"

@@ -20,6 +20,7 @@ function mountPanel(underlay: Underlay | null = null): VueWrapper {
 
 describe('InspectorOverviewPanel', () => {
   beforeEach(() => {
+    window.localStorage.clear()
     setActivePinia(createPinia())
   })
 
@@ -33,6 +34,17 @@ describe('InspectorOverviewPanel', () => {
       expect(wrapper.find(`[aria-label="${label}"]`).exists()).toBe(true)
     }
     expect(wrapper.find('[aria-label="Export plan"]').exists()).toBe(true)
+  })
+
+  it('edits the app preferences, which a plan without its own precision follows', async () => {
+    const wrapper = mountPanel()
+    await wrapper.setProps({ displayPrecisionIn: null })
+
+    await wrapper.get('select[aria-label="Default display precision"]').setValue('0.5')
+
+    const planSelect = wrapper.get<HTMLSelectElement>('select[aria-label="Display precision"]')
+    expect(planSelect.element.selectedOptions[0].textContent).toContain('App preference (1/2")')
+    expect(wrapper.emitted('set-display-precision')).toBeUndefined()
   })
 
   it('keeps the wall thickness presets out — they belong to the Structure home', () => {
