@@ -128,7 +128,10 @@ describe('cornerHostSegment', () => {
     ['outer corner, back through the body', 'left', { x: -1, y: 1 }],
     ['outer corner, along the top face', 'left', { x: -1, y: 0 }],
     ['inner corner, out through the body', 'right', { x: 1, y: -1 }],
-  ] as const)('names no segment when the wall leaves neither face: %s', (_name, side, direction) => {
-    expect(cornerHostSegment(BEND, { side, segments: [0, 1] }, direction)).toBeNull()
-  })
+  ] as const)(
+    'names no segment when the wall leaves neither face: %s',
+    (_name, side, direction) => {
+      expect(cornerHostSegment(BEND, { side, segments: [0, 1] }, direction)).toBeNull()
+    },
+  )
 })
