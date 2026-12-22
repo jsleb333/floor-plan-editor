@@ -994,6 +994,201 @@ describe('applyBatch', () => {
   })
 })
 
+describe('repeated edits of the same walls in one gesture (spec S3)', () => {
+  const wallFrom = (id: string, a: Point, b: Point, overrides: Partial<Wall> = {}): Wall =>
+    makeWall({ id, vertices: [a, b], ...overrides })
+  /** A 100" room of four walls, a partition standing on its top and a shelf standing on the partition. */
+  const room = (overrides: Partial<PlanDocument> = {}): PlanDocument => {
+    const walls = [
+      wallFrom('top', { x: 0, y: 0 }, { x: 100, y: 0 }),
+      wallFrom('right', { x: 100, y: 0 }, { x: 100, y: 100 }),
+      wallFrom('bottom', { x: 100, y: 100 }, { x: 0, y: 100 }),
+      wallFrom('left', { x: 0, y: 100 }, { x: 0, y: 0 }),
+      wallFrom('partition', { x: 40, y: 1.75 }, { x: 40, y: 70 }),
+      wallFrom('shelf', { x: 41.75, y: 30 }, { x: 80, y: 30 }),
+    ]
+    return adoptRelations(
+      makeDocument({ walls, ...overrides }),
+      walls.map((wall) => wall.id),
+    ).document
+  }
+  const wallOf = (document: PlanDocument, id: string): Wall => {
+    const wall = document.walls.find((candidate) => candidate.id === id)
+    if (!wall) throw new Error(`no wall ${id}`)
+    return wall
+  }
+  const shifted = (wall: Wall, { x: dx, y: dy }: Point, only?: number): Wall => ({
+    ...wall,
+    vertices: wall.vertices.map((vertex, index) =>
+      only === undefined || only === index ? { x: vertex.x + dx, y: vertex.y + dy } : vertex,
+    ),
+  })
+  const reshape = (wall: Wall): EditorCommand => ({ type: 'updateWall', wallId: wall.id, wall })
+  const DETOUR: Point[] = [
+    { x: 5, y: 38 },
+    { x: 30, y: -35 },
+    { x: -20, y: 12 },
+  ]
+  const HOME: Point = { x: 0, y: 0 }
+
+  const edits: [string, (document: PlanDocument, delta: Point) => EditorCommand][] = [
+    ['one wall', (document, delta) => reshape(shifted(wallOf(document, 'right'), delta))],
+    [
+      'one end of a wall',
+      (document, delta) => reshape(shifted(wallOf(document, 'right'), delta, 0)),
+    ],
+    [
+      'several walls',
+      (document, delta) => ({
+        type: 'updateWalls',
+        walls: ['right', 'bottom'].map((id) => shifted(wallOf(document, id), delta)),
+      }),
+    ],
+  ]
+
+  it.each(edits)('ends where going straight there does, for %s', (_name, editTo) => {
+    const document = room()
+    const end = { x: 8, y: -14 }
+
+    const straight = applyBatch(document, [editTo(document, end)])
+    const around = applyBatch(
+      document,
+      [...DETOUR, end].map((delta) => editTo(document, delta)),
+    )
+
+    expect(wallOf(straight.document, 'partition')).not.toEqual(wallOf(document, 'partition'))
+    expect(around.document).toEqual(straight.document)
+    expect(revert(around.document, around.applied)).toEqual(document)
+    expect(replayCommands(document, commandsOf(around.applied)).document).toEqual(around.document)
+  })
+
+  it.each(edits)(
+    'leaves everything as it was after going out and back, for %s',
+    (_name, editTo) => {
+      const attachedTo = (id: string) => ({
+        wall_id: id,
+        segment_index: 0,
+        t: 20,
+        side: 'left' as const,
+      })
+      const document = room({
+        devices: [
+          makeDevice({ id: 'a', position: null, attachment: attachedTo('partition') }),
+          makeDevice({ id: 'b', position: null, attachment: attachedTo('shelf') }),
+        ],
+        circuits: [makeCircuit()],
+        wires: [
+          makeWire({ from_device_id: 'a', to_device_id: 'b', control_points: [{ x: 63, y: 7 }] }),
+        ],
+      })
+
+      const { document: after } = applyBatch(
+        document,
+        [...DETOUR, HOME].map((delta) => editTo(document, delta)),
+      )
+
+      expect(after).toEqual(document)
+    },
+  )
+
+  it('adopts nothing for a wall that followed and came back', () => {
+    const start = room()
+    const document = {
+      ...start,
+      joints: start.joints.filter((joint) => !joint.id.includes('shelf')),
+    }
+
+    const { document: after } = applyBatch(
+      document,
+      [...DETOUR, HOME].map((delta) => reshape(shifted(wallOf(document, 'right'), delta))),
+    )
+
+    expect(after.joints).toEqual(document.joints)
+  })
+
+  it('goes on through edits of other kinds of elements, as in a drag of a mixed selection', () => {
+    const device = makeDevice({ id: 'loose', attachment: null, position: { x: 300, y: 0 } })
+    const document = room({ devices: [device] })
+
+    const { document: after } = applyBatch(
+      document,
+      [...DETOUR, HOME].flatMap((delta): EditorCommand[] => [
+        reshape(shifted(wallOf(document, 'right'), delta)),
+        {
+          type: 'updateDevice',
+          deviceId: 'loose',
+          device: { ...device, position: { x: 300 + delta.x, y: delta.y } },
+        },
+      ]),
+    )
+
+    expect(after).toEqual(document)
+  })
+
+  it('leaves locked walls and walls already apart where they are, all along', () => {
+    const start = room()
+    const document = {
+      ...start,
+      walls: start.walls.map((wall) => {
+        if (wall.id === 'bottom') return { ...wall, locked_segments: [0] }
+        return wall.id === 'partition' ? shifted(wall, { x: 0, y: 25 }) : wall
+      }),
+    }
+    const moveRight = (deltas: Point[]): PlanDocument =>
+      applyBatch(
+        document,
+        deltas.map((delta) => reshape(shifted(wallOf(document, 'right'), delta))),
+      ).document
+
+    const after = moveRight([...DETOUR, { x: 8, y: -14 }])
+
+    for (const id of ['bottom', 'partition'])
+      expect(wallOf(after, id)).toEqual(wallOf(document, id))
+    expect(after).toEqual(moveRight([{ x: 8, y: -14 }]))
+    expect(moveRight([...DETOUR, HOME])).toEqual(document)
+  })
+
+  it('starts from where the last edit left the walls once other walls are edited', () => {
+    const document = room()
+    const run = (current: PlanDocument, ...commands: EditorCommand[]): PlanDocument =>
+      commands.reduce((doc, command) => executeCommand(doc, command).document, current)
+    const right = wallOf(document, 'right')
+    const commands = [
+      reshape(shifted(right, { x: 0, y: 30 })),
+      // Aims at a wall the first edit made follow.
+      reshape(wallFrom('partition', { x: 60, y: 19 }, { x: 60, y: 80 })),
+      reshape(shifted(right, { x: 0, y: -10 })),
+    ]
+
+    expect(applyBatch(document, commands).document.walls).toEqual(run(document, ...commands).walls)
+  })
+
+  it.each<[string, EditorCommand]>([
+    [
+      'a split',
+      { type: 'splitWall', wallId: 'top', at: { segment_index: 0, t: 70 }, newWallId: 'top-2' },
+    ],
+    ['a deletion', { type: 'removeWall', wallId: 'left' }],
+    [
+      'an added wall',
+      { type: 'addWall', wall: wallFrom('new', { x: 300, y: 0 }, { x: 400, y: 0 }) },
+    ],
+    ['a change of relations', { type: 'removeJoints', jointIds: ['tee:partition:start>top#0'] }],
+  ])('starts from where %s between two edits left the walls', (_name, between) => {
+    const document = room()
+    const right = wallOf(document, 'right')
+    const first = executeCommand(document, reshape(shifted(right, { x: 0, y: 30 }))).document
+    const middle = executeCommand(first, between).document
+    expect(middle).not.toEqual(first)
+    const last = reshape(shifted(right, { x: 0, y: -10 }))
+
+    const batch = applyBatch(document, [reshape(shifted(right, { x: 0, y: 30 })), between, last])
+
+    expect(batch.document.walls).toEqual(executeCommand(middle, last).document.walls)
+    expect(revert(batch.document, batch.applied)).toEqual(document)
+  })
+})
+
 describe('executeCommand wire curves (spec W3)', () => {
   const CONTROLS: Point[] = [
     { x: 40, y: -18 },

@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { useSelectTool } from '@/composables/useSelectTool'
 import type { UseSelectToolReturn } from '@/composables/useSelectTool'
 import type { SnapSettings } from '@/composables/useSnapping'
+import { adoptRelations } from '@/engine/planEngine'
 import type { SegmentEditRefusal } from '@/engine/wallSegments'
 import { getPlan, savePlanDocument } from '@/persistence/plans'
 import { UNDERLAY_ELEMENT_ID, useEditorStore } from '@/stores/editor'
@@ -1059,6 +1060,107 @@ describe('useSelectTool', () => {
       tool.handleKey('Escape')
 
       expect(store.document).toEqual(before)
+    })
+  })
+
+  describe('drags whose route does not matter (spec S3)', () => {
+    /** A 100" room whose right wall has a bend, and a partition with a wired device on its top wall. */
+    async function setupRoom(): Promise<Awaited<ReturnType<typeof setupDocument>>> {
+      const wallFrom = (id: string, ...vertices: Point[]): Wall => makeWall({ id, vertices })
+      const walls = [
+        wallFrom('top', { x: 0, y: 0 }, { x: 100, y: 0 }),
+        wallFrom('right', { x: 100, y: 0 }, { x: 140, y: 40 }, { x: 140, y: 100 }),
+        wallFrom('bottom', { x: 140, y: 100 }, { x: 0, y: 100 }),
+        wallFrom('left', { x: 0, y: 100 }, { x: 0, y: 0 }),
+        wallFrom('partition', { x: 40, y: 1.75 }, { x: 40, y: 60 }),
+      ]
+      return setupDocument(
+        adoptRelations(
+          makeDocument({
+            walls,
+            devices: [
+              makeDevice({
+                id: 'a',
+                position: null,
+                attachment: { wall_id: 'partition', segment_index: 0, t: 20, side: 'left' },
+              }),
+              makeDevice({ id: 'b', attachment: null, position: { x: 300, y: 50 } }),
+            ],
+            circuits: [makeCircuit()],
+            wires: [
+              makeWire({
+                from_device_id: 'a',
+                to_device_id: 'b',
+                control_points: [{ x: 173, y: 11 }],
+              }),
+            ],
+          }),
+          walls.map((wall) => wall.id),
+        ).document,
+      )
+    }
+
+    const VIA: Point[] = [
+      { x: 3, y: 36 },
+      { x: 28, y: -33 },
+      { x: -30, y: 21 },
+    ]
+    const DRAGS: [string, string[], Point][] = [
+      ['a wall', ['bottom', 'right'], { x: 140, y: 80 }],
+      ['a segment', ['right'], { x: 120, y: 20 }],
+      ['a vertex', ['right'], { x: 100, y: 0 }],
+    ]
+
+    async function dragThrough(
+      selected: readonly string[],
+      from: Point,
+      deltas: readonly Point[],
+    ): Promise<Awaited<ReturnType<typeof setupDocument>> & { before: PlanDocument | null }> {
+      setActivePinia(createPinia())
+      snapSettings = { ...snapSettings, angle: ref(false) }
+      const { store, tool } = await setupRoom()
+      const before = store.document
+      store.select(selected.map((id) => ({ kind: 'wall', id })))
+      tool.onPointerDown(from, NO_MODIFIERS)
+      for (const { x, y } of deltas) tool.onPointerMove({ x: from.x + x, y: from.y + y })
+      return { store, tool, before }
+    }
+
+    it.each(DRAGS)('ends in the same place by any route, dragging %s', async (_name, ids, from) => {
+      const end = { x: 12, y: -17 }
+      const straight = await dragThrough(ids, from, [end])
+      straight.tool.onPointerUp(from)
+      const around = await dragThrough(ids, from, [...VIA, end])
+      around.tool.onPointerUp(from)
+
+      const partition = (document: PlanDocument | null): Wall | undefined =>
+        document?.walls.find((wall) => wall.id === 'partition')
+      expect(partition(straight.store.document)).not.toEqual(partition(straight.before))
+      expect(around.store.document).toEqual(straight.store.document)
+
+      const moved = around.store.document
+      around.store.undo()
+      expect(around.store.document).toEqual(around.before)
+      around.store.redo()
+      expect(around.store.document).toEqual(moved)
+    })
+
+    it.each(DRAGS)('changes nothing going out and back, dragging %s', async (_name, ids, from) => {
+      const { store, tool, before } = await dragThrough(ids, from, [...VIA, { x: 0, y: 0 }])
+      expect(store.document).toEqual(before)
+      tool.onPointerUp(from)
+
+      expect(store.document).toEqual(before)
+    })
+
+    it('puts everything back when Esc cancels after a detour', async () => {
+      const { store, tool, before } = await dragThrough(['right'], { x: 100, y: 0 }, VIA)
+      expect(store.document).not.toEqual(before)
+
+      tool.handleKey('Escape')
+
+      expect(store.document).toEqual(before)
+      expect(store.canUndo).toBe(false)
     })
   })
 

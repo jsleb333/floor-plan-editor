@@ -5,9 +5,17 @@ import { ApiError } from '@/api/client'
 import { getPlan, getPlanRevision, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
 import { useEditorStore } from '@/stores/editor'
 import { usePreferencesStore } from '@/stores/preferences'
-import type { FreeGuide, Joint, PlanDocument, Point, PointGuide, SurfaceGuide } from '@/types/plan'
+import type {
+  FreeGuide,
+  Joint,
+  PlanDocument,
+  Point,
+  PointGuide,
+  SurfaceGuide,
+  Wall,
+} from '@/types/plan'
 import { CIRCUIT_PALETTE } from '@/utils/circuits'
-import { wireEndpoint } from '@/utils/geometry'
+import { deriveJoints, wireEndpoint } from '@/utils/geometry'
 import {
   makeCircuit,
   makeControlLink,
@@ -1411,6 +1419,39 @@ describe('useEditorStore wall joints', () => {
 
     store.undo()
     expect(store.document?.joints).toEqual([])
+    expect(store.canUndo).toBe(false)
+  })
+
+  it('keeps nothing in the undo step of what followed an edit and came back', () => {
+    const store = useEditorStore()
+    const wallFrom = (id: string, a: Point, b: Point): Wall => makeWall({ id, vertices: [a, b] })
+    const top = wallFrom('top', { x: 0, y: 0 }, { x: 100, y: 0 })
+    const right = wallFrom('right', { x: 100, y: 0 }, { x: 100, y: 100 })
+    const attachedTo = (id: string) => ({
+      position: null,
+      attachment: { wall_id: id, segment_index: 0, t: 30, side: 'left' as const },
+    })
+    store.document = makeDocument({
+      walls: [top, right],
+      joints: deriveJoints([top, right]),
+      devices: [
+        makeDevice({ id: 'a', ...attachedTo('top') }),
+        makeDevice({ id: 'b', ...attachedTo('right') }),
+      ],
+      circuits: [makeCircuit()],
+      wires: [makeWire({ from_device_id: 'a', to_device_id: 'b' })],
+    })
+    const before = store.document
+
+    store.beginTransaction()
+    const pulled = wallFrom('right', { x: 90, y: 40 }, { x: 100, y: 100 })
+    store.mutate({ type: 'updateWall', wallId: 'right', wall: pulled })
+    expect(store.document?.walls[0]).not.toEqual(top)
+    expect(store.document?.wires).not.toEqual(before.wires)
+    store.mutate({ type: 'updateWall', wallId: 'right', wall: right })
+    store.commitTransaction()
+
+    expect(store.document).toEqual(before)
     expect(store.canUndo).toBe(false)
   })
 

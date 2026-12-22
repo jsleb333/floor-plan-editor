@@ -96,11 +96,39 @@ export interface EditGesture {
    * with what is left of each. Worked out at the first wall edit.
    */
   loosened: ReadonlyMap<Joint, readonly Joint[]> | null
+  /** The wall edit being repeated, `null` before the first one. */
+  wallEdit: RepeatedWallEdit | null
+}
+
+/**
+ * Consecutive edits of the same walls, such as one per pointer move of a drag.
+ * Each is solved from the walls as the first one found them, so what follows
+ * ends up in the same place whatever the edits in between were.
+ *
+ * It goes on only while `walls` and `joints` are the document's own arrays:
+ * whatever else changes a wall or a relation replaces them, and the next edit
+ * then starts over from what that change left.
+ */
+export interface RepeatedWallEdit {
+  /** The walls each edit places; the constraint step holds them. */
+  readonly editedWallIds: ReadonlySet<string>
+  /** Every wall by id, as the first edit found it. */
+  readonly wallsBefore: ReadonlyMap<string, Wall>
+  /** The document's walls as the last edit left them. */
+  walls: readonly Wall[]
+  /** The document's relations, unchanged since the first edit. */
+  readonly joints: readonly Joint[]
 }
 
 /** Opens a transaction on `document`; see {@link EditGesture}. */
 export function beginGesture(document: PlanDocument): EditGesture {
-  return { start: document, wireBaselines: new Map(), editedWallIds: new Set(), loosened: null }
+  return {
+    start: document,
+    wireBaselines: new Map(),
+    editedWallIds: new Set(),
+    loosened: null,
+    wallEdit: null,
+  }
 }
 
 /** Mutable accumulator threaded through one engine call. */
@@ -283,19 +311,41 @@ function expand(run: Run, command: EditorCommand): boolean {
  * Applies every wall edit before the constraint step runs, once, with all of
  * those walls held where the edits put them. Solving after each one instead
  * would tilt the walls still waiting for theirs, and slide what stands on them.
+ *
+ * Edits of the same walls in a row replace one another ({@link RepeatedWallEdit}).
  */
 function reshapeWalls(
   run: Run,
   edits: readonly Extract<EditorCommand, { type: 'updateWall' }>[],
 ): boolean {
   const endsBefore = wireEndsOf(run.document)
+  const wallEdit = wallEditOf(run, new Set(edits.map((edit) => edit.wallId)))
   for (const edit of edits) {
     applyPrimitive(run, edit)
     run.gesture.editedWallIds.add(edit.wallId)
   }
-  applyConstraints(run, new Set(edits.map((edit) => edit.wallId)))
+  applyConstraints(run, wallEdit)
+  wallEdit.walls = run.document.walls
   followMovedDevices(run, endsBefore)
   return true
+}
+
+/** The edit under way if this one repeats it, else a new one; see {@link RepeatedWallEdit}. */
+function wallEditOf(run: Run, editedWallIds: ReadonlySet<string>): RepeatedWallEdit {
+  const { walls, joints } = run.document
+  const current = run.gesture.wallEdit
+  if (
+    current &&
+    current.walls === walls &&
+    current.joints === joints &&
+    current.editedWallIds.size === editedWallIds.size &&
+    [...editedWallIds].every((id) => current.editedWallIds.has(id))
+  ) {
+    return current
+  }
+  const started = { editedWallIds, wallsBefore: wallsById(run.document), walls, joints }
+  run.gesture.wallEdit = started
+  return started
 }
 
 /** Applies a wire edit unless the one-circuit rule refuses it, then records why. */
@@ -462,10 +512,13 @@ function expandRemoveCircuit(
 }
 
 /**
- * Pulls the relations disturbed by an edit to `editedWallIds` back into truth
- * (spec S1b/S3a): the neighbours a corner, T or shared surface binds to them
- * move to suit. The document stays the truth about where every wall is, so
- * nothing downstream needs a correction pass (`docs/WALL_NETWORK.md` §5).
+ * Pulls the relations disturbed by `wallEdit` back into truth (spec S1b/S3a):
+ * the neighbours a corner, T or shared surface binds to the edited walls move to
+ * suit. The document stays the truth about where every wall is, so nothing
+ * downstream needs a correction pass (`docs/WALL_NETWORK.md` §5).
+ *
+ * The other walls are solved from where the edit found them, not from where its
+ * previous repeat left them; one that no longer has to move goes back there.
  *
  * A relation that was already apart when the transaction started pulls nothing:
  * restoring it would move a wall the user left elsewhere, by any distance.
@@ -473,17 +526,30 @@ function expandRemoveCircuit(
  * The seeds go in document order, so the outcome does not depend on the order
  * the walls were selected or listed in.
  */
-function applyConstraints(run: Run, editedWallIds: ReadonlySet<string>): void {
+function applyConstraints(run: Run, { editedWallIds, wallsBefore }: RepeatedWallEdit): void {
   const { gesture } = run
   const loosened = (gesture.loosened ??= loosenedRelations(gesture.start))
   const joints = run.document.joints.flatMap((joint) => loosened.get(joint) ?? [joint])
-  const seedWallIds = run.document.walls.flatMap((wall) =>
-    editedWallIds.has(wall.id) ? [wall.id] : [],
+  const current = run.document.walls
+  const walls = current.map((wall) =>
+    editedWallIds.has(wall.id) ? wall : (wallsBefore.get(wall.id) ?? wall),
   )
-  const solution = solveConstraints(run.document.walls, joints, seedWallIds, editedWallIds)
-  for (const [wallId, wall] of solution.moved) {
-    applyPrimitive(run, { type: 'updateWall', wallId, wall })
-  }
+  const seedWallIds = current.flatMap((wall) => (editedWallIds.has(wall.id) ? [wall.id] : []))
+  const { moved } = solveConstraints(walls, joints, seedWallIds, editedWallIds)
+  current.forEach((wall, index) => {
+    const before = walls[index]
+    const solved = moved.get(wall.id)
+    const target = solved && !sameVertices(solved, before) ? solved : before
+    if (target === wall || (target !== before && sameVertices(target, wall))) return
+    applyPrimitive(run, { type: 'updateWall', wallId: wall.id, wall: target })
+  })
+}
+
+function sameVertices(a: Wall, b: Wall): boolean {
+  return (
+    a.vertices.length === b.vertices.length &&
+    a.vertices.every(({ x, y }, index) => x === b.vertices[index].x && y === b.vertices[index].y)
+  )
 }
 
 /** The relations of `document` that have come apart, with what is left standing of each. */
@@ -545,7 +611,9 @@ function followMovedDevices(run: Run, endsBefore: ReadonlyMap<string, WireEnds>)
       wireId: wire.id,
       wire: {
         ...wire,
-        control_points: followEndpoints(baseline.controlPoints, baseline.ends, after),
+        control_points: sameEnds(baseline.ends, after)
+          ? baseline.controlPoints
+          : followEndpoints(baseline.controlPoints, baseline.ends, after),
       },
     })
     reshaped = true
@@ -555,7 +623,14 @@ function followMovedDevices(run: Run, endsBefore: ReadonlyMap<string, WireEnds>)
 
 function settleInto(run: Run, touchedWallIds: readonly string[]): void {
   dropBrokenRelations(run)
-  adoptInto(run, touchedWallIds)
+  const { start, editedWallIds } = run.gesture
+  const wallsBefore = wallsById(start)
+  const walls = wallsById(run.document)
+  // A wall that followed and came back was not touched, whatever its route.
+  adoptInto(
+    run,
+    touchedWallIds.filter((id) => editedWallIds.has(id) || wallsBefore.get(id) !== walls.get(id)),
+  )
 }
 
 /**

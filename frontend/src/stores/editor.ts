@@ -115,6 +115,34 @@ function updateKeyOf(command: EditorCommand): string | null {
   }
 }
 
+/** Whether two versions of an element hold the very same field values. */
+function sameFields<T extends object>(a: T, b: T): boolean {
+  const keys = Object.keys(a) as (keyof T)[]
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
+}
+
+/** Whether an update leaves its wall or wire as `inverse` would: it followed a drag and came back. */
+function changesNothing(command: EditorCommand, inverse: EditorCommand): boolean {
+  if (command.type === 'updateWall' && inverse.type === 'updateWall') {
+    return sameFields(command.wall, inverse.wall)
+  }
+  if (command.type === 'updateWire' && inverse.type === 'updateWire') {
+    return sameFields(command.wire, inverse.wire)
+  }
+  return false
+}
+
+/** `entry` without the updates that ended where they started. */
+function withoutReturned(entry: HistoryEntry): HistoryEntry {
+  const kept = entry.commands
+    .map((_, index) => index)
+    .filter((index) => !changesNothing(entry.commands[index], entry.inverses[index]))
+  return {
+    commands: kept.map((index) => entry.commands[index]),
+    inverses: kept.map((index) => entry.inverses[index]),
+  }
+}
+
 /**
  * Editor session state: the open plan, its document, the undo/redo history,
  * the element selection and the autosave loop.
@@ -533,7 +561,7 @@ export const useEditorStore = defineStore('editor', () => {
     if (document.value && gesture) {
       applyResult(settleRelations(document.value, gesture, wallsTouchedBy(transaction.commands)))
     }
-    const entry = transaction
+    const entry = withoutReturned(transaction)
     transaction = null
     gesture = null
     if (entry.commands.length > 0) pushEntry(entry)
