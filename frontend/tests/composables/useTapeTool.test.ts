@@ -590,3 +590,34 @@ describe('useTapeTool on a closed loop', () => {
     }
   })
 })
+
+describe('useTapeTool at a face corner of a bend', () => {
+  it('measures from the corner itself and places a free guide through it', () => {
+    // East then south, 12" thick: inner corner at (194, 6).
+    const bend = makeWall({
+      id: 'bend',
+      thickness_in: 12,
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 200, y: 0 },
+        { x: 200, y: 150 },
+      ],
+    })
+    const { tool, committed } = makeTool({ walls: [bend], grid: false })
+
+    tool.onClick({ x: 192, y: 8 })
+    tool.setCursor({ x: 94, y: 60 })
+    expect(tool.preview.value?.mode).toBe('free')
+    expect(tool.preview.value?.start).toEqual({ x: 194, y: 6 })
+
+    tool.onClick({ x: 94, y: 6 })
+    expect(committed).toEqual([
+      {
+        id: expect.any(String),
+        kind: 'free',
+        origin: { x: 194, y: 6 },
+        angle_deg: expect.any(Number),
+      },
+    ])
+  })
+})

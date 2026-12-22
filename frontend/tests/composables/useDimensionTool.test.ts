@@ -4,7 +4,7 @@ import { ref } from 'vue'
 import { useDimensionTool } from '@/composables/useDimensionTool'
 import { useSnapping } from '@/composables/useSnapping'
 import type { Dimension, Wall } from '@/types/plan'
-import { deriveJoints, resolveWallNetwork } from '@/utils/geometry'
+import { deriveJoints, resolveDimension, resolveWallNetwork } from '@/utils/geometry'
 import { makeWall } from '../helpers/planFactory'
 
 describe('useDimensionTool', () => {
@@ -79,6 +79,36 @@ describe('useDimensionTool', () => {
       anchor1: { kind: 'segment', wall_id: 'wall-1', segment_index: 0, t: 40, side: 'right' },
       anchor2: null,
     })
+  })
+
+  it('lands on the face corners of a bend: the inner one anchors, the outer one stays free', () => {
+    // East then south, 12" thick: inner corner at (194, 6), outer at (206, -6).
+    const bend = makeWall({
+      id: 'bend',
+      thickness_in: 12,
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 200, y: 0 },
+        { x: 200, y: 150 },
+      ],
+    })
+    const { tool, commit } = setup([bend], { walls: true })
+
+    tool.onClick({ x: 192, y: 8 })
+    tool.onClick({ x: 208, y: -8 })
+
+    const dimension = commit.mock.calls[0][0]
+    expect(dimension).toMatchObject({
+      p1: { x: 194, y: 6 },
+      p2: { x: 206, y: -6 },
+      anchor1: { kind: 'segment', wall_id: 'bend', segment_index: 0, t: 194, side: 'right' },
+      anchor2: null,
+    })
+    const moved = {
+      ...bend,
+      vertices: bend.vertices.map((vertex) => ({ x: vertex.x + 10, y: vertex.y + 20 })),
+    }
+    expect(resolveDimension(dimension, [moved]).p1).toEqual({ x: 204, y: 26 })
   })
 
   it('snaps clicks to the grid when grid snapping is on', () => {
