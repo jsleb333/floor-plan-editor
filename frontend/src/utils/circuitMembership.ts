@@ -72,3 +72,24 @@ export function deviceCircuitColor(
   if (isSourceType(device.type)) return null
   return membership.get(device.id)?.[0]?.color ?? null
 }
+
+/**
+ * Whether per-circuit device visibility hides a device (spec C6): every circuit
+ * it belongs to has its devices hidden. A device on no circuit is never hidden
+ * this way, and sources always render — the panel and the inter-floor feeds
+ * belong to every circuit, so hiding them would only confuse.
+ *
+ * @param device The device to check.
+ * @param membership The map from `circuitsByDevice`.
+ * @param areCircuitDevicesVisible Whether a circuit's devices are shown.
+ */
+export function isDeviceHiddenByCircuits(
+  device: Device,
+  membership: ReadonlyMap<string, readonly Circuit[]>,
+  areCircuitDevicesVisible: (circuitId: string) => boolean,
+): boolean {
+  if (isSourceType(device.type)) return false
+  const circuits = membership.get(device.id)
+  if (circuits === undefined) return false
+  return circuits.every((circuit) => !areCircuitDevicesVisible(circuit.id))
+}

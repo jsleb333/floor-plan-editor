@@ -2,12 +2,11 @@
 import { computed } from 'vue'
 
 import DevicePictogram from '@/components/editor/DevicePictogram.vue'
-import { isSourceType } from '@/devices/catalog'
 import { pictogramSymbolId } from '@/devices/pictograms'
 import { useEditorStore } from '@/stores/editor'
 import { useLayersStore } from '@/stores/layers'
 import type { Circuit, Device } from '@/types/plan'
-import { deviceCircuitColor } from '@/utils/circuitMembership'
+import { deviceCircuitColor, isDeviceHiddenByCircuits } from '@/utils/circuitMembership'
 import { DEVICE_NOMINAL_IN, deviceWorldPlacement } from '@/utils/geometry'
 
 const props = defineProps<{
@@ -89,17 +88,10 @@ function resolveTint(device: Device, selected: boolean, isPreview: boolean): Dev
   return color === null ? { className: 'text-ink' } : { color }
 }
 
-/**
- * Whether per-circuit device visibility hides this device (spec C6): every
- * circuit it belongs to has its devices hidden. A device on no circuit is never
- * hidden this way, and sources always render — the panel and the inter-floor
- * feeds belong to every circuit, so hiding them would only confuse.
- */
 function isCircuitDeviceHidden(device: Device): boolean {
-  if (isSourceType(device.type)) return false
-  const circuits = props.membership.get(device.id)
-  if (circuits === undefined) return false
-  return circuits.every((circuit) => !layersStore.isCircuitAxisVisible(circuit.id, 'devices'))
+  return isDeviceHiddenByCircuits(device, props.membership, (circuitId) =>
+    layersStore.isCircuitAxisVisible(circuitId, 'devices'),
+  )
 }
 
 function buildView(device: Device, selected: boolean, isPreview: boolean): DeviceView | null {
