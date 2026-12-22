@@ -21,7 +21,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G7 | App-wide preferences: display precision, grid size, panel collapsed states; the creation card seeds from them | §5.9 tier 1, P5 | M | done | App preferences section in the Inspector overview; a new plan follows the precision preference unless one is picked |
 | G8 | Per-plan device catalog defaults: edit default load per type, with "apply to existing" | §5.9 tier 2 | M | done | "Default device loads" in the Inspector overview; placed devices keep their load until the default is applied to them |
 | G9 | Duplicate by dragging with a modifier held | D3 | S | done | Ctrl (Cmd on macOS) + drag moves a copy; the original keeps its wires and links |
-| G10 | Control-link arcs show on hover, not only on selection | D6 | S | todo | |
+| G10 | Control-link arcs show on hover, not only on selection | D6 | S | done | With the Select and Device tools, over devices that are drawn |
 | G11 | Exact-length typing on the canvas for a selected segment; a context menu with the segment padlock | S3b | M | todo | |
 | G12 | Attachments clamped by a shrunk segment are flagged in a validation list | §4.2 | M | todo | |
 | G13 | Mitred interior corners of a chain are snap targets | S3a | S | todo | |
@@ -41,7 +41,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G27 | Status bar says "Typed offset" when typing drives an offset, not "Typed length" | S2a | S | todo | |
 | G28 | Vertex-drag chips rarely show with angle snap on (the vertex leaves the host at once); segment-drag chips can't cycle their anchor | S2a | M | todo | |
 | G29 | Host-offset chips at a corner turning away from the measured side can be off by half the host's thickness | S2a | S | todo | |
-| G30 | Devices hidden through their circuit's device toggle can still be clicked and band-selected | C6, E7 | S | todo | |
+| G30 | Devices hidden through their circuit's device toggle can still be clicked and band-selected, and keep their control-link arcs when selected. `isDeviceHiddenByCircuits` already holds the rule | C6, E7 | S | todo | |
 
 ## Decisions
 
@@ -67,6 +67,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-21 · **G10 done.** Hovering a linked switch or target shows its control-link arcs, with the Select and Device tools and not during a drag. Left over: untested in a browser; frame rate not measured; where a label or opening lies over a device, hovering shows the device's arcs though a click picks the other element.
 - 2026-12-21 · **G9 done.** Ctrl/Cmd-dragging a device drags a copy, as one undo step; Esc, or dropping it back on the original, leaves nothing. In a group only free and ceiling devices are copied, since a plain group drag doesn't move wall-mounted ones either. Paste, duplicate and arrow nudges are now ignored during a drag. Left over: untested in a browser, Cmd on macOS included.
 - 2026-12-21 · **G8 done.** A plan's default load per device type can be changed or reset. Placed devices that followed the old default keep it as their own load, so circuit totals don't move; "Apply to existing" is offered per load now in use, with counts. Each action is one undo step, shared with the CLI. Left over: untested in a browser; a load kept this way can't be told apart from one typed by hand; a locked Devices layer doesn't disable the apply buttons; the creation card is unchanged (D11).
 - 2026-12-21 · **G7 done.** Display precision and grid size (1 to 12 inches, drawn and snapped alike) are browser-wide preferences, and the "Defaults" and "Archived plans" sections remember whether they are open. Plans without their own precision follow the preference, exports included; existing documents are unchanged. Left over: untested in a browser; editable only with a plan open; the plan CLI can't see the preference and renders those plans at 1/8"; other open tabs pick up a change on reload.
