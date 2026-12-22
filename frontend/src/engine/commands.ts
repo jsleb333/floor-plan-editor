@@ -148,10 +148,10 @@ export function applyCommand(document: PlanDocument, command: EditorCommand): Pl
         preset_lists: { ...document.preset_lists, [command.name]: [...command.valuesIn] },
       }
     case 'setDeviceDefaultLoad': {
-      const defaults = { ...document.catalog_defaults }
-      if (command.loadW === null) delete defaults[command.deviceType]
-      else defaults[command.deviceType] = command.loadW
-      return { ...document, catalog_defaults: defaults }
+      const defaults = new Map(Object.entries(document.catalog_defaults))
+      if (command.loadW === null) defaults.delete(command.deviceType)
+      else defaults.set(command.deviceType, command.loadW)
+      return { ...document, catalog_defaults: Object.fromEntries(defaults) }
     }
     case 'addWall':
       return {
