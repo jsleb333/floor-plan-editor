@@ -642,7 +642,7 @@ covers the moment between load and save.
 |---|---|
 | `stores/editor.ts` | The open plan: document, history, selection, autosave, circuit session, clipboard; the memoized derived geometry (`wallNetwork`, `guideLines`, `resolvedDimensions`) |
 | `stores/plans.ts` | Home-page plan list (summaries, CRUD, thumbnail document cache, JSON import) |
-| `stores/layers.ts` | Session-only layer visibility (structure/devices/annotations booleans + the hidden-circuit id set per axis, wires and devices) |
+| `stores/layers.ts` | Session-only layer visibility and locks (visible and locked booleans for structure/devices/annotations/guides + the hidden-circuit id set per axis, wires and devices). `utils/planLayers.ts` maps element kinds and tools to these layers; a hidden or locked layer's elements leave the selection and are skipped by the select tool |
 | `stores/deviceMru.ts` | Most-recently-used device types for the picker (`localStorage`, capped at 6) |
 
 ## Testing

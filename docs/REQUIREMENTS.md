@@ -592,7 +592,13 @@ floor to the storey below. They carry no load on this plan — their load overri
 - **E7** — Layer visibility and locking. Whole-plan rows (underlay,
   structure, devices, annotations) live in the Inspector mode's overview
   (§6.1); per-circuit rows live on the circuit rows themselves (C6). Locked
-  layers are not selectable. There is no standalone layers panel.
+  layers are not selectable. There is no standalone layers panel. Elements
+  of a hidden or locked layer are not clicked, band-selected, nudged, dragged
+  or deleted, and drop out of the current selection. A lock also refuses the
+  placement tools that write to the layer (the tape measure for guides) while
+  its elements stay visible and snappable. Locking devices covers wires, whose
+  visibility stays per circuit (C6). Whole-plan visibility and locks last for
+  the session; the underlay's are stored in the document.
 - **E8 Tool ergonomics — preview, options, place-then-tweak** — Every
   placement tool honours the same contract:
   - **Ghost preview**: a faithful preview of exactly what a click would
