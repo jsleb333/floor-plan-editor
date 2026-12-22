@@ -30,7 +30,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G16 | Inspector editing for dimension endpoints | §5.9 tier 3 | S | done | X and Y of a free end; Release and distance along the segment for an anchored one |
 | G17 | Free PNG export scale and custom label size | X3, S7 | S | done | Any scale from 1 to 600 pixels per foot, with the image size shown; any label size from 1 to 120 inches |
 | G18 | Esc finishes a wall chain instead of cancelling it | S1, E4 (D2) | S | done | Esc commits the placed vertices like Enter; the first Esc still clears a typed length |
-| G19 | The tape measure is available in every mode, Electrical included | E10 (D3) | S | todo | |
+| G19 | The tape measure is available in every mode, Electrical included | E10 (D3) | S | done | M works in Electrical mode too |
 | G20 | The wire tool refuses to put a device on a second circuit (data and low-voltage pseudo-circuits keep their exception) | C3 (D7) | M | done | Engine refuses a second circuit of any kind (sources exempt); wire tool shows why before the click |
 | G21 | Delete removes the selection whatever tool is armed | E4 (D8) | S | done | Falls through after the armed tool's own key handling |
 | G22 | Joining walls drops the shared vertex when the two segments are collinear, so split then join round-trips | S3 | S | todo | |
@@ -71,6 +71,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-22 · **G19 done.** The tape measure is on the Electrical tool rail, on M like in the other modes. Untested in a browser.
 - 2026-12-22 · **G17 done.** The PNG export takes a typed scale, shows the image size, and refuses an image over 16 megapixels before the click, giving the largest scale that fits. The label Inspector takes a typed size next to the presets. Left over: untested in a browser, a real PNG at a custom scale included; a very long, thin sheet could still pass a browser's limit on one side.
 - 2026-12-22 · **G16 done.** A free dimension end takes a typed X or Y; an end anchored to a wall can be released, and one anchored along a segment takes a distance from its start. Values off the segment or giving a zero length are refused. Left over: untested in a browser; nothing on the canvas shows which end is P1 or P2, or where a segment starts.
 - 2026-12-22 · **G15 done.** SVG and PNG exports can leave out structure (walls, openings, stairs) or devices, and the legend follows. The plan keeps its place and scale, so SVG sheets of different layers overlay; default exports are unchanged. Left over: dialog untested in a browser; CLI PNGs are fitted to `--width`, so they overlay reliably only with `--no-legend`; legend gap logged as G34.
