@@ -392,9 +392,10 @@ follow their devices; only interior control points are absolute.
   up/down** during placement. After placement the stairs stay selected for
   immediate tweaks (E8).
 - **S7 Room labels** — Free-placed text labels (name + optional computed-free
-  area text). Font size adjustable. A label can be rotated about its anchor (the
-  left end of its baseline), in degrees, 0 by default (horizontal); selection,
-  hit-testing and exports follow the rotation.
+  area text). The font size (cap height) is a preset (6, 8 or 12 inches) or any
+  size from 1 to 120 inches; a new label is 8 inches. A label can be rotated
+  about its anchor (the left end of its baseline), in degrees, 0 by default
+  (horizontal); selection, hit-testing and exports follow the size and rotation.
 - **S8 Dimension annotations** — The user can add persistent dimension lines
   between two points; they display the real distance and update live when the
   geometry moves. The Inspector edits each end exactly:
@@ -797,7 +798,7 @@ undo step.
 | Circuit          | name, colour, breaker rating, voltage, kind (power/data/low-V)                                        |
 | Wire             | curve shape (control handles)                                                                         |
 | Underlay         | opacity, visible, locked, recalibrate                                                                 |
-| Label            | text, size, rotation                                                                                  |
+| Label            | text, size (preset or custom), rotation                                                               |
 | Dimension        | anchor points, side offset                                                                            |
 
 ---

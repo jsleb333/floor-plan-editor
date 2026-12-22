@@ -442,6 +442,10 @@ callers record no empty undo step. `WallInspector.vue`, the canvas typing in
 Inspector and the canvas meet in `useSegmentRefusal.ts`, which shows the message
 in the Inspector and flashes the locks on the canvas.
 
+`engine/labelSize.ts` bounds a typed label size (spec S7). The schema puts no
+bound on `size_in`, so a plan may hold a size outside them; `LabelInspector.vue`
+shows it as is.
+
 Undo/redo is **command-based with inverses computed at apply time** (not
 snapshots): each history entry stores the applied commands and their
 inverses; undo replays inverses in reverse. History is capped at 100 entries
