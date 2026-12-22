@@ -357,6 +357,10 @@ from constants in `exportTheme.ts` (kept in sync with the Tailwind theme)
 instead of CSS — except device colours, which run through the same
 `deviceCircuitColor` rule the canvas uses (falling back to `EXPORT_INK`), and
 wall colours, which run through `wallColor`, so both print as they draw.
+`includeStructure` and `includeDevices` (X4, on by default) drop their whole
+group and its legend section. `contentBounds` still measures what they leave out,
+as it does the wires of an excluded circuit, so `planViewBox` keeps the plan in
+place and exports of different layers overlay.
 
 `legend.ts` adds an optional `#legend` panel (X5): `planLegend` derives what
 the sheet actually carries — the exported circuits with their ratings, the

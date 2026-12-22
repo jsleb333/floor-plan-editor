@@ -715,7 +715,12 @@ floor to the storey below. They carry no load on this plan — their load overri
   transparent background.
 - **X4** — Export dialog offers: layers to include, with/without underlay,
   with/without dimension annotations, with/without custom guides (S9; off by
-  default), with/without the legend and its language.
+  default), with/without the legend and its language. The **structure** layer is
+  the walls, openings and stairs; the **devices** layer is the device symbols and
+  footprints. Both are on by default. Wires follow the circuit choices: without
+  the devices they still run to where the devices stand. Leaving out structure,
+  devices or a circuit keeps the plan's place and scale on the sheet, so sheets
+  carrying different layers can be overlaid.
 - **X5 Legend** — SVG and PNG exports carry a **legend** panel (its own
   `#legend` group, in a column right of the plan, growing the sheet rather
   than covering it). It is derived from the sheet itself, so it can never
@@ -723,7 +728,8 @@ floor to the storey below. They carry no load on this plan — their load overri
   export with their colour and rating (breaker/voltage, or the kind for a
   data/low-voltage pseudo-circuit), the device types actually placed with
   their pictogram and count, and the wall colours actually drawn with their
-  role. Available in **English** and **Québec French** — the editor's own
+  role. Devices or structure left out of the export (X4) leave the legend too.
+  Available in **English** and **Québec French** — the editor's own
   words are translated (device names come from the catalog's French legend
   column, §5.4), user text (circuit names, room labels) never is. The dialog
   preselects French for a French browser.

@@ -96,6 +96,17 @@ export interface UnderlayEmbed extends UnderlayPixelSize {
 
 /** Options controlling what `buildPlanSvg` emits (spec X4). */
 export interface SvgExportOptions {
+  /**
+   * Emit the structure group: walls, openings and stairs (spec X4). Defaults to
+   * true. Leaving it out never changes the viewBox, so exports overlay.
+   */
+  includeStructure?: boolean
+  /**
+   * Emit the device pictograms and footprints (spec X4). Defaults to true. Wires
+   * follow `circuitIds` instead and still run to where their devices stand.
+   * Leaving devices out never changes the viewBox, so exports overlay.
+   */
+  includeDevices?: boolean
   /** Embed the underlay image group (spec U4); requires `underlay` to be resolved. */
   includeUnderlay?: boolean
   /** Emit the room labels into the annotations group (spec X4). Defaults to true. */
@@ -395,7 +406,11 @@ function layer(id: string, parts: readonly string[]): string {
   return parts.length === 0 ? '' : `<g id="${id}">${parts.join('')}</g>`
 }
 
-/** Content bounds of everything rendered, before the export margin (spec X2). */
+/**
+ * Content bounds before the export margin (spec X2). Structure, devices and
+ * wires always count, exported or not, so sheets carrying different layers of
+ * one plan overlay (spec X4).
+ */
 function contentBounds(
   document: PlanDocument,
   wallsById: ReadonlyMap<string, Wall>,
@@ -504,16 +519,21 @@ interface LegendPlan {
 function legendPlanOf(document: PlanDocument, options: SvgExportOptions): LegendPlan | null {
   if (!(options.includeLegend ?? false)) return null
   const language = options.legendLanguage ?? 'en'
-  const sections = planLegend(document, { language, circuitIds: options.circuitIds })
+  const sections = planLegend(document, {
+    language,
+    circuitIds: options.circuitIds,
+    includeStructure: options.includeStructure,
+    includeDevices: options.includeDevices,
+  })
   const size = legendSize(sections, language)
   return size ? { sections, size, language } : null
 }
 
 /**
  * The real-inch viewBox `buildPlanSvg` would emit for a document (spec X2):
- * the bounds of every included element plus the export margin, widened by the
- * legend column when one is drawn (spec X5). Pure; shared with PNG export so
- * raster size is computed from the same geometry.
+ * the plan's content bounds plus the export margin, widened by the legend
+ * column when one is drawn (spec X5). Pure; shared with PNG export so raster
+ * size is computed from the same geometry.
  */
 export function planViewBox(document: PlanDocument, options: SvgExportOptions = {}): PlanViewBox {
   const wallsById = new Map(document.walls.map((wall) => [wall.id, wall]))
@@ -552,6 +572,8 @@ export function planViewBox(document: PlanDocument, options: SvgExportOptions = 
  * colours is drawn in its own column to the right (spec X5).
  */
 export function buildPlanSvg(document: PlanDocument, options: SvgExportOptions = {}): string {
+  const includeStructure = options.includeStructure ?? true
+  const includeDevices = options.includeDevices ?? true
   const includeUnderlay = options.includeUnderlay ?? false
   const includeLabels = options.includeLabels ?? true
   const includeDimensions = options.includeDimensions ?? true
@@ -572,26 +594,28 @@ export function buildPlanSvg(document: PlanDocument, options: SvgExportOptions =
     )
   }
 
-  // Named subgroups so an exported file opens as legible layers in a vector
-  // editor, and so walls and openings stay separable (spec X2).
-  const presetsIn = document.thickness_presets_in
-  const structure = [
-    layer('stairs', document.stairs.flatMap(renderStairs)),
-    layer(
-      'walls',
-      renderWalls(document.walls, wallNetworkOf(document), document.joints, presetsIn),
-    ),
-    layer(
-      'openings',
-      document.openings.flatMap((opening) => {
-        const wall = wallsById.get(opening.wall_id)
-        return wall
-          ? renderOpening(opening, wall, background ?? EXPORT_CANVAS, wallColor(wall, presetsIn))
-          : []
-      }),
-    ),
-  ]
-  groups.push(`<g id="structure">${structure.join('')}</g>`)
+  if (includeStructure) {
+    // Named subgroups so an exported file opens as legible layers in a vector
+    // editor, and so walls and openings stay separable (spec X2).
+    const presetsIn = document.thickness_presets_in
+    const structure = [
+      layer('stairs', document.stairs.flatMap(renderStairs)),
+      layer(
+        'walls',
+        renderWalls(document.walls, wallNetworkOf(document), document.joints, presetsIn),
+      ),
+      layer(
+        'openings',
+        document.openings.flatMap((opening) => {
+          const wall = wallsById.get(opening.wall_id)
+          return wall
+            ? renderOpening(opening, wall, background ?? EXPORT_CANVAS, wallColor(wall, presetsIn))
+            : []
+        }),
+      ),
+    ]
+    groups.push(`<g id="structure">${structure.join('')}</g>`)
+  }
 
   const allowedCircuits =
     options.circuitIds === undefined || options.circuitIds === 'all'
@@ -604,14 +628,16 @@ export function buildPlanSvg(document: PlanDocument, options: SvgExportOptions =
     if (group !== '') groups.push(group)
   }
 
-  // Devices carry their circuit's colour exactly as on the canvas (spec C2/C6),
-  // resolved from the same membership primitive; ink is the fallback for a
-  // device on no circuit and for the sources, which belong to every circuit.
-  const membership = circuitsByDevice(validatePlan(document), document.circuits)
-  const devices = document.devices.flatMap((device) =>
-    renderDevice(device, document.walls, deviceCircuitColor(device, membership) ?? EXPORT_INK),
-  )
-  groups.push(`<g id="devices">${devices.join('')}</g>`)
+  if (includeDevices) {
+    // Devices carry their circuit's colour exactly as on the canvas (spec C2/C6),
+    // resolved from the same membership primitive; ink is the fallback for a
+    // device on no circuit and for the sources, which belong to every circuit.
+    const membership = circuitsByDevice(validatePlan(document), document.circuits)
+    const devices = document.devices.flatMap((device) =>
+      renderDevice(device, document.walls, deviceCircuitColor(device, membership) ?? EXPORT_INK),
+    )
+    groups.push(`<g id="devices">${devices.join('')}</g>`)
+  }
 
   if (includeGuides) {
     // Excluded by default (spec X4): construction lines are working geometry.

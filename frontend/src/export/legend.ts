@@ -63,6 +63,10 @@ export interface LegendOptions {
   language: ExportLanguage
   /** Circuits included in the export, or `'all'` — the legend lists only those. */
   circuitIds?: 'all' | readonly string[]
+  /** Whether the export draws the structure; its walls are legended only then. Defaults to true. */
+  includeStructure?: boolean
+  /** Whether the export draws the devices; they are legended only then. Defaults to true. */
+  includeDevices?: boolean
 }
 
 /** Panel padding on all four sides, in world inches. */
@@ -174,15 +178,15 @@ function wallSection(document: PlanDocument, options: LegendOptions): LegendSect
 
 /**
  * The legend of a plan: the circuits it exports, the device types it places and
- * the wall colours it draws, in that order. Sections with nothing to say are
- * left out, so an empty plan legends to no sections at all — and then
- * `legendSize` reserves nothing.
+ * the wall colours it draws, in that order. Sections with nothing to say, or
+ * whose layer the export leaves out, are dropped, so an empty plan legends to
+ * no sections at all — and then `legendSize` reserves nothing.
  */
 export function planLegend(document: PlanDocument, options: LegendOptions): LegendSection[] {
   return [
     circuitSection(document, options),
-    deviceSection(document, options),
-    wallSection(document, options),
+    (options.includeDevices ?? true) ? deviceSection(document, options) : null,
+    (options.includeStructure ?? true) ? wallSection(document, options) : null,
   ].filter((section): section is LegendSection => section !== null)
 }
 

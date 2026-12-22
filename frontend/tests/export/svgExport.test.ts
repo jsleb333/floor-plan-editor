@@ -458,6 +458,68 @@ describe('buildPlanSvg', () => {
     expect(svg).not.toContain('<g id="annotations">')
   })
 
+  it('X4: leaves the structure out, keeping devices, wires and annotations', () => {
+    const document = makeRichDocument()
+    const svg = buildPlanSvg(document, { includeStructure: false })
+
+    for (const id of ['structure', 'walls', 'openings', 'stairs']) {
+      expect(svg).not.toContain(`<g id="${id}">`)
+    }
+    for (const id of ['devices', 'annotations']) expect(svg).toContain(`<g id="${id}">`)
+    expect(svg).toContain('<g id="circuit-')
+  })
+
+  it('X4: leaves the devices out, their wires still running to where they stand', () => {
+    const document = makeRichDocument()
+    const wires = (svg: string): string | undefined => /<g id="circuit-.*?<\/g>/.exec(svg)?.[0]
+    const svg = buildPlanSvg(document, { includeDevices: false })
+
+    expect(svg).not.toContain('<g id="devices">')
+    expect(svg).toContain('<g id="structure">')
+    expect(wires(svg)).toBeDefined()
+    expect(wires(svg)).toBe(wires(buildPlanSvg(document)))
+  })
+
+  it('X4: keeps the sheet in place without a layer, so two exports overlay', () => {
+    // The stairs and a device each reach further than everything else.
+    const document = makeRichDocument({
+      stairs: [makeStairs({ origin: { x: 400, y: 0 } })],
+      devices: [
+        makeDevice({ id: 'device-1' }),
+        makeDevice({ id: 'panel', type: 'panel', attachment: null, position: { x: 0, y: -300 } }),
+      ],
+    })
+
+    const full = planViewBox(document)
+    expect(planViewBox(document, { includeStructure: false })).toEqual(full)
+    expect(planViewBox(document, { includeDevices: false })).toEqual(full)
+  })
+
+  it('X5: legends neither walls nor devices the sheet leaves out', () => {
+    const document = makeRichDocument()
+    const noStructure = buildPlanSvg(document, { includeLegend: true, includeStructure: false })
+    const noDevices = buildPlanSvg(document, { includeLegend: true, includeDevices: false })
+
+    expect(noStructure).not.toContain('>Walls<')
+    expect(noStructure).toContain('>Devices<')
+    expect(noDevices).not.toContain('>Devices<')
+    expect(noDevices).toContain('>Walls<')
+  })
+
+  it('X4: everything off is a blank sheet of the usual size, without an empty legend', () => {
+    const svg = buildPlanSvg(makeRichDocument(), {
+      includeStructure: false,
+      includeDevices: false,
+      includeLabels: false,
+      includeDimensions: false,
+      includeLegend: true,
+      circuitIds: [],
+    })
+
+    expect(svg).toMatch(/viewBox="-?[\d.]+ -?[\d.]+ [\d.]+ [\d.]+"/)
+    expect(svg).not.toContain('<g ')
+  })
+
   it('X4: dimensions and labels are exported independently', () => {
     const document = makeRichDocument()
     const all = buildPlanSvg(document)
