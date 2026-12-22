@@ -39,14 +39,15 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G25 | ARCHITECTURE.md still names `junctions` and `junctionTrim.ts` in the stored-vs-derived table and module map | docs | S | done | The wall pipeline and caching paragraphs too |
 | G26 | Labels can be rotated: a `rotation_deg` field (schema change, after G4), drawn on canvas and in export, editable in the Inspector and the CLI. Requested 2026-12-19 | S7 | M | done | Schema v12; rotates about the label's anchor on canvas and in export; Inspector field with 0°/90° buttons |
 | G27 | Status bar says "Typed offset" when typing drives an offset, not "Typed length" | S2a | S | done | Names a length, offset, width or angle; read by screen readers only |
-| G28 | Vertex-drag chips rarely show with angle snap on (the vertex leaves the host at once); segment-drag chips can't cycle their anchor | S2a | M | todo | |
-| G29 | Host-offset chips at a corner turning away from the measured side can be off by half the host's thickness | S2a | S | todo | |
+| G28 | Vertex-drag chips rarely show with angle snap on (the vertex leaves the host at once); segment-drag chips can't cycle their anchor | S2a | M | done | The vertex stays on its host while the cursor is near it; A cycles segment-drag chips |
+| G29 | Host-offset chips at a corner turning away from the measured side can be off by half the host's thickness | S2a | S | done | Read on the host's face, to the outside corner; devices sliding along a wall too |
 | G30 | Devices hidden through their circuit's device toggle can still be clicked and band-selected, and keep their control-link arcs when selected. `isDeviceHiddenByCircuits` already holds the rule | C6, E7 | S | todo | |
 | G31 | Splitting a wall, reversing one in a join, or changing a clamped opening's width stores the clamped position silently, so the original is lost without a list entry | §4.2 | S | todo | |
 | G32 | A wall started or ended on the mitred corner between two separate walls is usually left unattached; it records a relation only when square to the mitre line | S3a | S | todo | |
 | G33 | Outer bend corners can't anchor dimensions, and inner ones anchor by distance along the segment, so a thickness change shifts them off the corner. Needs a new anchor kind (schema change) | S8 | M | todo | |
 | G34 | The export legend lists a selected circuit that has no wires on the sheet | X5 | S | todo | |
 | G35 | After a closed wall is opened, dragging its first or last segment, or typing its length, moves only one of the two coincident ends and tears the ring | S3 | S | todo | |
+| G36 | Dragging a joined wall end off its host keeps the old joint, so a later edit of the host pulls the end back | S3, S3a | M | todo | |
 
 ## Decisions
 
@@ -73,6 +74,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-22 · **G28 and G29 done.** A vertex dragged along the wall it stands on stays there with its chips, moving between positions that keep 0/45/90° angles; a typed value places it anywhere. A cycles the anchor of segment-drag chips. Chips near a corner turning away were off by half the host's thickness or all of it, depending on the reference side, for walls and devices alike; they now read to the outside corner. Left over: untested in a browser; a host ending on another wall at a slant may still read slightly off; stale joints logged as G36.
 - 2026-12-22 · **G24 done.** Deleting a wall with wired devices asks to reconnect or delete their wires. Reconnect bridges across everything being deleted, one circuit at a time, as one undo step; CLI batches still delete wires unless told otherwise. Left over: untested in a browser; with Devices locked, deleting a wall still changes its devices and wires.
 - 2026-12-22 · **G25 and G27 done.** ARCHITECTURE.md describes the wall network everywhere it still described junctions. The typed-value echo in the status bar has a label for assistive tech that matches what is typed; it doesn't change on screen.
 - 2026-12-22 · **G22 and G23 done.** Joining walls on a straight run drops the vertex they met at, so split then join gives the original wall back. A wall ending where it starts, as splitting a closed wall leaves it, has one handle on that corner; before, dragging it moved one end and tore the ring open. Left over: untested in a browser; a closed wall opened by one split can't be closed again by a join, only by undo; segment edits logged as G35.
