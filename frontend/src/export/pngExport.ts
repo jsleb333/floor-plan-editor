@@ -19,7 +19,14 @@ export const PIXELS_PER_FOOT_PRESETS: readonly number[] = [12, 24, 48]
 /** Maximum total canvas pixels (~16 MP) before an export is refused. */
 export const MAX_TOTAL_PIXELS = 16_000_000
 
+/** Bounds of a typed scale, in pixels per real foot (spec X3). */
+export const MIN_PIXELS_PER_FOOT = 1
+export const MAX_PIXELS_PER_FOOT = 600
+
 const INCHES_PER_FOOT = 12
+/** Suggested scales are rounded to a tenth of a pixel per foot. */
+const SCALE_STEPS_PER_UNIT = 10
+const DECIMAL_PATTERN = /^(?:\d+\.?\d*|\.\d+)$/
 
 /** Options for `renderPlanPng`, extending the SVG options with raster controls. */
 export interface PngExportOptions extends SvgExportOptions {
@@ -35,6 +42,49 @@ export interface PngPixelSize {
   height: number
 }
 
+/** The dimensions of a would-be PNG, and whether they stay under `MAX_TOTAL_PIXELS`. */
+export interface PngMeasure extends PngPixelSize {
+  fits: boolean
+}
+
+/** Reads a typed scale in pixels per foot, or `null` when it is not a number within bounds. */
+export function parsePixelsPerFoot(text: string): number | null {
+  const trimmed = text.trim()
+  if (!DECIMAL_PATTERN.test(trimmed)) return null
+  const scale = Number(trimmed)
+  return scale >= MIN_PIXELS_PER_FOOT && scale <= MAX_PIXELS_PER_FOOT ? scale : null
+}
+
+/**
+ * Pixel dimensions of a PNG at `pixelsPerFoot`, for a content area of
+ * `widthIn` x `heightIn` real inches, whether or not it is under the cap.
+ */
+export function measurePng(widthIn: number, heightIn: number, pixelsPerFoot: number): PngMeasure {
+  const pixelsPerInch = pixelsPerFoot / INCHES_PER_FOOT
+  const width = Math.max(1, Math.round(widthIn * pixelsPerInch))
+  const height = Math.max(1, Math.round(heightIn * pixelsPerInch))
+  return { width, height, fits: width * height <= MAX_TOTAL_PIXELS }
+}
+
+/**
+ * The largest scale, to a tenth of a pixel per foot, whose image is under the
+ * cap (spec X3), or `null` when the sheet is too large at every accepted scale.
+ */
+export function largestPixelsPerFoot(widthIn: number, heightIn: number): number | null {
+  const ideal = INCHES_PER_FOOT * Math.sqrt(MAX_TOTAL_PIXELS / (widthIn * heightIn))
+  // Rounding each side to whole pixels moves the exact answer by a step or so.
+  let steps = Math.min(
+    MAX_PIXELS_PER_FOOT * SCALE_STEPS_PER_UNIT,
+    Math.ceil(ideal * SCALE_STEPS_PER_UNIT) + 1,
+  )
+  while (steps >= MIN_PIXELS_PER_FOOT * SCALE_STEPS_PER_UNIT) {
+    const scale = steps / SCALE_STEPS_PER_UNIT
+    if (measurePng(widthIn, heightIn, scale).fits) return scale
+    steps -= 1
+  }
+  return null
+}
+
 /**
  * Pixel dimensions of a PNG at `pixelsPerFoot`, for a content area of
  * `widthIn` x `heightIn` real inches. Throws when the total exceeds
@@ -48,12 +98,9 @@ export function pngPixelSize(
   if (!(widthIn > 0) || !(heightIn > 0) || !(pixelsPerFoot > 0)) {
     throw new Error('PNG export size must be positive')
   }
-  const pixelsPerInch = pixelsPerFoot / INCHES_PER_FOOT
-  const width = Math.max(1, Math.round(widthIn * pixelsPerInch))
-  const height = Math.max(1, Math.round(heightIn * pixelsPerInch))
-  const total = width * height
-  if (total > MAX_TOTAL_PIXELS) {
-    const megapixels = (total / 1_000_000).toFixed(1)
+  const { width, height, fits } = measurePng(widthIn, heightIn, pixelsPerFoot)
+  if (!fits) {
+    const megapixels = ((width * height) / 1_000_000).toFixed(1)
     const cap = (MAX_TOTAL_PIXELS / 1_000_000).toFixed(0)
     throw new Error(
       `Image too large: ${width}×${height}px (${megapixels} MP) exceeds the ${cap} MP limit. Lower the scale.`,

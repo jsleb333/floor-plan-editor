@@ -11,8 +11,17 @@ import {
 } from '@/export/exportLocale'
 import type { ExportLanguage } from '@/export/exportLocale'
 import { exportPlanJson } from '@/export/jsonExport'
-import { PIXELS_PER_FOOT_PRESETS, renderPlanPng } from '@/export/pngExport'
-import { buildPlanSvg, slugify } from '@/export/svgExport'
+import {
+  MAX_PIXELS_PER_FOOT,
+  MAX_TOTAL_PIXELS,
+  MIN_PIXELS_PER_FOOT,
+  PIXELS_PER_FOOT_PRESETS,
+  largestPixelsPerFoot,
+  measurePng,
+  parsePixelsPerFoot,
+  renderPlanPng,
+} from '@/export/pngExport'
+import { buildPlanSvg, planViewBox, slugify } from '@/export/svgExport'
 import type { SvgExportOptions, UnderlayEmbed } from '@/export/svgExport'
 import { embedUnderlay } from '@/export/underlayEmbed'
 import { usePreferencesStore } from '@/stores/preferences'
@@ -35,6 +44,7 @@ const emit = defineEmits<{
 
 const EXTENSIONS: Record<ExportFormat, string> = { svg: '.svg', png: '.png', json: '.json' }
 const FORMATS: readonly ExportFormat[] = ['svg', 'png', 'json']
+const PIXELS_PER_MEGAPIXEL = 1_000_000
 
 const preferences = usePreferencesStore()
 
@@ -47,7 +57,9 @@ const includeDimensions = ref(true)
 const includeGuides = ref(false)
 const includeLegend = ref(true)
 const legendLanguage = ref<ExportLanguage>(preferredExportLanguage(navigator.languages ?? []))
-const pixelsPerFoot = ref(24)
+const presetPixelsPerFoot = ref(24)
+/** A typed scale, which wins over the preset until it is cleared (spec X3). */
+const customScaleText = ref('')
 const transparentBackground = ref(false)
 const selectedCircuitIds = ref<Set<string>>(new Set(props.visibleCircuitIds))
 const filenameBase = ref(slugify(props.planName))
@@ -64,6 +76,55 @@ const showLayerOptions = computed(() => format.value === 'svg' || format.value =
 const filename = computed(
   () => `${filenameBase.value || slugify(props.planName)}${EXTENSIONS[format.value]}`,
 )
+
+/** The chosen scale, or null while the typed one is not valid. */
+const pixelsPerFoot = computed(() =>
+  customScaleText.value.trim() === ''
+    ? presetPixelsPerFoot.value
+    : parsePixelsPerFoot(customScaleText.value),
+)
+const isCustomScale = computed(
+  () => pixelsPerFoot.value !== null && !PIXELS_PER_FOOT_PRESETS.includes(pixelsPerFoot.value),
+)
+
+/** The sheet the PNG would cover. The underlay only needs its size here, so its image is not read. */
+const pngViewBox = computed(() => {
+  const size = props.underlayImageSize
+  const underlay =
+    includeUnderlay.value && hasUnderlay.value && size
+      ? { dataUri: '', pixelWidth: size.width, pixelHeight: size.height }
+      : null
+  return planViewBox(props.document, sharedSvgOptions(underlay))
+})
+const pngMeasure = computed(() =>
+  pixelsPerFoot.value === null
+    ? null
+    : measurePng(pngViewBox.value.width, pngViewBox.value.height, pixelsPerFoot.value),
+)
+
+/** Why the PNG cannot be exported at the chosen scale, or null (spec X3). */
+const scaleProblem = computed<string | null>(() => {
+  if (!showRasterOptions.value) return null
+  if (pngMeasure.value === null) {
+    return `Enter a scale from ${MIN_PIXELS_PER_FOOT} to ${MAX_PIXELS_PER_FOOT} pixels per foot.`
+  }
+  if (pngMeasure.value.fits) return null
+  const cap = `This image is over the ${MAX_TOTAL_PIXELS / PIXELS_PER_MEGAPIXEL} megapixel limit.`
+  const largest = largestPixelsPerFoot(pngViewBox.value.width, pngViewBox.value.height)
+  return largest === null
+    ? `${cap} The plan is too large for a PNG at any scale.`
+    : `${cap} The largest scale that fits is ${largest} pixels per foot.`
+})
+
+const customScaleClasses = computed(() => {
+  if (pixelsPerFoot.value === null) return 'border-danger'
+  return isCustomScale.value ? 'border-accent bg-accent-soft text-accent' : 'border-line'
+})
+
+function choosePresetScale(preset: number): void {
+  presetPixelsPerFoot.value = preset
+  customScaleText.value = ''
+}
 
 function toggleCircuit(id: string): void {
   const next = new Set(selectedCircuitIds.value)
@@ -99,7 +160,7 @@ function sharedSvgOptions(underlay: UnderlayEmbed | null): SvgExportOptions {
 }
 
 async function handleExport(): Promise<void> {
-  if (busy.value) return
+  if (busy.value || scaleProblem.value !== null) return
   busy.value = true
   error.value = null
   try {
@@ -113,11 +174,12 @@ async function handleExport(): Promise<void> {
       const underlay = await resolveUnderlay()
       const svg = buildPlanSvg(props.document, sharedSvgOptions(underlay))
       downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), filename.value)
-    } else {
+    } else if (pixelsPerFoot.value !== null) {
+      const scale = pixelsPerFoot.value
       const underlay = await resolveUnderlay()
       const blob = await renderPlanPng(props.document, {
         ...sharedSvgOptions(underlay),
-        pixelsPerFoot: pixelsPerFoot.value,
+        pixelsPerFoot: scale,
         transparentBackground: transparentBackground.value,
       })
       downloadBlob(blob, filename.value)
@@ -319,11 +381,34 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown, true))
                       ? 'border-accent bg-accent-soft text-accent'
                       : 'border-line text-ink-muted hover:text-ink'
                   "
-                  @click="pixelsPerFoot = preset"
+                  @click="choosePresetScale(preset)"
                 >
                   {{ preset }}
                 </button>
               </div>
+              <label class="mt-2 flex items-center gap-2 text-sm">
+                <span class="text-ink-muted">Custom</span>
+                <input
+                  v-model="customScaleText"
+                  type="text"
+                  inputmode="decimal"
+                  :placeholder="`${presetPixelsPerFoot}`"
+                  class="focus:border-accent min-w-0 flex-1 rounded-md border px-3 py-1.5 outline-none"
+                  :class="customScaleClasses"
+                  :aria-invalid="pixelsPerFoot === null"
+                  aria-label="Custom scale in pixels per foot"
+                />
+              </label>
+              <p v-if="pngMeasure" class="text-ink-muted mt-1.5 text-xs tabular-nums">
+                Image size: {{ pngMeasure.width }} × {{ pngMeasure.height }} px
+              </p>
+              <p
+                v-if="scaleProblem"
+                role="alert"
+                class="bg-danger-soft text-danger mt-1.5 rounded-md px-3 py-2 text-xs"
+              >
+                {{ scaleProblem }}
+              </p>
             </div>
             <label class="flex items-center gap-2 text-sm">
               <input v-model="transparentBackground" type="checkbox" class="accent-accent" />
@@ -365,7 +450,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown, true))
           </button>
           <button
             type="button"
-            :disabled="busy"
+            :disabled="busy || scaleProblem !== null"
             class="bg-accent hover:bg-accent-strong rounded-md px-4 py-1.5 text-sm font-medium text-white transition-colors disabled:opacity-50"
             @click="handleExport"
           >
