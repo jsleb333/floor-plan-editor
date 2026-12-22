@@ -9,6 +9,7 @@ import { importPlanJson } from '@/export/jsonExport'
 import type { ImportedPlan } from '@/export/jsonExport'
 import { UnsupportedSchemaVersionError } from '@/schema/planDocumentSchema'
 import { usePlansStore } from '@/stores/plans'
+import { usePreferencesStore } from '@/stores/preferences'
 import type { Plan } from '@/types/plan'
 import { formatRelativeTime } from '@/utils/relativeTime'
 
@@ -20,6 +21,7 @@ const browserOnlyStorage = import.meta.env.VITE_PERSISTENCE === 'browser'
 
 const router = useRouter()
 const plansStore = usePlansStore()
+const preferences = usePreferencesStore()
 
 const loading = ref(true)
 const error = ref<string | null>(null)
@@ -113,6 +115,11 @@ async function handleImportFile(event: Event): Promise<void> {
   } finally {
     importing.value = false
   }
+}
+
+function handleArchivedToggle(event: Event): void {
+  if (!(event.target instanceof HTMLDetailsElement)) return
+  preferences.setExpanded('archived-plans', event.target.open)
 }
 
 function confirmDelete(id: string): void {
@@ -244,7 +251,7 @@ onMounted(async () => {
         aria-label="Archived plans"
         class="mt-12"
       >
-        <details>
+        <details :open="preferences.isExpanded('archived-plans')" @toggle="handleArchivedToggle">
           <summary class="text-ink-muted hover:text-ink cursor-pointer text-sm font-medium">
             Archived plans ({{ archivedPlans.length }})
           </summary>

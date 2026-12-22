@@ -37,7 +37,7 @@ const description = ref('')
 const photo = ref<File | null>(null)
 const photoPreviewUrl = ref<string | null>(null)
 const dragOver = ref(false)
-const defaultsOpen = ref(false)
+
 const presetsIn = ref<number[]>([...DEFAULT_THICKNESS_PRESETS_IN])
 /** The new plan's precision override; `null` leaves it following the app preference. */
 const precisionIn = ref<number | null>(null)
@@ -45,6 +45,12 @@ const busy = ref(false)
 const error = ref<string | null>(null)
 const nameInput = ref<HTMLInputElement | null>(null)
 const photoInput = ref<HTMLInputElement | null>(null)
+
+/** Left as the user last had it, like every collapsible section (spec §5.9 tier 1). */
+const defaultsOpen = computed({
+  get: () => preferences.isExpanded('plan-defaults'),
+  set: (open) => preferences.setExpanded('plan-defaults', open),
+})
 
 const canSubmit = computed(() => name.value.trim() !== '' && !busy.value)
 

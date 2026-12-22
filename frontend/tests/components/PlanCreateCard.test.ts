@@ -123,6 +123,20 @@ describe('PlanCreateCard', () => {
     expect(createPlanMock).toHaveBeenCalledWith('Basement', { display_precision_in: 0.125 })
   })
 
+  it('starts with the Defaults collapsed, then reopens them as they were left', async () => {
+    const toggle = 'section[aria-label="Defaults"] > button'
+    const wrapper = mountCard()
+    expect(wrapper.get(toggle).attributes('aria-expanded')).toBe('false')
+    await wrapper.get(toggle).trigger('click')
+    wrapper.unmount()
+
+    setActivePinia(createPinia())
+    const reopened = mountCard()
+    expect(reopened.get(toggle).attributes('aria-expanded')).toBe('true')
+    await reopened.get(toggle).trigger('click')
+    expect(reopened.get(toggle).attributes('aria-expanded')).toBe('false')
+  })
+
   it('sends edited thickness presets', async () => {
     createPlanMock.mockResolvedValue(makePlan({ id: 'new' }))
     const wrapper = mountCard()
