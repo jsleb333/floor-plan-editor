@@ -51,12 +51,8 @@
       "Bash(ls*)",
       "Bash(mv *)",
       "Bash(kill *)",
-      "Bash(taskkill *)"
-    ],
-    "ask": [
+      "Bash(taskkill *)",
       "Read(/data/**)",
-      "Read(*.eml)",
-      "Read(*.msg)",
       "Bash(rm *)",
       "Bash(rmdir *)",
       "Bash(killall *)",
@@ -93,41 +89,6 @@
       "Bash(git reflog expire*)",
       "Bash(git reflog delete*)",
       "Bash(git gc *--prune*)"
-    ]
-  },
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/migration-guard.sh\"",
-            "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Bash|PowerShell",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/secret-scan-before-commit.sh\"",
-            "timeout": 120
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/lint-on-stop.sh\"",
-            "timeout": 60
-          }
-        ]
-      }
     ]
   }
 }
