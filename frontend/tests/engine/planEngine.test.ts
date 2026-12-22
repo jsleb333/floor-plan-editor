@@ -256,6 +256,66 @@ describe('adoptRelations', () => {
     expect(adoptRelations(moved, []).applied).toEqual([])
     expect(adoptRelations(adopted, ['loose']).applied).toEqual([])
   })
+
+  describe('for a wall teed at the inner corner of a bend', () => {
+    /** East then south, 6" thick: inner corner at (97, 3), equally near both segments. */
+    const bend = (thicknessIn: number): Wall =>
+      makeWall({
+        id: 'bend',
+        thickness_in: thicknessIn,
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+          { x: 100, y: 100 },
+        ],
+      })
+    /** Leaves the corner westward, past the far end of segment 0: it butts against segment 1. */
+    const branch = makeWall({
+      id: 'branch',
+      vertices: [
+        { x: 97, y: 3 },
+        { x: -50, y: 3 },
+      ],
+    })
+    const tee: Joint = {
+      id: 'tee:branch:start>bend#1',
+      kind: 'tee',
+      end: { wall_id: 'branch', end: 'start' },
+      host: { wall_id: 'bend', segment_index: 1 },
+    }
+    const document = (): PlanDocument => makeDocument({ walls: [bend(6), branch], joints: [tee] })
+
+    it('adds no second T on the other segment, so later edits keep the wall straight', () => {
+      const thicker = applyBatch(document(), [
+        { type: 'updateWall', wallId: 'bend', wall: bend(8) },
+      ]).document
+      const thickest = applyBatch(thicker, [
+        { type: 'updateWall', wallId: 'bend', wall: bend(12) },
+      ]).document
+
+      expect(thickest.joints).toEqual([tee])
+      expect(thickest.walls.find((wall) => wall.id === 'branch')?.vertices).toEqual([
+        { x: 94, y: 3 },
+        { x: -50, y: 3 },
+      ])
+    })
+
+    it('still adopts the other segment once the end has moved along it, off the recorded one', () => {
+      const moved = applyCommand(document(), {
+        type: 'updateWall',
+        wallId: 'branch',
+        wall: {
+          ...branch,
+          vertices: [
+            { x: 40, y: 3 },
+            { x: 40, y: 80 },
+          ],
+        },
+      })
+
+      expect(adoptRelations(moved, ['branch']).document.joints).toHaveLength(2)
+    })
+  })
 })
 
 describe('applyBatch', () => {

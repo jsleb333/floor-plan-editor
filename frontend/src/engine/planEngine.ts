@@ -5,16 +5,20 @@ import type { DeviceDefaultPlan } from '@/engine/deviceDefaults'
 import { wireCircuitRefusal } from '@/engine/wireCircuits'
 import { planJoinWalls, planSplitWall } from '@/engine/wallSplitJoin'
 import type { WallEditPlan } from '@/engine/wallSplitJoin'
-import type { Dimension, Guide, PlanDocument, Point } from '@/types/plan'
+import type { Dimension, Guide, PlanDocument, Point, TeeJoint } from '@/types/plan'
 import {
   deriveJoints,
+  endKey,
   followEndpoints,
+  projectPointOnSegment,
   resolveDimension,
   resolveDimensionAnchor,
   resolveGuideLine,
   resolveWallNetwork,
   solveConstraints,
+  violations,
   wallIdsOf,
+  wallSegmentSpan,
   wireEndpoint,
 } from '@/utils/geometry'
 import type { WireEnds } from '@/utils/geometry'
@@ -408,10 +412,43 @@ function adoptInto(run: Run, touchedWallIds: readonly string[]): void {
   if (touchedWallIds.length === 0) return
   const touched = new Set(touchedWallIds)
   const known = new Set(run.document.joints.map((joint) => joint.id))
+  const standing = standingTees(run.document)
   const added = deriveJoints(run.document.walls).filter(
-    (joint) => !known.has(joint.id) && wallIdsOf(joint).some((id) => touched.has(id)),
+    (joint) =>
+      !known.has(joint.id) &&
+      wallIdsOf(joint).some((id) => touched.has(id)) &&
+      !(joint.kind === 'tee' && standing.has(teePairKey(joint))),
   )
   if (added.length > 0) applyPrimitive(run, { type: 'addJoints', joints: added })
+}
+
+/**
+ * The wall end and host wall of every recorded T that is still true: it holds,
+ * and the end still stands within a host thickness of the recorded segment.
+ *
+ * Near a bend of the host an end is as close to one segment as to the other, so
+ * the derivation may name the segment that was not recorded. Adopting that one
+ * too would pull the end two ways at the next edit and tilt the wall.
+ */
+function standingTees(document: PlanDocument): Set<string> {
+  const walls = new Map(document.walls.map((wall) => [wall.id, wall]))
+  const broken = new Set(violations(document.walls, document.joints))
+  const pairs = new Set<string>()
+  for (const joint of document.joints) {
+    if (joint.kind !== 'tee' || broken.has(joint.id)) continue
+    const host = walls.get(joint.host.wall_id)
+    const span = host && wallSegmentSpan(host, joint.host.segment_index)
+    const point = walls.get(joint.end.wall_id)?.vertices.at(joint.end.end === 'start' ? 0 : -1)
+    if (!host || !span || !point) continue
+    const along = projectPointOnSegment(point, span.a, span.b).tRaw * span.lengthIn
+    if (along < -host.thickness_in || along > span.lengthIn + host.thickness_in) continue
+    pairs.add(teePairKey(joint))
+  }
+  return pairs
+}
+
+function teePairKey(joint: TeeJoint): string {
+  return `${endKey(joint.end.wall_id, joint.end.end)}>${joint.host.wall_id}`
 }
 
 /** Whether a guide's geometry is derived from the given wall (spec S9). */
