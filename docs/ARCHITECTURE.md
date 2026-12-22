@@ -46,7 +46,7 @@ pure functions in `frontend/src/utils/geometry/`.
 
 | Stored (persisted in the document) | Derived (recomputed, never persisted) |
 |---|---|
-| Wall reference polyline + `thickness_in` + `reference` side + `closed` + `locked_segments` + `junctions` | Wall outline rings, mitred corners, butt caps, T-junction trims |
+| Wall reference polyline + `thickness_in` + `reference` side + `closed` + `locked_segments`; how walls connect, in the document's `joints` | The resolved wall network: outline rings, mitred corners, butt caps, tee clips, shared edges |
 | Opening `{wall_id, segment_index, t, width_in, style, …}` | Jambs, opening rect, the door symbol of any style (leaves, swing arcs, sliding/pocket panels, pocket cavity), window glazing lines |
 | Attached device `{wall_id, segment_index, t, side}` (+ optional `length_in`/`depth_in`) | World anchor, pictogram rotation, hit bounds, footprint rect |
 | Free device `position` + `rotation_deg` (+ optional `length_in`/`depth_in`) | Hit bounds, footprint rect |
@@ -190,11 +190,10 @@ are new objects) and bump a `documentVersion` counter. Every derived
 `computed` in layers and composables does `void editorStore.documentVersion`
 to subscribe to that one cheap signal.
 
-Structural sharing enables the one explicit geometry cache:
-`WallsLayer.vue` keeps a module-level `WeakMap<Wall, …>` of serialized
-outline paths — an unchanged wall keeps its object identity across mutations,
-so its outline is never recomputed (invalidated when the wall or one of its
-junction hosts is replaced).
+Wall geometry is resolved for the whole plan at once, since a joint makes one
+wall's outline depend on another: the store's `wallNetwork` computed runs
+`resolveWallNetwork` once per `documentVersion`, and rendering and snapping
+share the result.
 
 ### Geometry pipeline
 
@@ -207,7 +206,7 @@ inches, y grows down (SVG space), angles in radians. Module map:
 | `vec.ts`, `lines.ts`, `polygons.ts` | Primitives: vector algebra, line/segment intersection, point projection, even-odd containment, bounds |
 | `angles.ts` | The eight allowed 45° directions on global axes + `snapDirection` |
 | `wallOutline.ts` | **The core**: `wallFaceOffsets` (reference side → signed face offsets), `offsetPolyline` (mitre joins with bevel fallback), `wallOutline` (input → closed rings) |
-| `junctionTrim.ts` | `trimEndpointToHostFace` — slides a T-junction endpoint onto the host wall's near face (render-time only; the stored endpoint stays on the host reference line) |
+| `network/` | `resolveWallNetwork` — walls + `joints` → each wall's faces, fill rings, strokes and ends with every joint applied; the constraint solver and joint derivation (module table in [WALL_NETWORK.md](WALL_NETWORK.md)) |
 | `closeLoop.ts` | `autoSquareClose` — solves the final corner of a loop as the intersection of two allowed directions (S1c) |
 | `chainEdit.ts` | `setSegmentLength` — exact-dimension edits that propagate through free segments and are blocked by locks, reporting `ok`/`blocked`/`misclosure` (S3b/S3c) |
 | `vertexDrag.ts` | Angle-preserving vertex drag candidates (S3) |
@@ -219,14 +218,14 @@ inches, y grows down (SVG space), angles in radians. Module map:
 
 The wall render pipeline, in order (identical in canvas and export):
 
-1. For each stored junction, `trimEndpointToHostFace` adjusts the endpoint so
-   the wall butts against its host's face instead of reaching the reference
-   line.
-2. `wallOutline({vertices, thicknessIn, reference, closed})` offsets both
-   faces from the reference line (`offsetPolyline`), joining consecutive
-   segments at the intersection of adjacent offset lines (mitre; bevel
-   fallback past a 4× mitre limit). Open chains yield one ring with square
-   butt caps; closed loops yield two rings rendered as a band.
+1. Each wall's two faces are offset from its reference line, joining
+   consecutive segments at the intersection of adjacent offset lines (mitre;
+   bevel fallback past a 4× mitre limit).
+2. `resolveWallNetwork(walls, joints)` applies every joint to the ends it names:
+   corners mitre, a tee is clipped to its host's face, flush surfaces run on.
+   Open chains yield one fill ring, square-capped at free ends; closed loops
+   yield two, rendered as a band. Edges shared by joined walls are left out of
+   the strokes, so connected walls read as one body.
 3. `ringsToPath` (`frontend/src/utils/svgPath.ts`) serializes rings to one
    `M…Z` subpath each, drawn with `fill-rule="evenodd"` in the wall's own
    colour, body and outline alike. `utils/wallColors.ts` resolves it: the

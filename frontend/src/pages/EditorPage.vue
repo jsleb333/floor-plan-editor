@@ -618,6 +618,25 @@ const statusInputBuffer = computed(() => {
   return ''
 })
 
+/** What the typed value sets, which depends on the tool and what it is doing (spec S2a). */
+const statusInputLabel = computed(() => {
+  switch (activeTool.value) {
+    case 'wall':
+      return wallDrawing.value ? 'Typed length' : 'Typed offset'
+    case 'select':
+      return selectTool.isDragging.value ? 'Typed offset' : 'Typed length'
+    case 'device':
+      return 'Typed offset'
+    case 'door':
+    case 'window':
+      return 'Typed width'
+    case 'measure':
+      return tapePreview.value?.mode === 'offset' ? 'Typed offset' : 'Typed angle'
+    default:
+      return 'Typed length'
+  }
+})
+
 const overlayFlashes = computed(() =>
   selectPreview.value.lockFlash ? [selectPreview.value.lockFlash] : [],
 )
@@ -1818,6 +1837,7 @@ onBeforeUnmount(() => {
       :scroll-mode="scrollMode"
       :wall-reference="activeTool === 'wall' ? wallReference : null"
       :input-buffer="statusInputBuffer"
+      :input-label="statusInputLabel"
       :notice="statusNotice ?? wireHoverNotice"
       :active-circuit-name="activeTool === 'wire' ? (activeCircuit?.name ?? null) : null"
       :active-circuit-color="activeTool === 'wire' ? (activeCircuit?.color ?? null) : null"

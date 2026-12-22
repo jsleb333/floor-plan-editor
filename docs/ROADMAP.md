@@ -36,9 +36,9 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G22 | Joining walls drops the shared vertex when the two segments are collinear, so split then join round-trips | S3 | S | done | The vertex stays where something depends on it: one segment locked, a dimension on it, a clamped element |
 | G23 | A closed wall opened by a split has its first and last vertices on one point; their drag handles overlap | S3 | S | done | One handle for both ends, moving them together. See D12 |
 | G24 | Deleting a wall that carries wired devices offers the same reconnect-or-delete choice as deleting a device | W5 | S | todo | |
-| G25 | ARCHITECTURE.md still names `junctions` and `junctionTrim.ts` in the stored-vs-derived table and module map | docs | S | todo | |
+| G25 | ARCHITECTURE.md still names `junctions` and `junctionTrim.ts` in the stored-vs-derived table and module map | docs | S | done | The wall pipeline and caching paragraphs too |
 | G26 | Labels can be rotated: a `rotation_deg` field (schema change, after G4), drawn on canvas and in export, editable in the Inspector and the CLI. Requested 2026-12-19 | S7 | M | done | Schema v12; rotates about the label's anchor on canvas and in export; Inspector field with 0°/90° buttons |
-| G27 | Status bar says "Typed offset" when typing drives an offset, not "Typed length" | S2a | S | todo | |
+| G27 | Status bar says "Typed offset" when typing drives an offset, not "Typed length" | S2a | S | done | Names a length, offset, width or angle; read by screen readers only |
 | G28 | Vertex-drag chips rarely show with angle snap on (the vertex leaves the host at once); segment-drag chips can't cycle their anchor | S2a | M | todo | |
 | G29 | Host-offset chips at a corner turning away from the measured side can be off by half the host's thickness | S2a | S | todo | |
 | G30 | Devices hidden through their circuit's device toggle can still be clicked and band-selected, and keep their control-link arcs when selected. `isDeviceHiddenByCircuits` already holds the rule | C6, E7 | S | todo | |
@@ -73,6 +73,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-22 · **G25 and G27 done.** ARCHITECTURE.md describes the wall network everywhere it still described junctions. The typed-value echo in the status bar has a label for assistive tech that matches what is typed; it doesn't change on screen.
 - 2026-12-22 · **G22 and G23 done.** Joining walls on a straight run drops the vertex they met at, so split then join gives the original wall back. A wall ending where it starts, as splitting a closed wall leaves it, has one handle on that corner; before, dragging it moved one end and tore the ring open. Left over: untested in a browser; a closed wall opened by one split can't be closed again by a join, only by undo; segment edits logged as G35.
 - 2026-12-22 · **G19 done.** The tape measure is on the Electrical tool rail, on M like in the other modes. Untested in a browser.
 - 2026-12-22 · **G17 done.** The PNG export takes a typed scale, shows the image size, and refuses an image over 16 megapixels before the click, giving the largest scale that fits. The label Inspector takes a typed size next to the presets. Left over: untested in a browser, a real PNG at a custom scale included; a very long, thin sheet could still pass a browser's limit on one side.

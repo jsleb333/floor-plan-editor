@@ -20,6 +20,7 @@ function mountStatusBar(
       scrollMode: 'auto' as const,
       wallReference: null,
       inputBuffer: '',
+      inputLabel: 'Typed length',
       notice: null,
       activeCircuitName: null,
       activeCircuitColor: null,
