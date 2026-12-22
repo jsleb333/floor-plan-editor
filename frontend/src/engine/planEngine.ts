@@ -162,8 +162,9 @@ export function settleRelations(
  * it.
  *
  * Merge only: a relation the derivation no longer sees is left in place; which
- * of those to drop is for {@link settleRelations}. Ids are derived from the parties, so a relation
- * the document already has is recognised rather than duplicated.
+ * of those to drop is for {@link settleRelations}. Ids are derived from the
+ * parties, so a relation the document already has is recognised rather than
+ * duplicated.
  */
 export function adoptRelations(
   document: PlanDocument,

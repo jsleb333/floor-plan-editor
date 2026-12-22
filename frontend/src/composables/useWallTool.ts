@@ -795,9 +795,9 @@ interface HostPlacement {
  * A captured wall END makes a corner — the two spines meet, so their faces
  * mitre. A captured SURFACE makes a T, with the endpoint already sitting on the
  * surface rather than reaching to the host's spine; a corner at a bend or
- * between separate walls arrives here already settled as one of the surfaces. A captured surface TERMINUS
- * makes a shared surface, which is what lets a thinner wall continue a thicker
- * one as a single wall; that one needs `placement`, since which of the new
+ * between separate walls arrives here already settled as one of the surfaces. A
+ * captured surface TERMINUS makes a shared surface, which is what lets a thinner
+ * wall continue a thicker one as a single wall; that one needs `placement`, since which of the new
  * wall's surfaces is shared depends on the direction it runs. A spine
  * projection with no surface target is still a T, from the pre-network path.
  */

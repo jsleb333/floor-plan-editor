@@ -638,6 +638,65 @@ describe('relations an edit breaks (spec S3)', () => {
     })
   })
 
+  describe('for a room of four separate walls with a partition', () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 200, y: 0 },
+      { x: 200, y: 200 },
+      { x: 0, y: 200 },
+    ]
+    const shift = (wall: Wall, dx: number, dy: number): Wall => ({
+      ...wall,
+      vertices: wall.vertices.map(({ x, y }) => ({ x: x + dx, y: y + dy })),
+    })
+    const room = (): PlanDocument => {
+      const walls = [
+        ...points.map((point, i) => wallBetween(`side${i}`, point, points[(i + 1) % 4])),
+        wallBetween('partition', { x: 100, y: 1.75 }, { x: 100, y: 198.25 }),
+      ]
+      return adoptRelations(
+        makeDocument({ walls }),
+        walls.map((wall) => wall.id),
+      ).document
+    }
+
+    it('keeps every relation, exactly, when the whole room is moved wall by wall', () => {
+      const document = room()
+      expect(document.joints).toHaveLength(6)
+
+      const moved = applyBatch(
+        document,
+        document.walls.map((wall) => ({
+          type: 'updateWall',
+          wallId: wall.id,
+          wall: shift(wall, 37.3, -12.7),
+        })),
+      ).document
+
+      expect(moved.joints).toEqual(document.joints)
+      expect(moved.walls).toEqual(document.walls.map((wall) => shift(wall, 37.3, -12.7)))
+    })
+
+    it('keeps every relation when one side is moved out', () => {
+      const document = room()
+
+      const moved = edit(document, shift(wallOf(document, 'side0'), 0, -40))
+
+      expect(moved.joints).toEqual(document.joints)
+      expect(verticesOf(moved, 'partition')[0].y).toBeCloseTo(-38.25)
+      expect(verticesOf(moved, 'side1')[0]).toEqual({ x: 200, y: -40 })
+    })
+
+    it('drops only the relations of a deleted side', () => {
+      const document = room()
+
+      const after = applyBatch(document, [{ type: 'removeWall', wallId: 'side0' }]).document
+
+      expect(after.joints).toHaveLength(3)
+      expect(after.joints).toEqual(document.joints.filter((joint) => after.joints.includes(joint)))
+    })
+  })
+
   it('takes hold of the next piece of a split host as soon as an end slides onto it', () => {
     const split = applyBatch(teed(), [
       {
