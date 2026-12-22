@@ -2,14 +2,19 @@
 import { Trash2 } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 
+import DimensionEndFields from '@/components/editor/DimensionEndFields.vue'
 import { useDisplayPrecision } from '@/composables/useDisplayPrecision'
-import type { Dimension, DimensionAnchor } from '@/types/plan'
+import type { Dimension, Wall } from '@/types/plan'
 import { distance } from '@/utils/geometry'
 import { formatFeetInches, parseFeetInches } from '@/utils/units'
+
+const ENDS = [1, 2] as const
 
 const props = defineProps<{
   /** The dimension with its anchored ends already resolved (`editor.resolvedDimensions`). */
   dimension: Dimension
+  /** All walls, to resolve the segments the ends are anchored along. */
+  walls: readonly Wall[]
 }>()
 
 const emit = defineEmits<{
@@ -26,28 +31,6 @@ const offsetError = ref(false)
 const distanceLabel = computed(() =>
   formatFeetInches(distance(props.dimension.p1, props.dimension.p2), precisionIn.value),
 )
-
-const ends = computed(() => [
-  { name: 'P1', point: props.dimension.p1, anchor: props.dimension.anchor1 },
-  { name: 'P2', point: props.dimension.p2, anchor: props.dimension.anchor2 },
-])
-
-/** What a dimension end follows (spec S8): the geometry it was snapped to, or nothing. */
-function anchorLabel(anchor: DimensionAnchor | null): string {
-  if (!anchor) return 'free point'
-  switch (anchor.kind) {
-    case 'vertex':
-      return 'on a wall vertex'
-    case 'face_end':
-      return 'on a wall corner'
-    case 'segment':
-      return anchor.side === null ? 'on a wall line' : 'on a wall face'
-  }
-}
-
-function pointLabel(point: { x: number; y: number }): string {
-  return `${formatFeetInches(point.x, precisionIn.value)}, ${formatFeetInches(point.y, precisionIn.value)}`
-}
 
 function applyOffset(): void {
   if (offsetDraft.value.trim() === '') {
@@ -82,18 +65,16 @@ watch(
 
     <div>
       <h4 class="text-ink mb-1 font-semibold">Endpoints</h4>
-      <dl
-        aria-label="Dimension endpoints"
-        class="text-ink-muted flex flex-col gap-0.5 tabular-nums"
-      >
-        <div v-for="end in ends" :key="end.name" class="flex justify-between gap-2">
-          <dt>{{ end.name }}</dt>
-          <dd class="text-right">
-            {{ pointLabel(end.point) }}
-            <span class="block">{{ anchorLabel(end.anchor) }}</span>
-          </dd>
-        </div>
-      </dl>
+      <div class="flex flex-col gap-2">
+        <DimensionEndFields
+          v-for="end in ENDS"
+          :key="end"
+          :dimension="dimension"
+          :end="end"
+          :walls="walls"
+          @update-dimension="emit('update-dimension', $event)"
+        />
+      </div>
     </div>
 
     <label class="block">

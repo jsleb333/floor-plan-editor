@@ -572,6 +572,7 @@ const showModeOverview = computed(() => props.activeTool === 'select' && !hasIns
         <DimensionInspector
           v-else-if="inspectedDimension"
           :dimension="inspectedDimension"
+          :walls="walls"
           @update-dimension="emit('update-dimension', $event)"
           @delete-dimension="emit('delete-selection')"
         />
