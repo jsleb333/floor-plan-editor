@@ -497,7 +497,10 @@ floor to the storey below. They carry no load on this plan — their load overri
   can be added without touching editor logic.
 - **D6** — Control links: a switch can be linked to the light(s) it controls
   (and 3-way switches paired). Links render as a subtle dashed arc on hover or
-  when a linked element is selected. No load impact; documentation value only.
+  when a linked element is selected. Hovering counts with the tools whose click
+  selects a device (Select and Device), not during a drag, and only over a
+  device that is drawn; a locked layer still shows its links. No load impact;
+  documentation value only.
 
 ### 5.5 Circuits
 

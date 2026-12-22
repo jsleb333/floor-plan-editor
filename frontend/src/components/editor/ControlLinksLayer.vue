@@ -17,6 +17,8 @@ import {
 const props = defineProps<{
   /** World-unit stroke width rendering as ~1px on screen. */
   hairline: number
+  /** The linked device under the cursor, whose arcs show as if it were selected (spec D6). */
+  hoveredDeviceId?: string | null
   /** World centre of the switch a control link is being armed from, if any (spec D6). */
   armedCenter?: Point | null
   /** Cursor position, to preview the armed link to the pointer. */
@@ -44,6 +46,12 @@ interface ArcView {
   path: string
 }
 
+function isRevealed(deviceId: string): boolean {
+  return (
+    deviceId === props.hoveredDeviceId || editorStore.isSelected({ kind: 'device', id: deviceId })
+  )
+}
+
 const arcViews = computed<ArcView[]>(() => {
   void editorStore.documentVersion
   void editorStore.selection
@@ -52,9 +60,7 @@ const arcViews = computed<ArcView[]>(() => {
   const devicesById = new Map(document.devices.map((device) => [device.id, device]))
   const views: ArcView[] = []
   for (const link of document.control_links) {
-    const switchSelected = editorStore.isSelected({ kind: 'device', id: link.switch_id })
-    const targetSelected = editorStore.isSelected({ kind: 'device', id: link.target_id })
-    if (!switchSelected && !targetSelected) continue
+    if (!isRevealed(link.switch_id) && !isRevealed(link.target_id)) continue
     const from = wireEndpoint(devicesById.get(link.switch_id), document.walls)
     const to = wireEndpoint(devicesById.get(link.target_id), document.walls)
     if (!from || !to) continue

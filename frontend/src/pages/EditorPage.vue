@@ -44,6 +44,7 @@ import {
 import type { ModeId, ToolId } from '@/components/editor/tools'
 import { useCalibrateTool } from '@/composables/useCalibrateTool'
 import { useCircuitValidation } from '@/composables/useCircuitValidation'
+import { useControlLinkHover } from '@/composables/useControlLinkHover'
 import { useDeviceTool } from '@/composables/useDeviceTool'
 import type { DeviceDraft } from '@/composables/useDeviceTool'
 import { useDimensionTool } from '@/composables/useDimensionTool'
@@ -92,7 +93,7 @@ import type {
   Wall,
   Wire,
 } from '@/types/plan'
-import { circuitsByDevice } from '@/utils/circuitMembership'
+import { circuitsByDevice, isDeviceHiddenByCircuits } from '@/utils/circuitMembership'
 import { controlLinkKind } from '@/utils/circuits'
 import { deviceScreenScale, deviceWorldPlacement } from '@/utils/geometry'
 import type { GuideLine } from '@/utils/geometry'
@@ -146,6 +147,9 @@ const FIT_CHROME_INSETS = { left: 92, right: 312, top: 80, bottom: 0 }
  * snappable — opacity never touches hit testing.
  */
 const STRUCTURE_DIM_OPACITY = 0.4
+
+/** Tools whose click selects the device under the cursor (spec E2/E8). */
+const DEVICE_PICKING_TOOLS: ReadonlySet<ToolId> = new Set<ToolId>(['select', 'device'])
 
 /** Digits the Wire tool reads as "make circuit N active" (spec W1). */
 const CIRCUIT_DIGIT_KEY = /^[1-9]$/
@@ -433,6 +437,37 @@ const joinOffer = computed<
   }
 })
 const { preview: selectPreview, inputBuffer: selectInputBuffer } = selectTool
+
+/** The devices the canvas shows: none with their layer hidden (E7), nor those hidden by circuit (C6). */
+const drawnDevices = computed<readonly Device[]>(() => {
+  if (!layersStore.devicesVisible) return []
+  return documentDevices.value.filter(
+    (device) =>
+      !isDeviceHiddenByCircuits(device, circuitMembership.value, (circuitId) =>
+        layersStore.isCircuitAxisVisible(circuitId, 'devices'),
+      ),
+  )
+})
+/**
+ * Hovering shows a device's control links (spec D6) where a click would select
+ * it. A drag or a band only passes over devices, and an armed wall split takes
+ * the next click, so neither counts as hovering.
+ */
+const controlLinkHoverActive = computed(
+  () =>
+    DEVICE_PICKING_TOOLS.has(activeTool.value) &&
+    !selectTool.isDragging.value &&
+    selectPreview.value.band === null &&
+    splitArmedWallId.value === null,
+)
+const hoveredLinkedDeviceId = useControlLinkHover({
+  cursor: cursorWorld,
+  active: controlLinkHoverActive,
+  controlLinks: documentControlLinks,
+  devices: drawnDevices,
+  walls: documentWalls,
+  deviceGlyphScale,
+})
 
 /** Place-then-tweak, edit-in-tool and Esc-clears-selection for placement tools (spec E8). */
 const toolSelection = useToolSelection({
@@ -1516,6 +1551,7 @@ onBeforeUnmount(() => {
             </g>
             <ControlLinksLayer
               :hairline="hairline"
+              :hovered-device-id="hoveredLinkedDeviceId"
               :armed-center="controlLinkArmedCenter"
               :cursor="cursorWorld"
             />
