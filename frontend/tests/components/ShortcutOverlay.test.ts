@@ -67,6 +67,7 @@ describe('ShortcutOverlay', () => {
 
     expect(groupRows('Walls (Select)')).toEqual({
       'Set the exact length of the active segment': '0–9+Enter',
+      'Lock or unlock segments': 'Right-click',
       'Split the selected wall at a point': 'K',
       'Join the two selected walls': 'J',
     })

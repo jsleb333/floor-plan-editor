@@ -148,4 +148,99 @@ describe('EditorPage segment editing on the canvas (spec S3b)', () => {
       wrapper.unmount()
     })
   })
+
+  describe('segment menu', () => {
+    type Canvas = Awaited<ReturnType<typeof mountEditor>>['canvas']
+
+    /** Right-clicks the canvas; returns the event, prevented when the editor's menu opened. */
+    async function rightClick(canvas: Canvas, point: Point): Promise<MouseEvent> {
+      const event = new MouseEvent('contextmenu', { button: 2, cancelable: true })
+      canvas.vm.$emit('canvas-context-menu', point, event)
+      await flushPromises()
+      return event
+    }
+
+    function menu(): Element | null {
+      return document.body.querySelector('[role="menu"]')
+    }
+
+    async function choose(label: string): Promise<void> {
+      const item = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (candidate) => candidate.textContent?.trim() === label,
+      )
+      if (!item) throw new Error(`no "${label}" item`)
+      item.click()
+      await flushPromises()
+    }
+
+    it('selects the wall and locks the segment under the cursor, as one undo step', async () => {
+      const { wrapper, canvas, store } = await mountEditor()
+
+      const event = await rightClick(canvas, { x: 120, y: 50 })
+      expect(event.defaultPrevented).toBe(true)
+      expect([...store.selectedWallIds]).toEqual(['l'])
+
+      await choose('Lock segment 2')
+      expect(menu()).toBeNull()
+      expect(store.document?.walls[0].locked_segments).toEqual([1])
+      store.undo()
+      expect(store.document?.walls[0].locked_segments).toEqual([])
+      expect(store.canUndo).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('leaves the browser its own menu off the walls and under another tool', async () => {
+      const { wrapper, canvas } = await mountEditor()
+      expect((await rightClick(canvas, { x: 60, y: 60 })).defaultPrevented).toBe(false)
+      expect(menu()).toBeNull()
+
+      await press('w')
+      expect((await rightClick(canvas, ON_FIRST_SEGMENT)).defaultPrevented).toBe(false)
+      expect(menu()).toBeNull()
+      wrapper.unmount()
+    })
+
+    it.each(['structureLocked', 'structureVisible'] as const)(
+      'stays shut, or shuts, when structure is not editable (%s, spec E7)',
+      async (flag) => {
+        const { wrapper, canvas, layers } = await mountEditor()
+        await rightClick(canvas, ON_FIRST_SEGMENT)
+        layers[flag] = flag === 'structureLocked'
+        await flushPromises()
+        expect(menu()).toBeNull()
+
+        await rightClick(canvas, ON_FIRST_SEGMENT)
+        expect(menu()).toBeNull()
+        wrapper.unmount()
+      },
+    )
+
+    it('closes on Esc, keeping the selection', async () => {
+      const { wrapper, canvas, store } = await mountEditor()
+      await rightClick(canvas, ON_FIRST_SEGMENT)
+      await press('Escape')
+      expect(menu()).toBeNull()
+      expect([...store.selectedWallIds]).toEqual(['l'])
+      wrapper.unmount()
+    })
+
+    it('closes when the view pans or zooms', async () => {
+      const { wrapper, canvas } = await mountEditor()
+      await rightClick(canvas, ON_FIRST_SEGMENT)
+      canvas.vm.$emit('viewport-change', { center: { x: 5, y: 5 }, zoom: 2 })
+      await flushPromises()
+      expect(menu()).toBeNull()
+      wrapper.unmount()
+    })
+
+    it('keeps the keys to itself: arrows do not nudge, Delete does not delete', async () => {
+      const { wrapper, canvas, store } = await mountEditor()
+      await rightClick(canvas, ON_FIRST_SEGMENT)
+      await press('ArrowDown', 'Delete', '5')
+      expect(menu()).not.toBeNull()
+      expect(store.canUndo).toBe(false)
+      expect(wrapper.find('[aria-label="Typed length"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+  })
 })

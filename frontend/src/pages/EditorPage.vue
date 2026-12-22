@@ -28,6 +28,7 @@ import TapeToolOverlay from '@/components/editor/TapeToolOverlay.vue'
 import ToolRail from '@/components/editor/ToolRail.vue'
 import UnderlayLayer from '@/components/editor/UnderlayLayer.vue'
 import ViewportCanvas from '@/components/editor/ViewportCanvas.vue'
+import WallSegmentMenu from '@/components/editor/WallSegmentMenu.vue'
 import WallSplitOverlay from '@/components/editor/WallSplitOverlay.vue'
 import WallToolOverlay from '@/components/editor/WallToolOverlay.vue'
 import WallsLayer from '@/components/editor/WallsLayer.vue'
@@ -414,6 +415,17 @@ const { refusal: segmentRefusal, report: reportSegmentEdit } = useSegmentRefusal
   flash: selectTool.flashLock,
 })
 
+/** Where the segment menu is open, in window pixels, or null (spec S3b). */
+const segmentMenuAt = ref<Point | null>(null)
+
+/** The open segment menu: it acts on the active segment, so it goes when that does. */
+const segmentMenu = computed<{ wall: Wall; segmentIndex: number; at: Point } | null>(() => {
+  const active = selectTool.activeSegment.value
+  const wall = documentWalls.value.find((candidate) => candidate.id === active?.wallId)
+  if (!segmentMenuAt.value || !active || !wall) return null
+  return { wall, segmentIndex: active.segmentIndex, at: segmentMenuAt.value }
+})
+
 /** Two selected walls, in selection order, when they are the whole selection (spec S3). */
 const joinPair = computed<[string, string] | null>(() => {
   const refs = [...editorStore.selection.values()]
@@ -736,7 +748,24 @@ function showStatusNotice(message: string): void {
   }, STATUS_NOTICE_MS)
 }
 
+function closeSegmentMenu(): void {
+  segmentMenuAt.value = null
+}
+
+/**
+ * Opens the segment menu on a wall under Select (spec S3b). Anywhere else the
+ * right-click stays the browser's; an armed pick is waiting for its own click.
+ */
+function handleCanvasContextMenu(point: Point, event: MouseEvent): void {
+  if (activeTool.value !== 'select') return
+  if (armedControlLinkSwitchId.value !== null || splitArmedWallId.value !== null) return
+  if (!selectTool.activateSegmentAt(point)) return
+  event.preventDefault()
+  segmentMenuAt.value = { x: event.clientX, y: event.clientY }
+}
+
 function handleViewportChange(viewport: Viewport): void {
+  closeSegmentMenu()
   currentViewport.value = viewport
   editorStore.mutate({ type: 'setViewport', viewport })
 }
@@ -1246,6 +1275,8 @@ function handleClipboardKey(event: KeyboardEvent): boolean {
 
 function onWindowKeyDown(event: KeyboardEvent): void {
   if (isTypingTarget(event.target)) return
+  // The open menu handles its own keys, Esc included.
+  if (segmentMenu.value) return
   if (event.key === '?') {
     showShortcuts.value = !showShortcuts.value
     event.preventDefault()
@@ -1397,7 +1428,13 @@ watch(
   { flush: 'sync' },
 )
 
+// The menu does not come back with the next active segment once its own is gone.
+watch(segmentMenu, (menu) => {
+  if (!menu) closeSegmentMenu()
+})
+
 watch(activeTool, (tool, previous) => {
+  closeSegmentMenu()
   if (tool === 'wall' && previous !== 'wall') wallTool.arm()
   if (previous === 'wall' && tool !== 'wall') wallTool.deactivate()
   if (previous === 'select' && tool !== 'select') selectTool.deactivate()
@@ -1539,6 +1576,7 @@ onBeforeUnmount(() => {
           @canvas-release="handleCanvasRelease"
           @canvas-cancel="handleCanvasCancel"
           @canvas-double-click="handleCanvasDoubleClick"
+          @canvas-context-menu="handleCanvasContextMenu"
         >
           <template #underlay="{ hairline }">
             <UnderlayLayer :hairline="hairline" :href="underlayHref" :size="underlayImageSize" />
@@ -1786,6 +1824,17 @@ onBeforeUnmount(() => {
       :underlay-image-size="underlayImageSize"
       :visible-circuit-ids="visibleCircuitIds"
       @close="showExportDialog = false"
+    />
+
+    <WallSegmentMenu
+      v-if="segmentMenu"
+      :key="`${segmentMenu.wall.id}:${segmentMenu.segmentIndex}:${segmentMenu.at.x}:${segmentMenu.at.y}`"
+      :wall="segmentMenu.wall"
+      :segment-index="segmentMenu.segmentIndex"
+      :x="segmentMenu.at.x"
+      :y="segmentMenu.at.y"
+      @update-wall="handleUpdateWall"
+      @close="closeSegmentMenu"
     />
 
     <ShortcutOverlay v-if="showShortcuts" @close="showShortcuts = false" />

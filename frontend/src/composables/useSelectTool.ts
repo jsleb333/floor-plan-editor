@@ -245,6 +245,12 @@ export interface UseSelectToolReturn {
   onPointerMove: (world: Point) => void
   onPointerUp: (world: Point) => void
   /**
+   * Makes the wall segment a click there would hit active and its wall the
+   * whole selection, for the segment menu (spec S3b). Returns false, changing
+   * nothing, when that is not a wall or a drag is live.
+   */
+  activateSegmentAt: (world: Point) => boolean
+  /**
    * Routes a key press to the tool; returns true when consumed. Handles
    * Escape (cancel drag / clear selection), Alt, Tab and the typed-dimension
    * buffer during segment drags, device slides and drags of a vertex standing
@@ -868,6 +874,20 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       startWorld: { ...world },
       additive: modifiers.shift,
     }
+  }
+
+  function activateSegmentAt(world: Point): boolean {
+    const mode = state.value.mode
+    if (mode !== 'idle' && mode !== 'pending') return false
+    const hit = elementAtPoint(world)
+    const wall = hit?.kind === 'wall' ? wallById(hit.id) : null
+    if (!wall) return false
+    // On macOS a Ctrl-click presses before it asks for the menu.
+    state.value = { mode: 'idle' }
+    inputBuffer.value = ''
+    if (soleSelectedWall.value?.id !== wall.id) store.select([wallRef(wall.id)], 'replace')
+    pressedSegment.value = segmentAt(wall, world)
+    return true
   }
 
   /**
@@ -2059,6 +2079,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     onPointerDown,
     onPointerMove,
     onPointerUp,
+    activateSegmentAt,
     handleKey,
     setAlt,
     nudge,

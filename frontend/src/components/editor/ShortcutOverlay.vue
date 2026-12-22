@@ -60,6 +60,7 @@ const groups = computed<ShortcutGroup[]>(() => [
     title: 'Walls (Select)',
     shortcuts: [
       { keys: ['0–9', 'Enter'], label: 'Set the exact length of the active segment' },
+      { keys: ['Right-click'], label: 'Lock or unlock segments' },
       { keys: [WALL_ACTION_KEYS.split.toUpperCase()], label: 'Split the selected wall at a point' },
       { keys: [WALL_ACTION_KEYS.join.toUpperCase()], label: 'Join the two selected walls' },
     ],

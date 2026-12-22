@@ -28,6 +28,8 @@ const emit = defineEmits<{
   /** The browser took the pointer away during a press reported by canvas-press. */
   'canvas-cancel': [point: Point]
   'canvas-double-click': []
+  /** Right-click, in world coordinates. Preventing the event replaces the browser's menu. */
+  'canvas-context-menu': [point: Point, event: MouseEvent]
 }>()
 
 /** Extents zoom-to-fit falls back to on an empty plan: a 30' x 30' region. */
@@ -134,7 +136,7 @@ const cursorClass = computed(() =>
   props.duplicating && !gestures.panning.value ? 'cursor-copy' : gestures.cursorClass.value,
 )
 
-function screenPointFromEvent(event: PointerEvent | WheelEvent): Point {
+function screenPointFromEvent(event: MouseEvent): Point {
   const el = containerEl.value
   if (!el) return { x: 0, y: 0 }
   const rect = el.getBoundingClientRect()
@@ -189,6 +191,11 @@ function onPointerEnter(): void {
 function onPointerLeave(): void {
   gestures.setPointerInside(false)
   emit('cursor-move', null)
+}
+
+function onContextMenu(event: MouseEvent): void {
+  if (gestures.panning.value) return
+  emit('canvas-context-menu', viewport.screenToWorld(screenPointFromEvent(event)), event)
 }
 
 function onWheel(event: WheelEvent): void {
@@ -280,6 +287,7 @@ onBeforeUnmount(() => {
       @pointerenter="onPointerEnter"
       @pointerleave="onPointerLeave"
       @dblclick="emit('canvas-double-click')"
+      @contextmenu="onContextMenu"
       @wheel.prevent="onWheel"
       @mousedown.middle.prevent
       @auxclick.prevent

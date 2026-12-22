@@ -1372,6 +1372,38 @@ describe('useSelectTool', () => {
       expect(tool.preview.value.activeSegment?.typed).toBeNull()
     })
 
+    it('activates the segment under a point for the menu, selecting its wall alone', async () => {
+      const { store, tool } = await setupDocument({
+        walls: [uWall()],
+        labels: [makeLabel({ id: 'l', position: { x: 300, y: 300 } })],
+      })
+      store.select([
+        { kind: 'wall', id: 'u' },
+        { kind: 'label', id: 'l' },
+      ])
+
+      expect(tool.activateSegmentAt({ x: 120, y: 50 })).toBe(true)
+
+      expect([...store.selection.values()]).toEqual([{ kind: 'wall', id: 'u' }])
+      expect(tool.activeSegment.value).toEqual({ wallId: 'u', segmentIndex: 1 })
+    })
+
+    it('activates nothing off the walls, on another element, or during a drag', async () => {
+      const { store, tool } = await setupDocument({
+        walls: [uWall()],
+        labels: [makeLabel({ id: 'l', position: { x: 300, y: 300 } })],
+      })
+      expect(tool.activateSegmentAt({ x: 60, y: 50 })).toBe(false)
+      expect(tool.activateSegmentAt({ x: 300, y: 300 })).toBe(false)
+      expect(store.selection.size).toBe(0)
+
+      click(tool, 60, 0)
+      tool.onPointerDown({ x: 60, y: 0 }, NO_MODIFIERS)
+      tool.onPointerMove({ x: 60, y: 20 })
+      expect(tool.activateSegmentAt({ x: 120, y: 50 })).toBe(false)
+      expect(tool.isDragging.value).toBe(true)
+    })
+
     it('has no active segment while the wall layer cannot be edited (spec E7)', async () => {
       const editable = ref(true)
       const { store, tool } = await setupDocument(

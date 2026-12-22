@@ -162,6 +162,30 @@ describe('ViewportCanvas gestures', () => {
     expect(wrapper.emitted('canvas-release')).toBeUndefined()
   })
 
+  it('reports a right-click with its world point, leaving the browser menu to the host', () => {
+    const { wrapper, canvas } = mountCanvas()
+    const event = new MouseEvent('contextmenu', {
+      button: 2,
+      clientX: VIEWPORT_WIDTH / 2,
+      clientY: VIEWPORT_HEIGHT / 2,
+      bubbles: true,
+      cancelable: true,
+    })
+
+    canvas.dispatchEvent(event)
+
+    expect(wrapper.emitted('canvas-context-menu')).toEqual([[INITIAL.center, event]])
+    expect(event.defaultPrevented).toBe(false)
+    expect(wrapper.emitted('canvas-press')).toBeUndefined()
+  })
+
+  it('ignores a right-click during a pan', () => {
+    const { wrapper, canvas } = mountCanvas()
+    pointer(canvas, 'pointerdown', { button: MIDDLE })
+    canvas.dispatchEvent(new MouseEvent('contextmenu', { button: 2, bubbles: true }))
+    expect(wrapper.emitted('canvas-context-menu')).toBeUndefined()
+  })
+
   it('shows the copy cursor while a drag duplicates, except when panning', async () => {
     const { wrapper, canvas } = mountCanvas()
     expect(canvas.classList).not.toContain('cursor-copy')
