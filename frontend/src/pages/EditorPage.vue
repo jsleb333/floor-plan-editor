@@ -210,7 +210,7 @@ const catalogDefaults = computed<Record<string, number>>(
 )
 /** Effective display precision, fed to every live length label (spec §5.9 tier 2). */
 const displayPrecisionIn = computed(() => editorStore.displayPrecisionIn)
-/** The document's raw precision override (null = default), for the settings select. */
+/** The document's raw precision override (null = app preference), for the settings select. */
 const documentDisplayPrecisionIn = computed<number | null>(
   () => planDocument.value?.display_precision_in ?? null,
 )
@@ -718,7 +718,7 @@ function handleSetThicknessPresets(presetsIn: number[]): void {
   editorStore.mutate({ type: 'setThicknessPresets', presetsIn })
 }
 
-function handleSetDisplayPrecision(precisionIn: number): void {
+function handleSetDisplayPrecision(precisionIn: number | null): void {
   editorStore.mutate({ type: 'setDisplayPrecision', precisionIn })
 }
 

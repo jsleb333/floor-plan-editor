@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/client'
 import { getPlan, getPlanRevision, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
 import { useEditorStore } from '@/stores/editor'
+import { usePreferencesStore } from '@/stores/preferences'
 import type { FreeGuide, Joint, PlanDocument, Point, PointGuide, SurfaceGuide } from '@/types/plan'
 import { CIRCUIT_PALETTE } from '@/utils/circuits'
 import { wireEndpoint } from '@/utils/geometry'
@@ -26,6 +27,7 @@ vi.mock('@/persistence/plans')
 
 describe('useEditorStore autosave', () => {
   beforeEach(() => {
+    window.localStorage.clear()
     setActivePinia(createPinia())
     vi.useFakeTimers()
     vi.clearAllMocks()
@@ -191,6 +193,23 @@ describe('useEditorStore autosave', () => {
       revision: 3,
       document: makeDocument({ display_precision_in: 0.25 }),
     })
+  })
+
+  it('formats a plan without an override at the app-wide precision, live, and never writes it', async () => {
+    vi.mocked(getPlan).mockResolvedValue(makePlan())
+    const store = useEditorStore()
+    const preferences = usePreferencesStore()
+    await store.loadPlan('plan-1')
+
+    preferences.displayPrecisionIn = 0.5
+    expect(store.displayPrecisionIn).toBe(0.5)
+    expect(store.document?.display_precision_in).toBeNull()
+
+    store.mutate({ type: 'setDisplayPrecision', precisionIn: 0.25 })
+    expect(store.displayPrecisionIn).toBe(0.25)
+
+    store.mutate({ type: 'setDisplayPrecision', precisionIn: null })
+    expect(store.displayPrecisionIn).toBe(0.5)
   })
 
   it('setThicknessPresets replaces the preset list and autosaves, without entering the history', async () => {

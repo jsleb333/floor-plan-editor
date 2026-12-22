@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import PlanSettingsPanel from '@/components/editor/PlanSettingsPanel.vue'
 import { useEditorStore } from '@/stores/editor'
 import { useLayersStore } from '@/stores/layers'
+import { usePreferencesStore } from '@/stores/preferences'
 import type { Underlay } from '@/types/plan'
 
 /** The whole-plan layer rows, in drawing order (spec E7). */
@@ -28,20 +29,21 @@ const LAYER_ROWS: readonly {
 defineProps<{
   planName: string
   planDescription: string
-  /** The document's precision override; `null` means the 1/8" default (spec §5.9 tier 2). */
+  /** The document's precision override; `null` follows the app preference (spec §5.9 tier 2). */
   displayPrecisionIn: number | null
 }>()
 
 const emit = defineEmits<{
   rename: [name: string]
   'update-description': [description: string]
-  'set-display-precision': [precisionIn: number]
+  'set-display-precision': [precisionIn: number | null]
   /** Opens the export options dialog (spec X4). */
   export: []
 }>()
 
 const editorStore = useEditorStore()
 const layersStore = useLayersStore()
+const preferences = usePreferencesStore()
 
 /** The underlay row only exists once the plan carries an underlay (spec E7/U3). */
 const underlay = computed<Underlay | null>(() => {
@@ -64,6 +66,7 @@ function toggleUnderlay(): void {
       :plan-name="planName"
       :plan-description="planDescription"
       :display-precision-in="displayPrecisionIn"
+      :app-precision-in="preferences.displayPrecisionIn"
       @rename="emit('rename', $event)"
       @update-description="emit('update-description', $event)"
       @set-display-precision="emit('set-display-precision', $event)"

@@ -8,10 +8,10 @@ import DisplayPrecisionSelect from '@/components/DisplayPrecisionSelect.vue'
 import ThicknessPresetsEditor from '@/components/ThicknessPresetsEditor.vue'
 import { DEFAULT_VIEWPORT_CENTER } from '@/schema/planDocumentSchema'
 import { usePlansStore } from '@/stores/plans'
+import { usePreferencesStore } from '@/stores/preferences'
 import type { Plan, UnderlayTransform } from '@/types/plan'
 import { measureImageFile } from '@/utils/imageSize'
 import { initialUnderlayTransform } from '@/utils/underlay'
-import { DEFAULT_DISPLAY_PRECISION_IN } from '@/utils/units'
 
 /** The standard wall presets seeding the Defaults expander (spec §5.9 tier 2). */
 const DEFAULT_THICKNESS_PRESETS_IN: readonly number[] = [12, 4.5, 3.5]
@@ -30,6 +30,7 @@ const emit = defineEmits<{
 }>()
 
 const plansStore = usePlansStore()
+const preferences = usePreferencesStore()
 
 const name = ref('')
 const description = ref('')
@@ -38,7 +39,8 @@ const photoPreviewUrl = ref<string | null>(null)
 const dragOver = ref(false)
 const defaultsOpen = ref(false)
 const presetsIn = ref<number[]>([...DEFAULT_THICKNESS_PRESETS_IN])
-const precisionIn = ref(DEFAULT_DISPLAY_PRECISION_IN)
+/** The new plan's precision override; `null` leaves it following the app preference. */
+const precisionIn = ref<number | null>(null)
 const busy = ref(false)
 const error = ref<string | null>(null)
 const nameInput = ref<HTMLInputElement | null>(null)
@@ -88,7 +90,8 @@ function removePhoto(): void {
 
 /**
  * The creation payload, holding only the fields the user actually set (spec
- * P5): untouched defaults are omitted so the backend seeds its own.
+ * P5): untouched presets are omitted so the backend seeds its own, and an
+ * untouched precision so the plan keeps following the app preference.
  */
 function buildOptions(underlay: SeededUnderlay | undefined): PlanCreateOptions {
   const options: PlanCreateOptions = {}
@@ -99,9 +102,7 @@ function buildOptions(underlay: SeededUnderlay | undefined): PlanCreateOptions {
     options.underlay_transform = underlay.transform
   }
   if (presetsChanged.value) options.thickness_presets_in = [...presetsIn.value]
-  if (precisionIn.value !== DEFAULT_DISPLAY_PRECISION_IN) {
-    options.display_precision_in = precisionIn.value
-  }
+  if (precisionIn.value !== null) options.display_precision_in = precisionIn.value
   return options
 }
 
@@ -232,7 +233,10 @@ onBeforeUnmount(revokePreview)
         <label class="block">
           <span class="text-ink font-semibold">Display precision</span>
           <p class="text-ink-muted mt-0.5 mb-1">Lengths shown rounded to the nearest step.</p>
-          <DisplayPrecisionSelect v-model="precisionIn" />
+          <DisplayPrecisionSelect
+            v-model="precisionIn"
+            :app-precision-in="preferences.displayPrecisionIn"
+          />
         </label>
       </div>
     </section>

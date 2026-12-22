@@ -131,7 +131,7 @@ const props = defineProps<{
   /** Plan metadata shown in the Inspector overview (spec §5.9 tier 2/§6.1). */
   planName: string
   planDescription: string
-  /** The document's precision override; `null` means the 1/8" default (spec §5.9 tier 2). */
+  /** The document's precision override; `null` follows the app preference (spec §5.9 tier 2). */
   displayPrecisionIn: number | null
   wallThicknessPresetsIn: readonly number[]
   wallThicknessIn: number
@@ -195,7 +195,7 @@ const emit = defineEmits<{
   rename: [name: string]
   'update-description': [description: string]
   'set-thickness-presets': [presetsIn: number[]]
-  'set-display-precision': [precisionIn: number]
+  'set-display-precision': [precisionIn: number | null]
   'set-wall-thickness': [thicknessIn: number]
   'set-wall-reference': [reference: WallReference]
   'set-wall-color': [color: string | null]

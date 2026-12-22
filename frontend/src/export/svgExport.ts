@@ -118,6 +118,11 @@ export interface SvgExportOptions {
   includeLegend?: boolean
   /** Language of the legend's own words (spec X5); English when omitted. */
   legendLanguage?: ExportLanguage
+  /**
+   * Dimension rounding for a plan without its own `display_precision_in` (spec
+   * §5.9): the app-wide preference, which this module cannot read. 1/8" when omitted.
+   */
+  defaultPrecisionIn?: number
 }
 
 /** Kebab-case slug of a circuit name for a stable, id-safe group id (spec X2). */
@@ -617,11 +622,12 @@ export function buildPlanSvg(document: PlanDocument, options: SvgExportOptions =
   if (includeLabels || includeDimensions) {
     // Dimension texts honour the plan's display precision (spec §5.9 tier 2)
     // so the export matches the on-canvas annotations.
+    const precisionIn = document.display_precision_in ?? options.defaultPrecisionIn
     const annotations = [
       ...(includeLabels ? document.labels.map(renderLabel) : []),
       ...(includeDimensions
         ? resolveDimensions(document.dimensions, document.walls, wallNetworkOf(document)).flatMap(
-            (dimension) => renderDimension(dimension, document.display_precision_in ?? undefined),
+            (dimension) => renderDimension(dimension, precisionIn),
           )
         : []),
     ]

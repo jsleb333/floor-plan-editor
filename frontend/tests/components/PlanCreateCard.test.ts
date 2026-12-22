@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import PlanCreateCard from '@/components/PlanCreateCard.vue'
+import { usePreferencesStore } from '@/stores/preferences'
 
 import { makePlan } from '../helpers/planFactory'
 
@@ -30,6 +31,7 @@ const uploadAssetMock = vi.mocked(uploadAsset)
 
 describe('PlanCreateCard', () => {
   beforeEach(() => {
+    window.localStorage.clear()
     setActivePinia(createPinia())
     vi.clearAllMocks()
     // jsdom has no object-URL support; the thumbnail preview needs both ends.
@@ -92,6 +94,33 @@ describe('PlanCreateCard', () => {
       description: 'Reno 2026',
       display_precision_in: 0.25,
     })
+  })
+
+  it('seeds the precision from the app preference, which an untouched plan keeps following', async () => {
+    createPlanMock.mockResolvedValue(makePlan({ id: 'new' }))
+    usePreferencesStore().displayPrecisionIn = 0.5
+    const wrapper = mountCard()
+    await setName(wrapper, 'Basement')
+    await wrapper.get('section[aria-label="Defaults"] > button').trigger('click')
+
+    const select = wrapper.get<HTMLSelectElement>('select[aria-label="Display precision"]')
+    expect(select.element.selectedOptions[0].textContent).toContain('App preference (1/2")')
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(createPlanMock).toHaveBeenCalledWith('Basement', {})
+  })
+
+  it('stores a precision picked on the card, even the one the preference has now', async () => {
+    createPlanMock.mockResolvedValue(makePlan({ id: 'new' }))
+    const wrapper = mountCard()
+    await setName(wrapper, 'Basement')
+    await wrapper.get('section[aria-label="Defaults"] > button').trigger('click')
+    await wrapper.get('select[aria-label="Display precision"]').setValue('0.125')
+
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(createPlanMock).toHaveBeenCalledWith('Basement', { display_precision_in: 0.125 })
   })
 
   it('sends edited thickness presets', async () => {

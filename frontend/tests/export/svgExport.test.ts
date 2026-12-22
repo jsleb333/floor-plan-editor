@@ -472,6 +472,18 @@ describe('buildPlanSvg', () => {
     expect(noLabels).toContain('<g id="annotations">')
   })
 
+  it('rounds dimensions to the plan override first, then to the precision passed in', () => {
+    const dimensions = [makeDimension({ p2: { x: 120.375, y: 0 } })]
+    const unset = makeDocument({ dimensions })
+    const overridden = makeDocument({ dimensions, display_precision_in: 0.25 })
+
+    expect(buildPlanSvg(unset)).toContain('>10&apos;0 3/8&quot;</text>')
+    expect(buildPlanSvg(unset, { defaultPrecisionIn: 1 })).toContain('>10&apos;0&quot;</text>')
+    expect(buildPlanSvg(overridden, { defaultPrecisionIn: 1 })).toContain(
+      '>10&apos;0 1/2&quot;</text>',
+    )
+  })
+
   it('S8: draws an anchored dimension end where its wall is now, and frames it', () => {
     // The wall was shortened to 200" after the dimension was drawn on its end at 500".
     const document = makeDocument({

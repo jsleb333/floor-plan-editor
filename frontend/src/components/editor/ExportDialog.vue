@@ -15,6 +15,7 @@ import { PIXELS_PER_FOOT_PRESETS, renderPlanPng } from '@/export/pngExport'
 import { buildPlanSvg, slugify } from '@/export/svgExport'
 import type { SvgExportOptions, UnderlayEmbed } from '@/export/svgExport'
 import { embedUnderlay } from '@/export/underlayEmbed'
+import { usePreferencesStore } from '@/stores/preferences'
 
 type ExportFormat = 'svg' | 'png' | 'json'
 
@@ -34,6 +35,8 @@ const emit = defineEmits<{
 
 const EXTENSIONS: Record<ExportFormat, string> = { svg: '.svg', png: '.png', json: '.json' }
 const FORMATS: readonly ExportFormat[] = ['svg', 'png', 'json']
+
+const preferences = usePreferencesStore()
 
 const format = ref<ExportFormat>('svg')
 const includeUnderlay = ref(false)
@@ -87,6 +90,7 @@ function sharedSvgOptions(underlay: UnderlayEmbed | null): SvgExportOptions {
     underlay,
     includeLegend: includeLegend.value,
     legendLanguage: legendLanguage.value,
+    defaultPrecisionIn: preferences.displayPrecisionIn,
   }
 }
 

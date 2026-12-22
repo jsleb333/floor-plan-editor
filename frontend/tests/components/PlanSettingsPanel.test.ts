@@ -8,6 +8,7 @@ function baseProps() {
     planName: 'Basement',
     planDescription: 'Reno 2026',
     displayPrecisionIn: null,
+    appPrecisionIn: 0.25,
   }
 }
 
@@ -17,8 +18,9 @@ describe('PlanSettingsPanel', () => {
 
     expect(wrapper.text()).toContain('Basement')
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('Reno 2026')
-    // A null override falls back to the 1/8" default in the select (spec §5.9).
-    expect(wrapper.get<HTMLSelectElement>('select').element.value).toBe('0.125')
+    // A null override follows the app preference, whose value it names (spec §5.9).
+    const selected = wrapper.get<HTMLSelectElement>('select').element.selectedOptions[0]
+    expect(selected.textContent).toContain('App preference (1/4")')
   })
 
   it('renames like the top bar: click, edit, Enter commits, unchanged/empty is dropped', async () => {
@@ -72,5 +74,15 @@ describe('PlanSettingsPanel', () => {
     await wrapper.get('select').setValue('0.5')
 
     expect(wrapper.emitted('set-display-precision')).toEqual([[0.5]])
+  })
+
+  it('returns an overridden plan to the app preference', async () => {
+    const wrapper = mount(PlanSettingsPanel, { props: { ...baseProps(), displayPrecisionIn: 0.5 } })
+    const select = wrapper.get<HTMLSelectElement>('select')
+    expect(select.element.value).toBe('0.5')
+
+    await select.setValue('')
+
+    expect(wrapper.emitted('set-display-precision')).toEqual([[null]])
   })
 })

@@ -3,19 +3,20 @@ import { Pencil } from 'lucide-vue-next'
 import { nextTick, ref, watch } from 'vue'
 
 import DisplayPrecisionSelect from '@/components/DisplayPrecisionSelect.vue'
-import { DEFAULT_DISPLAY_PRECISION_IN } from '@/utils/units'
 
 const props = defineProps<{
   planName: string
   planDescription: string
-  /** The document's precision override; `null` shows the 1/8" default (spec §5.9 tier 2). */
+  /** The document's precision override; `null` follows the app preference (spec §5.9 tier 2). */
   displayPrecisionIn: number | null
+  /** The app-wide precision the plan follows while it has no override. */
+  appPrecisionIn: number
 }>()
 
 const emit = defineEmits<{
   rename: [name: string]
   'update-description': [description: string]
-  'set-display-precision': [precisionIn: number]
+  'set-display-precision': [precisionIn: number | null]
 }>()
 
 const editingName = ref(false)
@@ -111,7 +112,8 @@ function commitDescription(): void {
       <span class="text-ink font-semibold">Display precision</span>
       <p class="text-ink-muted mt-0.5 mb-1">Lengths shown rounded to the nearest step.</p>
       <DisplayPrecisionSelect
-        :model-value="displayPrecisionIn ?? DEFAULT_DISPLAY_PRECISION_IN"
+        :model-value="displayPrecisionIn"
+        :app-precision-in="appPrecisionIn"
         @update:model-value="emit('set-display-precision', $event)"
       />
     </label>

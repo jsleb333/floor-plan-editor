@@ -9,6 +9,7 @@ import { getPlan, getPlanRevision, savePlanDocument, updatePlanMetadata } from '
 import { ApiError } from '@/persistence/ports'
 import type { PlanMetadataPatch } from '@/persistence/plans'
 import { healJoints } from '@/schema/jointHealing'
+import { usePreferencesStore } from '@/stores/preferences'
 import type {
   Device,
   Dimension,
@@ -30,7 +31,6 @@ import {
   wallSegmentSpan,
 } from '@/utils/geometry'
 import type { GuideLine, ResolvedNetwork } from '@/utils/geometry'
-import { DEFAULT_DISPLAY_PRECISION_IN } from '@/utils/units'
 
 const AUTOSAVE_DEBOUNCE_MS = 2000
 const HTTP_CONFLICT = 409
@@ -124,6 +124,7 @@ function updateKeyOf(command: EditorCommand): string | null {
  * conflict reloads the server's version and surfaces an error state.
  */
 export const useEditorStore = defineStore('editor', () => {
+  const preferences = usePreferencesStore()
   const plan = shallowRef<Plan | null>(null)
   // REQUIREMENTS §10.1 reactivity discipline: the document grows to thousands of
   // geometry nodes in later milestones, and deep-proxying every point would wreck
@@ -272,11 +273,11 @@ export const useEditorStore = defineStore('editor', () => {
 
   /**
    * Effective display precision in inches (spec §5.9 tier 2): the plan's
-   * `display_precision_in` override when set, else the 1/8" default. The one
-   * reactive source every feet-inches label in the editor formats against.
+   * `display_precision_in` override when set, else the app-wide preference. The
+   * one reactive source every feet-inches label in the editor formats against.
    */
   const displayPrecisionIn = computed<number>(
-    () => document.value?.display_precision_in ?? DEFAULT_DISPLAY_PRECISION_IN,
+    () => document.value?.display_precision_in ?? preferences.displayPrecisionIn,
   )
 
   function adoptPlan(loaded: Plan): void {
