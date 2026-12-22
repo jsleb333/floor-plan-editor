@@ -1,5 +1,7 @@
 import { catalogEntry } from '@/devices/catalog'
 import type { BaseConflict } from '@/engine/baseCheck'
+import { findClampedAttachments } from '@/engine/clampedAttachments'
+import type { ClampedAttachment, ClampedTarget } from '@/engine/clampedAttachments'
 import type { EditorCommand } from '@/engine/commands'
 import type { DocumentIssue } from '@/schema/planDocumentSchema'
 import type {
@@ -180,7 +182,42 @@ export function formatPlan(plan: LoadedPlan, validation: PlanValidation): string
   return lines.join('\n')
 }
 
-/** The problems a validation found, one line each; empty when there are none. */
+/** The element a clamp finding is about, as its kind and id: `Door d1`, `Dimension m1 (end 2)`. */
+function clampedElementPhrase(target: ClampedTarget, document: PlanDocument): string {
+  switch (target.kind) {
+    case 'opening': {
+      const opening = document.openings.find((candidate) => candidate.id === target.id)
+      return `${opening?.kind === 'window' ? 'Window' : 'Door'} ${target.id}`
+    }
+    case 'device': {
+      const device = document.devices.find((candidate) => candidate.id === target.id)
+      return `${device ? catalogEntry(device.type).label : 'Device'} ${target.id}`
+    }
+    case 'dimension':
+      return `Dimension ${target.id} (end ${target.end})`
+  }
+}
+
+/** An attachment its segment is too short for (spec §4.2), as one line. */
+function clampFinding(clamped: ClampedAttachment, document: PlanDocument): string {
+  const { target, segmentLengthIn } = clamped
+  const element = clampedElementPhrase(target, document)
+  const segment = `${clamped.wallId} segment ${clamped.segmentIndex}`
+  if (clamped.problem === 'clamped') {
+    return `${element} is drawn at ${inches(clamped.drawnT)} on ${segment}, not at its stored ${inches(clamped.storedT)}: the segment is ${inches(segmentLengthIn)} long.`
+  }
+  const opening =
+    target.kind === 'opening'
+      ? document.openings.find((candidate) => candidate.id === target.id)
+      : undefined
+  const width = opening ? `is ${inches(opening.width_in)} wide and ` : ''
+  return `${element} ${width}does not fit ${segment}, which is ${inches(segmentLengthIn)} long.`
+}
+
+/**
+ * The problems found in a plan, one line each: its circuit validation, then the
+ * attachments a shortened wall clamps. Empty when there are none.
+ */
 export function validationFindings(validation: PlanValidation, document: PlanDocument): string[] {
   const names = new Map(document.circuits.map((circuit) => [circuit.id, circuit.name]))
   const findings: string[] = []
@@ -207,6 +244,9 @@ export function validationFindings(validation: PlanValidation, document: PlanDoc
   }
   if (validation.dangling_wire_ids.length > 0) {
     findings.push(`Wires with a missing end: ${validation.dangling_wire_ids.join(', ')}.`)
+  }
+  for (const clamped of findClampedAttachments(document)) {
+    findings.push(clampFinding(clamped, document))
   }
   return findings
 }

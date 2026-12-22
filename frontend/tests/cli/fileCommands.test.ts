@@ -11,6 +11,7 @@ import { writePlanFile } from '../../cli/planStore'
 import {
   makeCircuit,
   makeDevice,
+  makeDimension,
   makeDocument,
   makeOpening,
   makeWall,
@@ -380,6 +381,57 @@ describe('plan CLI on a plan file', () => {
 
     expect(outcome.status).toBe(0)
     expect(outcome.stdout).toContain('Devices on no circuit: outlet.')
+  })
+
+  it('reports what a shortened wall can no longer hold, without failing (spec §4.2)', async () => {
+    const shortFile = path.join(directory, 'short.json')
+    await writePlanFile(
+      shortFile,
+      'Short',
+      makeDocument({
+        walls: [
+          makeWall({
+            vertices: [
+              { x: 0, y: 0 },
+              { x: 40, y: 0 },
+            ],
+          }),
+        ],
+        openings: [
+          makeOpening({ id: 'door', t: 60 }),
+          makeOpening({ id: 'bay', kind: 'window', t: 20, width_in: 72 }),
+        ],
+        devices: [makeDevice({ id: 'outlet' })],
+        dimensions: [
+          makeDimension({
+            id: 'dim',
+            anchor1: { kind: 'segment', wall_id: 'wall-1', segment_index: 0, t: 50, side: null },
+          }),
+        ],
+      }),
+    )
+
+    const outcome = await runCli(['validate', shortFile])
+    const json = await runCli(['validate', shortFile, '--json'])
+
+    expect(outcome.status).toBe(0)
+    expect(outcome.stdout).toContain(
+      'Door door is drawn at 24" on wall-1 segment 0, not at its stored 60": the segment is 40" long.',
+    )
+    expect(outcome.stdout).toContain(
+      'Window bay is 72" wide and does not fit wall-1 segment 0, which is 40" long.',
+    )
+    expect(outcome.stdout).toContain('Outlet outlet is drawn at 40" on wall-1 segment 0')
+    expect(outcome.stdout).toContain('Dimension dim (end 1) is drawn at 40" on wall-1 segment 0')
+    expect(json.status).toBe(0)
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      clampedAttachments: [
+        { target: { kind: 'opening', id: 'door' }, problem: 'clamped' },
+        { target: { kind: 'opening', id: 'bay' }, problem: 'does_not_fit' },
+        { target: { kind: 'device', id: 'outlet' }, problem: 'clamped' },
+        { target: { kind: 'dimension', id: 'dim', end: 1 }, problem: 'clamped' },
+      ],
+    })
   })
 
   it('creates an empty plan file the editor can import, and never overwrites one', async () => {

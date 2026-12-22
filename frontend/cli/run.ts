@@ -32,7 +32,8 @@ inches; points are written x,y with y growing down the screen.
 Reading:
   list                                List the plans on the backend.
   show <plan>                         Every element with its id.
-  validate <plan>                     The circuit checks the editor runs.
+  validate <plan>                     The circuit and wall-attachment checks
+                                      the editor runs.
   render <plan> --out <file>          The editor's export as .svg, or as .png.
       --width <px>                    PNG width (default ${DEFAULT_RENDER_WIDTH_PX}).
       --no-legend                     Leave the legend out.
