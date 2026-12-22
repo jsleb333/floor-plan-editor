@@ -18,13 +18,39 @@ const FEATURE_REACH_TOLERANCE_IN = 1e-3
 /** Below this the subject runs along the host and has no extent across it. */
 const ALONG_HOST_TOLERANCE = 1e-9
 
-/** One live distance chip (spec S2a): face-to-face gap on one side of the dragged segment. */
+/**
+ * What a temporary dimension measures from on the wall being placed or dragged
+ * (spec S2a): the face nearer the measured feature (the tape-measure default),
+ * the reference line, or the face farther from it.
+ */
+export type DimensionAnchor = 'near' | 'reference' | 'far'
+
+const ANCHOR_CYCLE: readonly DimensionAnchor[] = ['near', 'reference', 'far']
+
+/** The anchor a chip click moves to: near face, reference line, far face, near face again. */
+export function nextDimensionAnchor(anchor: DimensionAnchor): DimensionAnchor {
+  return ANCHOR_CYCLE[(ANCHOR_CYCLE.indexOf(anchor) + 1) % ANCHOR_CYCLE.length]
+}
+
+/** One anchor per chip side. */
+export interface ChipAnchors {
+  left: DimensionAnchor
+  right: DimensionAnchor
+}
+
+/** Both chips on the near face: the tape-measure default (spec S2a). */
+export const NEAR_FACE_ANCHORS: ChipAnchors = { left: 'near', right: 'near' }
+
+/** One live distance chip (spec S2a): the gap on one side of the dragged segment. */
 export interface FaceGap {
   /** Side of the dragged segment's travel direction the neighbour face lies on. */
   side: 'left' | 'right'
-  /** Face-to-face distance in inches. */
+  /** Distance in inches from the dragged wall's anchored line to the neighbour's facing face. */
   distanceIn: number
-  /** Chip anchor on the dragged wall's near face. */
+  anchor: DimensionAnchor
+  /** The dragged wall's face the chip measures from, for the S1a tint; `null` on the reference line. */
+  subjectFace: 'left' | 'right' | null
+  /** Chip anchor on the dragged wall's anchored line. */
   from: Point
   /** Chip anchor on the neighbour's facing face. */
   to: Point
@@ -47,7 +73,8 @@ export interface GapSubject {
 /**
  * Finds the nearest PARALLEL wall face on each side of a dragged segment,
  * measured face to face — from the dragged wall's near face to the
- * neighbour's facing face — like a tape measure between walls (spec S2a).
+ * neighbour's facing face — like a tape measure between walls (spec S2a),
+ * unless `anchors` picks its reference line or far face instead.
  * Other segments of the same wall count (the opposite side of a closed room
  * loop is the common case); the dragged segment and its adjacent segments do
  * not.
@@ -55,19 +82,21 @@ export interface GapSubject {
  * @param subject The dragged segment and its wall's thickness/reference.
  * @param walls All walls to measure against (the subject's wall included).
  * @param exclude The dragged segment's wall id and segment index.
+ * @param anchors What each side's gap measures from on the dragged wall.
  */
 export function parallelFaceGaps(
   subject: GapSubject,
   walls: readonly Wall[],
   exclude: { wallId: string; segmentIndex: number },
+  anchors: ChipAnchors = NEAR_FACE_ANCHORS,
 ): ParallelFaceGaps {
   const u = normalize(sub(subject.b, subject.a))
   const p = perpendicular(u)
   const lengthIn = distance(subject.a, subject.b)
   const [ownLeft, ownRight] = wallFaceOffsets(subject.reference, subject.thicknessIn)
 
-  let left: FaceGap | null = null
-  let right: FaceGap | null = null
+  let left: { offset: number; mid: number } | null = null
+  let right: { offset: number; mid: number } | null = null
 
   for (const wall of walls) {
     const segmentCount = wall.closed ? wall.vertices.length : wall.vertices.length - 1
@@ -97,20 +126,30 @@ export function parallelFaceGaps(
         const mid = (lo + hi) / 2
 
         if (c > ownLeft + MIN_GAP_IN) {
-          const gap = c - ownLeft
-          if (!left || gap < left.distanceIn) {
-            left = chip('left', gap, subject.a, u, p, mid, ownLeft, c)
-          }
+          if (!left || c < left.offset) left = { offset: c, mid }
         } else if (c < ownRight - MIN_GAP_IN) {
-          const gap = ownRight - c
-          if (!right || gap < right.distanceIn) {
-            right = chip('right', gap, subject.a, u, p, mid, ownRight, c)
-          }
+          if (!right || c > right.offset) right = { offset: c, mid }
         }
       }
     }
   }
-  return { left, right }
+
+  const gap = (side: 'left' | 'right', facing: { offset: number; mid: number }): FaceGap => {
+    const anchor = anchors[side]
+    const otherSide = side === 'left' ? 'right' : 'left'
+    const subjectFace = anchor === 'reference' ? null : anchor === 'near' ? side : otherSide
+    const anchorOffset = subjectFace === null ? 0 : subjectFace === 'left' ? ownLeft : ownRight
+    const base = add(subject.a, scale(u, facing.mid))
+    return {
+      side,
+      distanceIn: Math.abs(facing.offset - anchorOffset),
+      anchor,
+      subjectFace,
+      from: add(base, scale(p, anchorOffset)),
+      to: add(base, scale(p, facing.offset)),
+    }
+  }
+  return { left: left && gap('left', left), right: right && gap('right', right) }
 }
 
 function isAdjacentOrSelf(
@@ -124,48 +163,6 @@ function isAdjacentOrSelf(
   const wrap = Math.abs(index - excluded)
   return wrap === segmentCount - 1
 }
-
-function chip(
-  side: 'left' | 'right',
-  distanceIn: number,
-  origin: Point,
-  u: Point,
-  p: Point,
-  mid: number,
-  ownOffset: number,
-  neighbourOffset: number,
-): FaceGap {
-  const base = add(origin, scale(u, mid))
-  return {
-    side,
-    distanceIn,
-    from: add(base, scale(p, ownOffset)),
-    to: add(base, scale(p, neighbourOffset)),
-  }
-}
-
-/**
- * What a temporary dimension measures from on the wall being placed (spec
- * S2a): the face nearer the measured feature (the tape-measure default), the
- * reference line, or the face farther from it.
- */
-export type DimensionAnchor = 'near' | 'reference' | 'far'
-
-const ANCHOR_CYCLE: readonly DimensionAnchor[] = ['near', 'reference', 'far']
-
-/** The anchor a chip click moves to: near face, reference line, far face, near face again. */
-export function nextDimensionAnchor(anchor: DimensionAnchor): DimensionAnchor {
-  return ANCHOR_CYCLE[(ANCHOR_CYCLE.indexOf(anchor) + 1) % ANCHOR_CYCLE.length]
-}
-
-/** One anchor per chip side. */
-export interface HostOffsetAnchors {
-  left: DimensionAnchor
-  right: DimensionAnchor
-}
-
-/** Both chips on the near face: the tape-measure default (spec S2a). */
-export const NEAR_FACE_ANCHORS: HostOffsetAnchors = { left: 'near', right: 'near' }
 
 /** A wall about to stand on (or already standing on) a host segment (spec S2a). */
 export interface HostOffsetSubject {
@@ -239,7 +236,7 @@ export function hostOffsetGaps(
   segmentIndex: number,
   subject: HostOffsetSubject,
   walls: readonly Wall[],
-  options: { anchors?: HostOffsetAnchors; exclude?: readonly SegmentRef[] } = {},
+  options: { anchors?: ChipAnchors; exclude?: readonly SegmentRef[] } = {},
 ): HostOffsetGaps {
   const a = host.vertices[segmentIndex]
   const b = host.vertices[(segmentIndex + 1) % host.vertices.length]
@@ -311,7 +308,7 @@ export interface DimensionChip {
    * device chips, which have no face identity.
    */
   faceSide: 'left' | 'right' | null
-  /** What an along-host chip measures from, which a click cycles; null when it cannot cycle. */
+  /** What the chip measures from, which A or a click cycles; null when it cannot cycle. */
   anchor: DimensionAnchor | null
 }
 
@@ -322,13 +319,14 @@ const ANCHOR_SUFFIX: Record<DimensionAnchor, string> = {
 }
 
 /**
- * The chips for along-host gaps, the `active` side highlighted and any chip
- * not on the near face labelled with what it measures from.
+ * The chips for the gaps of a wall being placed or dragged, the `active` side
+ * highlighted and any chip not on the near face labelled with what it measures
+ * from.
  *
  * @param format Formats a length in inches for the label.
  */
-export function hostOffsetChips(
-  gaps: HostOffsetGaps,
+export function anchoredChips(
+  gaps: HostOffsetGaps | ParallelFaceGaps,
   active: 'left' | 'right',
   format: (inches: number) => string,
 ): DimensionChip[] {

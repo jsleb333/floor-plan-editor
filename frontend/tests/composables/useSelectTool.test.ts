@@ -542,6 +542,96 @@ describe('useSelectTool', () => {
     expect(store.canUndo).toBe(false)
   })
 
+  describe('the anchor of segment-drag chips (spec S2a)', () => {
+    /** Wall a, 3½" with its reference on its left face, dragged down to y = 6 between two 4" walls. */
+    async function dragBetween(): Promise<Awaited<ReturnType<typeof setup>>> {
+      const flank = (id: string, y: number): Wall =>
+        makeWall({
+          id,
+          thickness_in: 4,
+          vertices: [
+            { x: 0, y },
+            { x: 120, y },
+          ],
+        })
+      const context = await setup([
+        makeWall({ id: 'a', reference: 'left' }),
+        flank('above', -32),
+        flank('below', 52),
+      ])
+      context.store.select([{ kind: 'wall', id: 'a' }])
+      context.tool.onPointerDown({ x: 60, y: 1 }, NO_MODIFIERS)
+      context.tool.onPointerMove({ x: 60, y: 7 })
+      return context
+    }
+
+    function chipOn(tool: UseSelectToolReturn, side: 'left' | 'right') {
+      return tool.preview.value.chips.find((chip) => chip.side === side)
+    }
+
+    it('cycles the active chip with A, leaving the other on its near face', async () => {
+      const { tool } = await dragBetween()
+      tool.handleKey('Tab')
+
+      // Body from y = 6 to 9.5, facing face of the wall below at y = 50.
+      expect(chipOn(tool, 'right')).toMatchObject({
+        distanceIn: 40.5,
+        anchor: 'near',
+        faceSide: 'right',
+      })
+      expect(tool.handleKey('a')).toBe(true)
+      expect(chipOn(tool, 'right')).toMatchObject({
+        distanceIn: 44,
+        anchor: 'reference',
+        faceSide: null,
+      })
+      expect(tool.handleKey('A')).toBe(true)
+      expect(chipOn(tool, 'right')).toMatchObject({
+        distanceIn: 44,
+        anchor: 'far',
+        faceSide: 'left',
+      })
+      expect(chipOn(tool, 'left')).toMatchObject({ distanceIn: 36, anchor: 'near' })
+    })
+
+    it.each([
+      { presses: 0, y: 16.5 },
+      { presses: 1, y: 20 },
+      { presses: 2, y: 20 },
+    ])(
+      'solves a typed value for the anchor after $presses presses of A',
+      async ({ presses, y }) => {
+        const { store, tool } = await dragBetween()
+        tool.handleKey('Tab')
+        for (let i = 0; i < presses; i++) tool.handleKey('a')
+
+        for (const key of ['3', '0', 'Enter']) tool.handleKey(key)
+
+        expect(store.document?.walls[0].vertices.map((vertex) => vertex.y)).toEqual([y, y])
+      },
+    )
+
+    it('starts the next drag from the near face again', async () => {
+      const { tool } = await dragBetween()
+      tool.handleKey('a')
+      tool.onPointerUp({ x: 60, y: 7 })
+
+      tool.onPointerDown({ x: 60, y: 7 }, NO_MODIFIERS)
+      tool.onPointerMove({ x: 60, y: 12 })
+
+      expect(tool.preview.value.chips.map((chip) => chip.anchor)).toEqual(['near', 'near'])
+    })
+
+    it('leaves A alone when no wall faces the segment', async () => {
+      const { store, tool } = await setup([makeWall({ id: 'a' })])
+      store.select([{ kind: 'wall', id: 'a' }])
+      tool.onPointerDown({ x: 60, y: 0 }, NO_MODIFIERS)
+      tool.onPointerMove({ x: 60, y: 7 })
+
+      expect(tool.handleKey('a')).toBe(false)
+    })
+  })
+
   /**
    * A 20' host (6" centred, faces y = ±3) crossed by a 4" partition at x = 48,
    * and a 3½" wall teed onto the host's lower face at x = 150, running down.

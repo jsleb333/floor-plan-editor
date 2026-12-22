@@ -101,6 +101,44 @@ describe('parallelFaceGaps', () => {
     expect(gaps.left).toBeNull()
   })
 
+  it.each([
+    // Faces of the 3½" subject: y = ±1.75 centred, 0 and 3.5 on its left face, -3.5 and 0 on its right.
+    { reference: 'center', anchor: 'near', left: 26.25, right: 46.25 },
+    { reference: 'center', anchor: 'reference', left: 28, right: 48 },
+    { reference: 'center', anchor: 'far', left: 29.75, right: 49.75 },
+    { reference: 'left', anchor: 'near', left: 28, right: 44.5 },
+    { reference: 'left', anchor: 'reference', left: 28, right: 48 },
+    { reference: 'left', anchor: 'far', left: 31.5, right: 48 },
+    { reference: 'right', anchor: 'near', left: 24.5, right: 48 },
+    { reference: 'right', anchor: 'reference', left: 28, right: 48 },
+    { reference: 'right', anchor: 'far', left: 28, right: 51.5 },
+  ] as const)(
+    'measures from the $anchor anchor of a $reference-reference segment',
+    ({ reference, anchor, left, right }) => {
+      const flank = (id: string, y: number): Wall =>
+        makeWall({
+          id,
+          thickness_in: 4,
+          vertices: [
+            { x: 0, y },
+            { x: 120, y },
+          ],
+        })
+
+      const gaps = parallelFaceGaps(
+        { ...SUBJECT, reference },
+        [flank('above', -30), flank('below', 50)],
+        { wallId: 'self', segmentIndex: 0 },
+        { left: anchor, right: anchor },
+      )
+
+      expect(gaps.left?.distanceIn).toBeCloseTo(left)
+      expect(gaps.right?.distanceIn).toBeCloseTo(right)
+      expect(gaps.left?.from.y).toBeCloseTo(left - 28)
+      expect(gaps.right?.to.y).toBeCloseTo(48)
+    },
+  )
+
   it('ignores perpendicular walls and walls with no shared span', () => {
     const perpendicular = makeWall({
       id: 'perpendicular',

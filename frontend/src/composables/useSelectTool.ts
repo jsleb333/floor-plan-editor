@@ -24,6 +24,7 @@ import {
   EPSILON,
   NEAR_FACE_ANCHORS,
   add,
+  anchoredChips,
   boundsIntersect,
   boundsOfPoints,
   boundsOfRings,
@@ -39,7 +40,6 @@ import {
   dot,
   hostContactAt,
   hostContactLine,
-  hostOffsetChips,
   hostOffsetGaps,
   hostOffsetT,
   isFoldedRing,
@@ -66,13 +66,13 @@ import {
 } from '@/utils/geometry'
 import type {
   Bounds,
+  ChipAnchors,
   DeviceGaps,
   DimensionChip,
-  FaceGap,
   GuideLine,
   HostContact,
-  HostOffsetAnchors,
   HostOffsetGaps,
+  ParallelFaceGaps,
   ResolvedNetwork,
 } from '@/utils/geometry'
 import { roundPointToGrid, roundToGrid } from '@/utils/grid'
@@ -256,7 +256,7 @@ export interface UseSelectToolReturn {
    * Routes a key press to the tool; returns true when consumed. Handles
    * Escape (cancel drag / clear selection), Alt, Tab and the typed-dimension
    * buffer during segment drags, device slides and drags of a vertex standing
-   * on a host wall — the last also taking A to cycle the active chip's anchor.
+   * on a host wall; A cycles the active chip's anchor, but for a device's.
    * With nothing in progress, the buffer is the active segment's length (S3b).
    */
   handleKey: (key: string) => boolean
@@ -519,7 +519,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
   const state: ShallowRef<PointerState> = shallowRef({ mode: 'idle' })
   const inputBuffer = ref('')
   const activeSide = ref<'left' | 'right'>('left')
-  const hostAnchors = ref<HostOffsetAnchors>(NEAR_FACE_ANCHORS)
+  const chipAnchors = ref<ChipAnchors>(NEAR_FACE_ANCHORS)
   const altHeld = ref(false)
   const lockFlashState = shallowRef<LockFlash | null>(null)
   let lockFlashTimer: ReturnType<typeof setTimeout> | null = null
@@ -1032,7 +1032,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       store.beginTransaction()
       inputBuffer.value = ''
       activeSide.value = 'left'
-      hostAnchors.value = NEAR_FACE_ANCHORS
+      chipAnchors.value = NEAR_FACE_ANCHORS
       state.value = {
         mode: 'vertexDrag',
         wallId: wall.id,
@@ -1055,6 +1055,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       store.beginTransaction()
       inputBuffer.value = ''
       activeSide.value = 'left'
+      chipAnchors.value = NEAR_FACE_ANCHORS
       state.value = {
         mode: 'segmentDrag',
         wallId: wall.id,
@@ -1532,10 +1533,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     return lineIntersection(add(joint, move), u, neighbour, neighbourDir) ?? fallback
   }
 
-  function currentGaps(current: Extract<PointerState, { mode: 'segmentDrag' }>): {
-    left: FaceGap | null
-    right: FaceGap | null
-  } {
+  function currentGaps(current: Extract<PointerState, { mode: 'segmentDrag' }>): ParallelFaceGaps {
     const wall = wallById(current.wallId) ?? current.original
     const n = wall.vertices.length
     return parallelFaceGaps(
@@ -1547,6 +1545,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       },
       walls.value,
       { wallId: wall.id, segmentIndex: current.segmentIndex },
+      chipAnchors.value,
     )
   }
 
@@ -1614,7 +1613,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       },
       walls.value,
       {
-        anchors: hostAnchors.value,
+        anchors: chipAnchors.value,
         exclude: segmentsAtVertex(host.wall, current.vertexIndex).map((segmentIndex) => ({
           wallId: host.wall.id,
           segmentIndex,
@@ -1850,6 +1849,17 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     options.onSegmentEdit?.(null)
   }
 
+  /** Moves the active chip to its next anchor (spec S2a); false when there is no chip. */
+  function cycleAnchor(gaps: HostOffsetGaps | ParallelFaceGaps): boolean {
+    const side = effectiveSide<unknown>(gaps)
+    if (!gaps[side]) return false
+    chipAnchors.value = {
+      ...chipAnchors.value,
+      [side]: nextDimensionAnchor(chipAnchors.value[side]),
+    }
+    return true
+  }
+
   function handleKey(key: string): boolean {
     if (key === 'Alt') {
       setAlt(true)
@@ -1872,15 +1882,10 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     if (current.mode === 'vertexDrag') {
       const gaps = currentVertexGaps(current)
       if (!gaps && inputBuffer.value === '') return false
-      if (gaps && key.toLowerCase() === DIMENSION_ANCHOR_KEY) {
-        const side = effectiveSide(gaps)
-        hostAnchors.value = {
-          ...hostAnchors.value,
-          [side]: nextDimensionAnchor(hostAnchors.value[side]),
-        }
-        return true
-      }
-    } else if (current.mode !== 'segmentDrag' && current.mode !== 'deviceSlide') {
+      if (gaps && key.toLowerCase() === DIMENSION_ANCHOR_KEY) return cycleAnchor(gaps)
+    } else if (current.mode === 'segmentDrag') {
+      if (key.toLowerCase() === DIMENSION_ANCHOR_KEY) return cycleAnchor(currentGaps(current))
+    } else if (current.mode !== 'deviceSlide') {
       return false
     }
     if (key === 'Tab') {
@@ -2049,20 +2054,11 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     const chips: DimensionChip[] = []
     if (current.mode === 'segmentDrag') {
       const gaps = currentGaps(current)
-      const active = effectiveSide(gaps)
-      for (const gap of [gaps.left, gaps.right]) {
-        if (!gap) continue
-        chips.push({
-          side: gap.side,
-          distanceIn: gap.distanceIn,
-          label: formatFeetInches(gap.distanceIn, options.displayPrecisionIn?.value),
-          from: gap.from,
-          to: gap.to,
-          active: gap.side === active,
-          faceSide: gap.side,
-          anchor: null,
-        })
-      }
+      chips.push(
+        ...anchoredChips(gaps, effectiveSide(gaps), (inches) =>
+          formatFeetInches(inches, options.displayPrecisionIn?.value),
+        ),
+      )
     } else if (current.mode === 'deviceSlide') {
       const gaps = currentDeviceGaps(current)
       const active = effectiveSide(gaps)
@@ -2083,7 +2079,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       const gaps = currentVertexGaps(current)
       if (gaps) {
         chips.push(
-          ...hostOffsetChips(gaps, effectiveSide(gaps), (inches) =>
+          ...anchoredChips(gaps, effectiveSide(gaps), (inches) =>
             formatFeetInches(inches, options.displayPrecisionIn?.value),
           ),
         )

@@ -7,6 +7,7 @@ import {
   NEAR_FACE_ANCHORS,
   add,
   alignedClose,
+  anchoredChips,
   autoSquareClose,
   cornerHostSegment,
   cornerJointId,
@@ -15,7 +16,6 @@ import {
   dot,
   flushJointId,
   flushSpinePoint,
-  hostOffsetChips,
   hostOffsetGaps,
   hostOffsetT,
   nextDimensionAnchor,
@@ -30,9 +30,9 @@ import {
 } from '@/utils/geometry'
 import type {
   AlignmentGuide,
+  ChipAnchors,
   DimensionChip,
   FlushPlacement,
-  HostOffsetAnchors,
   HostOffsetGaps,
   ResolvedNetwork,
   SurfaceAnchor,
@@ -216,7 +216,7 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
   const cursor: ShallowRef<Point | null> = shallowRef(null)
   const altHeld = ref(false)
   const offsetSide = ref<'left' | 'right'>('left')
-  const offsetAnchors = ref<HostOffsetAnchors>(NEAR_FACE_ANCHORS)
+  const offsetAnchors = ref<ChipAnchors>(NEAR_FACE_ANCHORS)
   /** The pending point frozen when an offset started being typed (spec S2a). */
   const lockedSnap: ShallowRef<{ snap: SnapResult; cursor: Point } | null> = shallowRef(null)
 
@@ -366,7 +366,7 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
       reference: reference.value,
       thicknessIn: thicknessIn.value,
       chips: offsetGaps.value
-        ? hostOffsetChips(offsetGaps.value, activeOffsetSide.value, (inches) =>
+        ? anchoredChips(offsetGaps.value, activeOffsetSide.value, (inches) =>
             formatFeetInches(inches, options.displayPrecisionIn?.value),
           )
         : [],
