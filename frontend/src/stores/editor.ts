@@ -7,8 +7,8 @@ import { applyCommand } from '@/engine/commands'
 import type { DeviceWireDisposition, DeviceWireOptions, EditorCommand } from '@/engine/commands'
 import { copyDevice } from '@/engine/deviceCopy'
 import { devicesRemovedWith, wiresTouching } from '@/engine/deviceRemoval'
-import { adoptRelations, executeCommand, wallsTouchedBy } from '@/engine/planEngine'
-import type { EngineResult, WireBaselines } from '@/engine/planEngine'
+import { beginGesture, executeCommand, settleRelations, wallsTouchedBy } from '@/engine/planEngine'
+import type { EditGesture, EngineResult } from '@/engine/planEngine'
 import { getPlan, getPlanRevision, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
 import { ApiError } from '@/persistence/ports'
 import type { PlanMetadataPatch } from '@/persistence/plans'
@@ -156,9 +156,10 @@ export const useEditorStore = defineStore('editor', () => {
   let undoStack: HistoryEntry[] = []
   let redoStack: HistoryEntry[] = []
   let transaction: HistoryEntry | null = null
-  // The plan engine's per-transaction wire shapes (spec W3): every device move
-  // of one gesture reshapes its wires from where the gesture started.
-  const wireBaselines: WireBaselines = new Map()
+  // The plan engine's view of the open transaction, `null` when none is open:
+  // where the gesture started, which wire shapes (spec W3) and wall relations
+  // (spec S3) are judged against.
+  let gesture: EditGesture | null = null
   let saveTimer: ReturnType<typeof setTimeout> | null = null
   let saving = false
   let dirtyDuringSave = false
@@ -310,7 +311,7 @@ export const useEditorStore = defineStore('editor', () => {
     undoStack = []
     redoStack = []
     transaction = null
-    wireBaselines.clear()
+    gesture = null
     syncHistoryFlags()
     selection.value = new Map()
     activeCircuitId.value = loaded.document.circuits?.[0]?.id ?? null
@@ -495,40 +496,46 @@ export const useEditorStore = defineStore('editor', () => {
    */
   function mutate(command: EditorCommand): void {
     if (!document.value) return
-    if (transaction === null) wireBaselines.clear()
-    const result = executeCommand(document.value, command, wireBaselines)
+    const current = gesture ?? beginGesture(document.value)
+    const result = executeCommand(document.value, command, current)
     if (!result.compound) {
       applyResult(result)
       return
     }
     const ownTransaction = transaction === null
-    if (ownTransaction) beginTransaction()
+    if (ownTransaction) {
+      beginTransaction()
+      gesture = current
+    }
     applyResult(result)
     if (ownTransaction) commitTransaction()
   }
 
   /** Starts coalescing mutations into a single undo step (no-op when one is open). */
   function beginTransaction(): void {
-    transaction ??= { commands: [], inverses: [] }
+    if (transaction) return
+    transaction = { commands: [], inverses: [] }
+    gesture = document.value && beginGesture(document.value)
   }
 
   /**
    * Closes the open transaction, pushing its mutations as ONE undo step.
    *
-   * Relations are adopted here rather than per mutation: a drag emits a
-   * mutation per pointer move, and deriving connectivity from each of those
-   * would record every wall the dragged one brushed past on its way
+   * Relations are adopted and dropped here rather than per mutation: a drag
+   * emits a mutation per pointer move, and judging connectivity from each of
+   * those would record every wall the dragged one brushed past on its way, and
+   * forget the host of an end that leaves it and comes back
    * (`docs/WALL_NETWORK.md` §6). A gesture boundary is where the geometry means
    * something.
    */
   function commitTransaction(): void {
     if (!transaction) return
-    if (document.value) {
-      applyResult(adoptRelations(document.value, wallsTouchedBy(transaction.commands)))
+    if (document.value && gesture) {
+      applyResult(settleRelations(document.value, gesture, wallsTouchedBy(transaction.commands)))
     }
     const entry = transaction
     transaction = null
-    wireBaselines.clear()
+    gesture = null
     if (entry.commands.length > 0) pushEntry(entry)
   }
 
@@ -537,7 +544,7 @@ export const useEditorStore = defineStore('editor', () => {
     if (!transaction) return
     const entry = transaction
     transaction = null
-    wireBaselines.clear()
+    gesture = null
     if (!document.value || entry.inverses.length === 0) return
     for (let i = entry.inverses.length - 1; i >= 0; i--) {
       document.value = applyCommand(document.value, entry.inverses[i])

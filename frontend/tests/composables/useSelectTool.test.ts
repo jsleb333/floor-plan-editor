@@ -788,6 +788,51 @@ describe('useSelectTool', () => {
       expect(teedStart(store)).toEqual({ x: 150, y: 20 })
     })
 
+    function dragHost(
+      store: ReturnType<typeof useEditorStore>,
+      tool: UseSelectToolReturn,
+      to: Point,
+    ): void {
+      store.select([{ kind: 'wall', id: 'host' }])
+      tool.onPointerDown({ x: 200, y: 0 }, NO_MODIFIERS)
+      tool.onPointerMove(to)
+      tool.onPointerUp(to)
+    }
+
+    it('is no longer moved by the host once dragged away, until undo attaches it again', async () => {
+      const { store, tool } = await pressTeedEnd()
+      tool.onPointerMove({ x: 152, y: 12 })
+      tool.onPointerMove({ x: 152, y: 40 })
+      tool.onPointerUp({ x: 152, y: 40 })
+      expect(store.document?.joints).toEqual([])
+
+      dragHost(store, tool, { x: 200, y: -20 })
+      expect(store.document?.walls[0].vertices[0].y).toBeCloseTo(-20)
+      expect(teedStart(store)).toEqual({ x: 150, y: 40 })
+
+      store.undo()
+      store.undo()
+      expect(store.document?.walls).toEqual(teedOnHost())
+      expect(store.document?.joints).toEqual([TEE])
+      expect(store.canUndo).toBe(false)
+      store.redo()
+      expect(store.document?.joints).toEqual([])
+      store.undo()
+      dragHost(store, tool, { x: 200, y: -20 })
+      expect(teedStart(store)?.y).toBeCloseTo(-17)
+    })
+
+    it('stays attached when it leaves the host and is brought back in one drag', async () => {
+      const { store, tool } = await pressTeedEnd()
+      tool.onPointerMove({ x: 152, y: 40 })
+      tool.onPointerMove({ x: 151, y: 4 })
+      tool.onPointerUp({ x: 151, y: 4 })
+
+      expect(store.document?.joints).toEqual([TEE])
+      dragHost(store, tool, { x: 200, y: -20 })
+      expect(teedStart(store)?.y).toBeCloseTo(-17)
+    })
+
     it('lets go past the end of the host', async () => {
       const { store, tool } = await pressTeedEnd()
 

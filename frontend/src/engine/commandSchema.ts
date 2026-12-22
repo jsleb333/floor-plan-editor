@@ -54,7 +54,11 @@ const commandUnion = z.discriminatedUnion('type', [
     joints: z.array(jointSchema).optional(),
     index,
   }),
-  z.object({ type: z.literal('addJoints'), joints: z.array(jointSchema) }),
+  z.object({
+    type: z.literal('addJoints'),
+    joints: z.array(jointSchema),
+    positions: z.array(z.number().int().nonnegative()).optional(),
+  }),
   z.object({ type: z.literal('removeJoints'), jointIds: z.array(z.string()) }),
   z.object({ type: z.literal('updateWall'), wallId: z.string(), wall: wallSchema }),
   z.object({

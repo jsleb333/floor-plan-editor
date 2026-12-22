@@ -64,7 +64,8 @@ export type EditorCommand =
    */
   | { type: 'applyDeviceDefaultLoad'; deviceType: DeviceType; fromLoadW?: number }
   | { type: 'addWall'; wall: Wall; joints?: Joint[]; index?: number }
-  | { type: 'addJoints'; joints: Joint[] }
+  /** `positions` gives each joint's place in the resulting list, ascending; the end without it. */
+  | { type: 'addJoints'; joints: Joint[]; positions?: number[] }
   | { type: 'removeJoints'; jointIds: string[] }
   | { type: 'updateWall'; wallId: string; wall: Wall }
   /** Takes the wall's openings and attached devices along; the options are for those devices' wires. */
@@ -168,7 +169,13 @@ export function applyCommand(document: PlanDocument, command: EditorCommand): Pl
     case 'updateWall':
       return { ...document, walls: replaceById(document.walls, command.wallId, command.wall) }
     case 'addJoints':
-      return { ...document, joints: [...document.joints, ...command.joints] }
+      return {
+        ...document,
+        joints: command.joints.reduce(
+          (joints, joint, index) => insertAt(joints, joint, command.positions?.[index]),
+          document.joints,
+        ),
+      }
     case 'removeJoints': {
       const dropped = new Set(command.jointIds)
       return { ...document, joints: document.joints.filter((joint) => !dropped.has(joint.id)) }
@@ -302,7 +309,12 @@ export function invertCommand(
       return { type: 'removeJoints', jointIds: command.joints.map((joint) => joint.id) }
     case 'removeJoints': {
       const dropped = new Set(command.jointIds)
-      return { type: 'addJoints', joints: document.joints.filter((joint) => dropped.has(joint.id)) }
+      const removed = [...document.joints.entries()].filter(([, joint]) => dropped.has(joint.id))
+      return {
+        type: 'addJoints',
+        joints: removed.map(([, joint]) => joint),
+        positions: removed.map(([position]) => position),
+      }
     }
     case 'updateWall': {
       const previous = document.walls.find((wall) => wall.id === command.wallId)

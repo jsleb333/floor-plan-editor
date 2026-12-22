@@ -114,6 +114,7 @@ spine they measure along is now honest.
 | `faceCorners.ts`     | The corners a wall's surfaces make at its own bends, and which segment a wall leaving one butts against |
 | `networkGeometry.ts` | `resolveWallNetwork(walls, joints) → ResolvedNetwork`                                                |
 | `coincidence.ts`     | Derives joints from geometry (bootstrap / heal / migration)                                          |
+| `standingRelations.ts` | What the geometry still bears out of a joint once its walls have come apart (§10a)                 |
 
 `offsetPolyline`'s existing join logic is _absorbed_ by `joinResolver`: a chain's
 interior vertex is the same case as "two ends mitre", so there is one
@@ -176,7 +177,11 @@ Invoked by edit commands in the editor store, never by render.
 - **Input**: the document plus the wall ids the user just changed (seeds).
 - **Propagation**: breadth-first from the seeds over the joint graph. Each joint
   satisfies itself by adjusting the _other_ party minimally — perpendicular
-  spine offset for `flush`, endpoint move for `corner`/`tee`.
+  spine offset for `flush`, endpoint move for `corner`/`tee`. A corner of three
+  walls or more brings all the others along. A tee's host never moves to suit
+  the end that butts against it, so pulling that end off breaks the tee (§10a).
+- **Relations already apart** when the edit's gesture starts are left out: they
+  pull nothing (§10a).
 - **Termination**: each joint is satisfied at most once per pass; at most two
   passes, then the edit reports `unsatisfiable` (an over-constrained loop of
   flush relations) and is refused with a status-bar message rather than
@@ -340,8 +345,8 @@ Two things the build taught us, recorded because they change later phases:
 - **Relations are adopted at gesture boundaries, not per mutation.** A drag emits
   a mutation per pointer move; deriving connectivity from each would record every
   wall the dragged one brushed past. `commitTransaction` is where the geometry
-  means something. Merge only, never remove: keeping connected walls connected is
-  the point, and the solver is what re-satisfies a relation afterwards.
+  means something. The same moment drops the relations the gesture's own edits
+  broke (§10a), so an end dragged off its host and back keeps its tee.
 - **Settle once, then verify beats counting passes.** The document proposed a
   two-pass cap for over-constrained loops. Satisfying each relation at most once
   already makes a cycle terminate; re-checking every relation afterwards is what
@@ -397,13 +402,59 @@ endpoints of 9 walls. Acceptable here because the stored plans are development
 fixtures; a plan with real content would want its openings and devices
 recomputed in the same step.
 
-## 10a. Known gap: no way to break a relation
+## 10a. Breaking a relation
 
-Merging relations and never removing them means a wall dragged away from its
-neighbour is pulled back rather than detached, and nothing in the UI severs the
-link. The natural fix is Alt during a drag — Alt already means "suspend the
-constraints" everywhere else in the editor — dropping the relations at the
-dragged ends instead of maintaining them. Not built.
+**Rule.** When a gesture (a drag, an Inspector edit, a CLI batch) closes, a joint
+is dropped if it names a wall the gesture edited itself and its walls have come
+apart. A wall the solver moved does not count as edited. The drop is in the
+gesture's undo step, and undo puts each joint back in its place in the list,
+since the solver reads them in order (`settleRelations` in `planEngine.ts`,
+`standingParts` in `standingRelations.ts`).
+
+"Come apart" is looser than `violations`: it accepts whatever the coincidence
+pass would derive again.
+
+| Joint    | Has come apart when                                                                                                    |
+| -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `tee`    | the end is outside the host's thickness, measured across the recorded segment, by more than 1/8"                       |
+| `tee`    | or the gesture took it farther past the end of that segment, by more than the host's thickness (it stays in line there) |
+| `corner` | an end is more than 1/8" from the others; ends that still meet keep a smaller corner                                   |
+| `flush`  | the surfaces are no longer parallel, or are more than 1/8" off one line                                                |
+
+What follows from it:
+
+- An end moved along its host stays attached. Moved to another host, or onto
+  another segment of the same one, it lets go of the first and adoption attaches
+  it to the second.
+- A host shortened out of reach of an end lets go of it; lengthened again, it
+  takes hold of it again, by adoption.
+- A neighbour that could not follow, because one of its segments is locked or
+  because a loop of relations is over-constrained, comes apart from the edited
+  wall and is detached. The gap is visible, and unlocking the neighbour later must
+  not make it jump.
+- Thickness and reference side edits keep every relation the solver can restore.
+- Splits, joins and deletions drop nothing by this rule: the first two do not move
+  anything, and a deleted wall takes its joints with it, as before.
+- A flush relation is about one surface line, so ends pulled apart ALONG it stay
+  related: sideways moves still carry both walls.
+
+**Joints already apart.** A plan saved before this rule may hold some, and a
+gesture can leave one between two walls it only moved through the solver. Opening
+the plan changes nothing. They pull nothing either: a gesture judges them against
+the document as it found it, so editing the host leaves the detached end where it
+is stored. The first edit of either wall drops the joint, unless the edit brought
+the walls together again.
+
+**Still not covered.**
+
+- A corner or a flush relation cannot be broken by dragging, because the neighbour
+  follows. The natural way is Alt during a drag — Alt already means "suspend the
+  constraints" everywhere else in the editor — dropping the relations at the
+  dragged ends instead of maintaining them. Not built.
+- The resolver clips a tee's end to its host's surface line however far away the
+  end is (`resolveTee`). So while an end is being dragged off, and for a joint
+  already apart in a saved plan, the wall is drawn reaching the host until the
+  joint is dropped.
 
 ## 11. Designed-for edge cases
 

@@ -2,9 +2,24 @@ import { describe, expect, it } from 'vitest'
 
 import { applyCommand } from '@/engine/commands'
 import type { EditorCommand } from '@/engine/commands'
-import { adoptRelations, applyBatch, executeCommand, replayCommands } from '@/engine/planEngine'
-import type { AppliedCommand, WireBaselines } from '@/engine/planEngine'
-import type { Device, Joint, PlanDocument, Point, SurfaceGuide, Wall } from '@/types/plan'
+import {
+  adoptRelations,
+  applyBatch,
+  beginGesture,
+  executeCommand,
+  replayCommands,
+} from '@/engine/planEngine'
+import type { AppliedCommand } from '@/engine/planEngine'
+import type {
+  Device,
+  FlushJoint,
+  Joint,
+  PlanDocument,
+  Point,
+  SurfaceGuide,
+  TeeJoint,
+  Wall,
+} from '@/types/plan'
 import { wireEndpoint } from '@/utils/geometry'
 import {
   makeCircuit,
@@ -318,6 +333,322 @@ describe('adoptRelations', () => {
   })
 })
 
+describe('relations an edit breaks (spec S3)', () => {
+  const TEE: TeeJoint = {
+    id: 'tee:partition:start>host#0',
+    kind: 'tee',
+    end: { wall_id: 'partition', end: 'start' },
+    host: { wall_id: 'host', segment_index: 0 },
+  }
+
+  function wallBetween(id: string, a: Point, b: Point, overrides: Partial<Wall> = {}): Wall {
+    return makeWall({ id, vertices: [a, b], ...overrides })
+  }
+
+  /** A 12" wall down the y axis at `x`. */
+  function hostAt(x: number, toY = 200): Wall {
+    return wallBetween('host', { x, y: 0 }, { x, y: toY }, { thickness_in: 12 })
+  }
+
+  function partitionFrom(start: Point): Wall {
+    return wallBetween('partition', start, { x: 120, y: start.y })
+  }
+
+  /** A partition standing on the host's surface at (6, 100). */
+  function teed(overrides: Partial<PlanDocument> = {}): PlanDocument {
+    return makeDocument({
+      walls: [hostAt(0), partitionFrom({ x: 6, y: 100 })],
+      joints: [TEE],
+      ...overrides,
+    })
+  }
+
+  /** Each wall edit as a gesture of its own, unlike a batch. */
+  function edit(document: PlanDocument, ...walls: Wall[]): PlanDocument {
+    return walls.reduce(
+      (current, wall) =>
+        applyBatch(current, [{ type: 'updateWall', wallId: wall.id, wall }]).document,
+      document,
+    )
+  }
+
+  function wallOf(document: PlanDocument, id: string): Wall {
+    const wall = document.walls.find((candidate) => candidate.id === id)
+    if (!wall) throw new Error(`no wall ${id}`)
+    return wall
+  }
+
+  function verticesOf(document: PlanDocument, id: string): Point[] {
+    return wallOf(document, id).vertices
+  }
+
+  it('lets go of an end pulled off its host, so a later host edit leaves it alone', () => {
+    const pulled = edit(teed(), partitionFrom({ x: 40, y: 100 }))
+
+    const after = edit(pulled, hostAt(-30))
+
+    expect(verticesOf(after, 'partition')).toEqual([
+      { x: 40, y: 100 },
+      { x: 120, y: 100 },
+    ])
+  })
+
+  it('puts the relations back exactly, order included, when the edit is undone', () => {
+    const other: Joint = {
+      id: 'tee:other:start>host#0',
+      kind: 'tee',
+      end: { wall_id: 'other', end: 'start' },
+      host: { wall_id: 'host', segment_index: 0 },
+    }
+    const document = teed({
+      walls: [
+        hostAt(0),
+        partitionFrom({ x: 6, y: 100 }),
+        wallBetween('other', { x: 6, y: 50 }, { x: 120, y: 50 }),
+      ],
+      joints: [TEE, other],
+    })
+
+    const pulled = applyBatch(document, [
+      { type: 'updateWall', wallId: 'partition', wall: partitionFrom({ x: 40, y: 100 }) },
+    ])
+
+    expect(pulled.document.joints).toEqual([other])
+    const undone = revert(pulled.document, pulled.applied)
+    expect(undone).toEqual(document)
+    expect(replayCommands(undone, commandsOf(pulled.applied)).document).toEqual(pulled.document)
+  })
+
+  it('keeps an end that left its host and came back within one gesture', () => {
+    const { document } = applyBatch(teed(), [
+      { type: 'updateWall', wallId: 'partition', wall: partitionFrom({ x: 60, y: 100 }) },
+      { type: 'updateWall', wallId: 'partition', wall: partitionFrom({ x: 6, y: 120 }) },
+    ])
+
+    expect(document.joints).toEqual([TEE])
+    expect(verticesOf(edit(document, hostAt(10)), 'partition')[0]).toEqual({ x: 16, y: 120 })
+  })
+
+  it('follows the new host only once an end moves from one host to another', () => {
+    const far = (x: number): Wall =>
+      wallBetween('far', { x, y: 0 }, { x, y: 200 }, { thickness_in: 6 })
+    const document = teed({
+      walls: [hostAt(0), wallBetween('partition', { x: 6, y: 100 }, { x: 200, y: 100 }), far(80)],
+    })
+    const moved = edit(document, wallBetween('partition', { x: 83, y: 100 }, { x: 200, y: 100 }))
+
+    const after = edit(moved, far(90), hostAt(-30))
+
+    expect(verticesOf(after, 'partition')[0]).toEqual({ x: 93, y: 100 })
+  })
+
+  it.each([
+    ['the host thickens', { ...hostAt(0), thickness_in: 16 }, 8],
+    ['the host thins', { ...hostAt(0), thickness_in: 4 }, 2],
+    ['the host changes reference side', { ...hostAt(0), reference: 'left' as const }, null],
+    ['the partition thickens', { ...partitionFrom({ x: 6, y: 100 }), thickness_in: 6 }, 6],
+    [
+      'the partition changes reference side',
+      { ...partitionFrom({ x: 6, y: 100 }), reference: 'right' as const },
+      6,
+    ],
+  ])('stays attached when %s', (_name, wall, expectedX) => {
+    const after = edit(teed(), wall)
+
+    expect(after.joints).toEqual([TEE])
+    if (expectedX !== null) {
+      expect(verticesOf(after, 'partition')[0]).toEqual({ x: expectedX, y: 100 })
+    }
+    const x = verticesOf(after, 'partition')[0].x
+    const host = wallOf(after, 'host')
+    const shifted = edit(after, {
+      ...host,
+      vertices: host.vertices.map((vertex) => ({ x: vertex.x - 9, y: vertex.y })),
+    })
+    expect(verticesOf(shifted, 'partition')[0].x).toBeCloseTo(x - 9)
+  })
+
+  it('lets go when the host is shortened out of reach, and takes hold again once it is back', () => {
+    const shortened = edit(teed(), hostAt(0, 60))
+
+    expect(verticesOf(edit(shortened, hostAt(-30, 60)), 'partition')[0]).toEqual({ x: 6, y: 100 })
+    const back = edit(shortened, hostAt(0, 200))
+    expect(verticesOf(edit(back, hostAt(-30)), 'partition')[0]).toEqual({ x: -24, y: 100 })
+  })
+
+  it('lets go of an end slid along its host past the end of it', () => {
+    const slid = edit(teed(), partitionFrom({ x: 6, y: 260 }))
+
+    expect(verticesOf(edit(slid, hostAt(-30)), 'partition')[0]).toEqual({ x: 6, y: 260 })
+  })
+
+  it('stays attached to a corner past the end of its host segment, whatever else is edited', () => {
+    // The outer corner of an acute bend stands well past the end of either segment.
+    const corner = { x: 114.485, y: -6 }
+    const host = makeWall({
+      id: 'host',
+      thickness_in: 12,
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 0, y: 100 },
+      ],
+    })
+    const partition = wallBetween('partition', corner, { x: 114.485, y: -90 })
+
+    const after = edit(makeDocument({ walls: [host, partition], joints: [TEE] }), {
+      ...partition,
+      thickness_in: 6,
+    })
+
+    expect(after.joints).toEqual([TEE])
+  })
+
+  it('unjoins a corner whose other wall is locked and could not follow', () => {
+    const document = cornerDocument()
+    const south = { ...wallOf(document, 'south'), locked_segments: [0] }
+    const east = (x: number): Wall => wallBetween('east', { x: 0, y: 0 }, { x, y: 0 })
+    const apart = edit(document, south, east(60))
+
+    expect(apart.joints).toEqual([])
+    const unlocked = edit(apart, { ...south, locked_segments: [] }, east(50))
+    expect(verticesOf(unlocked, 'south')).toEqual(south.vertices)
+  })
+
+  it('keeps the other walls of a corner joined when one of them is pulled out', () => {
+    const arm = (id: string, far: Point, lock = true): Wall =>
+      wallBetween(id, { x: 0, y: 0 }, far, { locked_segments: lock ? [0] : [] })
+    const document = makeDocument({
+      walls: [
+        arm('north', { x: 0, y: -100 }),
+        arm('south', { x: 0, y: 100 }),
+        arm('east', { x: 100, y: 0 }, false),
+      ],
+      joints: [
+        {
+          id: 'node',
+          kind: 'corner',
+          ends: ['north', 'south', 'east'].map((id) => ({ wall_id: id, end: 'start' as const })),
+          rule: 'miter',
+        },
+      ],
+    })
+    const pulled = edit(document, wallBetween('east', { x: 30, y: 0 }, { x: 100, y: 0 }))
+
+    const after = edit(
+      pulled,
+      arm('north', { x: 0, y: -100 }, false),
+      arm('south', { x: 0, y: 100 }, false),
+      wallBetween('north', { x: 5, y: 5 }, { x: 0, y: -100 }),
+    )
+
+    expect(verticesOf(after, 'south')[0]).toEqual({ x: 5, y: 5 })
+    expect(verticesOf(after, 'east')[0]).toEqual({ x: 30, y: 0 })
+  })
+
+  describe('for a thin wall continuing a thick one', () => {
+    const FLUSH: FlushJoint = {
+      id: 'flush:shell:end|thin:start',
+      kind: 'flush',
+      a: { ref: { wall_id: 'shell', end: 'end' }, side: 'right' },
+      b: { ref: { wall_id: 'thin', end: 'start' }, side: 'right' },
+    }
+    const thinAt = (y: number, dy = 0): Wall =>
+      wallBetween('thin', { x: 100, y }, { x: 200, y: y + dy }, { thickness_in: 4 })
+    const shellAt = (y: number, overrides: Partial<Wall> = {}): Wall =>
+      wallBetween('shell', { x: 0, y }, { x: 100, y }, { thickness_in: 12, ...overrides })
+    const document = (shell = shellAt(0)): PlanDocument =>
+      makeDocument({ walls: [shell, thinAt(4)], joints: [FLUSH] })
+
+    it('still brings the other wall along', () => {
+      const after = edit(document(), thinAt(24))
+
+      expect(after.joints).toEqual([FLUSH])
+      expect(verticesOf(after, 'shell')[0]).toEqual({ x: 0, y: 20 })
+    })
+
+    it('lets go when the other wall is locked', () => {
+      const locked = shellAt(0, { locked_segments: [0] })
+      const apart = edit(document(locked), thinAt(24))
+
+      const after = edit(apart, shellAt(0), thinAt(30))
+
+      expect(verticesOf(after, 'shell')).toEqual(shellAt(0).vertices)
+    })
+
+    it('lets go when the thin wall is turned out of line', () => {
+      expect(edit(document(), thinAt(4, 50)).joints.map((joint) => joint.id)).not.toContain(
+        FLUSH.id,
+      )
+    })
+  })
+
+  describe('left over from before relations were dropped', () => {
+    /** Recorded as attached, but drawn 34" away from the host's surface. */
+    const stale = (): PlanDocument => teed({ walls: [hostAt(0), partitionFrom({ x: 40, y: 100 })] })
+
+    it.each([
+      ['moved', hostAt(-30)],
+      ['thickened', { ...hostAt(0), thickness_in: 16 }],
+    ])('does not pull the wall back when the host is %s, and drops the relation', (_name, host) => {
+      const after = edit(stale(), host)
+
+      expect(verticesOf(after, 'partition')[0]).toEqual({ x: 40, y: 100 })
+      expect(after.joints).toEqual([])
+    })
+
+    it('is kept, moving nothing, while neither of its walls is edited', () => {
+      const document = stale()
+      const loose = wallBetween('loose', { x: 300, y: 0 }, { x: 400, y: 0 })
+
+      const after = edit(
+        { ...document, walls: [...document.walls, loose] },
+        {
+          ...loose,
+          thickness_in: 6,
+        },
+      )
+
+      expect(after.joints).toEqual([TEE])
+      expect(verticesOf(after, 'partition')).toEqual(verticesOf(document, 'partition'))
+    })
+
+    it('holds again when the end is put back on the host', () => {
+      const back = edit(stale(), partitionFrom({ x: 6, y: 100 }))
+
+      expect(verticesOf(edit(back, hostAt(10)), 'partition')[0]).toEqual({ x: 16, y: 100 })
+    })
+
+    it('still brings the walls of a corner that do meet along', () => {
+      const ends = ['east', 'south', 'gone'].map((id) => ({ wall_id: id, end: 'start' as const }))
+      const document = makeDocument({
+        walls: [
+          wallBetween('east', { x: 0, y: 0 }, { x: 100, y: 0 }),
+          wallBetween('south', { x: 0, y: 0 }, { x: 0, y: 100 }),
+          wallBetween('gone', { x: 50, y: 50 }, { x: 90, y: 90 }),
+        ],
+        joints: [{ id: 'node', kind: 'corner', ends, rule: 'miter' }],
+      })
+
+      const after = edit(document, wallBetween('east', { x: -5, y: -5 }, { x: 100, y: 0 }))
+
+      expect(verticesOf(after, 'south')[0]).toEqual({ x: -5, y: -5 })
+      expect(verticesOf(after, 'gone')[0]).toEqual({ x: 50, y: 50 })
+      expect(after.joints).toHaveLength(1)
+    })
+  })
+
+  it('pulls an end placed inside its host out to the surface, as before', () => {
+    // How a wall typed to the host's centreline arrives: loose, but attached.
+    const document = teed({ walls: [hostAt(0), partitionFrom({ x: 0, y: 100 })] })
+
+    const after = edit(document, hostAt(10))
+
+    expect(after.joints).toEqual([TEE])
+    expect(verticesOf(after, 'partition')[0]).toEqual({ x: 16, y: 100 })
+  })
+})
+
 describe('applyBatch', () => {
   it('adopts relations once, from where the walls end up rather than where they passed', () => {
     const document = hostAndLooseDocument()
@@ -512,13 +843,13 @@ describe('executeCommand wire curves (spec W3)', () => {
 
   it('reshapes from the transaction baseline, so a drag over the other end keeps the curve', () => {
     const document = wiredDocument()
-    const baselines: WireBaselines = new Map()
+    const gesture = beginGesture(document)
 
-    const squeezed = executeCommand(document, moved(document, 'b', { x: 0, y: 0 }), baselines)
+    const squeezed = executeCommand(document, moved(document, 'b', { x: 0, y: 0 }), gesture)
     const released = executeCommand(
       squeezed.document,
       moved(squeezed.document, 'b', { x: 50, y: 50 }),
-      baselines,
+      gesture,
     )
 
     expectPointsClose(wireFrameOf(released.document), wireFrameOf(document))
@@ -526,8 +857,8 @@ describe('executeCommand wire curves (spec W3)', () => {
 
   it('starts later reshapes from a curve the user edited inside the transaction', () => {
     const document = wiredDocument()
-    const baselines: WireBaselines = new Map()
-    const step = executeCommand(document, moved(document, 'a', { x: 10, y: 0 }), baselines)
+    const gesture = beginGesture(document)
+    const step = executeCommand(document, moved(document, 'a', { x: 10, y: 0 }), gesture)
     const handles = [
       { x: 50, y: -60 },
       { x: 90, y: -18 },
@@ -540,12 +871,12 @@ describe('executeCommand wire curves (spec W3)', () => {
         wireId: 'w',
         wire: { ...step.document.wires[0], control_points: handles },
       },
-      baselines,
+      gesture,
     )
     const result = executeCommand(
       edited.document,
       moved(edited.document, 'b', { x: 130, y: 0 }),
-      baselines,
+      gesture,
     )
 
     expectPointsClose(wireFrameOf(result.document), wireFrameOf(edited.document))

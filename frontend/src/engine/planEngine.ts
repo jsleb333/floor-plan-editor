@@ -6,8 +6,9 @@ import { devicesRemovedWith, wiresTouching } from '@/engine/deviceRemoval'
 import { wireCircuitRefusal } from '@/engine/wireCircuits'
 import { planJoinWalls, planSplitWall } from '@/engine/wallSplitJoin'
 import type { WallEditPlan } from '@/engine/wallSplitJoin'
-import type { Dimension, Guide, PlanDocument, Point, TeeJoint } from '@/types/plan'
+import type { Dimension, Guide, Joint, PlanDocument, Point, TeeJoint, Wall } from '@/types/plan'
 import {
+  COINCIDENCE_TOLERANCE_IN,
   deriveJoints,
   endKey,
   followEndpoints,
@@ -17,6 +18,8 @@ import {
   resolveGuideLine,
   resolveWallNetwork,
   solveConstraints,
+  standingParts,
+  teeOverhangIn,
   violations,
   wallIdsOf,
   wallSegmentSpan,
@@ -69,43 +72,86 @@ export interface WireBaseline {
 }
 
 /**
- * Per wire id, the shape every reshape within one transaction starts from
- * (spec W3), so a drag is path-independent: squeezing a wire to nothing on the
- * way (its two ends meeting) does not lose its curve. The caller owns it for
- * the length of a transaction and discards it when the transaction closes.
+ * What the engine remembers for the length of one transaction (a drag, a CLI
+ * batch), so that its outcome depends on where the transaction started and
+ * ended rather than on the way there. The caller owns it: opens it with
+ * {@link beginGesture}, passes it to every command of the transaction and to
+ * {@link settleRelations}, then discards it.
  */
-export type WireBaselines = Map<string, WireBaseline>
+export interface EditGesture {
+  /** The document as the transaction found it. */
+  readonly start: PlanDocument
+  /**
+   * Per wire id, the shape every reshape starts from (spec W3): squeezing a
+   * wire to nothing on the way (its two ends meeting) does not lose its curve.
+   */
+  readonly wireBaselines: Map<string, WireBaseline>
+  /** Walls the transaction's own commands edited, not those the constraint step moved. */
+  readonly editedWallIds: Set<string>
+  /**
+   * Relations that had already come apart at the start, in whole or in part,
+   * with what is left of each. Worked out at the first wall edit.
+   */
+  loosened: ReadonlyMap<Joint, readonly Joint[]> | null
+}
+
+/** Opens a transaction on `document`; see {@link EditGesture}. */
+export function beginGesture(document: PlanDocument): EditGesture {
+  return { start: document, wireBaselines: new Map(), editedWallIds: new Set(), loosened: null }
+}
 
 /** Mutable accumulator threaded through one engine call. */
 interface Run {
   document: PlanDocument
   applied: AppliedCommand[]
   refusals: string[]
-  wireBaselines: WireBaselines
+  gesture: EditGesture
 }
 
 /**
  * Applies `command` with every rule that keeps the plan consistent: removals
  * cascade to what depends on the removed element, and a reshaped wall pulls
  * the walls joined to it back into their relations, and a command that moves
- * devices carries the curves of their wires along (spec W3). Relations are NOT
- * adopted here, because a drag issues one command per pointer move; see
- * {@link adoptRelations}.
+ * devices carries the curves of their wires along (spec W3). Relations are
+ * neither adopted nor dropped here, because a drag issues one command per
+ * pointer move; see {@link settleRelations}.
  *
  * @param document The document to edit.
  * @param command The command to apply.
- * @param wireBaselines The open transaction's wire baselines; pass the same map
- *   to every command of one transaction. Defaults to a fresh one, which makes
- *   the command its own transaction.
+ * @param gesture The open transaction; pass the same one to every command of
+ *   it. Defaults to a fresh one, which makes the command its own transaction.
  */
 export function executeCommand(
   document: PlanDocument,
   command: EditorCommand,
-  wireBaselines: WireBaselines = new Map(),
+  gesture: EditGesture = beginGesture(document),
 ): CommandResult {
-  const run: Run = { document, applied: [], refusals: [], wireBaselines }
+  const run: Run = { document, applied: [], refusals: [], gesture }
   const compound = expand(run, command)
   return { document: run.document, applied: run.applied, refusals: run.refusals, compound }
+}
+
+/**
+ * Makes the recorded relations match where a transaction leaves the walls, once,
+ * when it closes: drops those the user's own edits pulled apart, then adopts
+ * the new ones ({@link adoptRelations}).
+ *
+ * Only relations naming a wall the transaction edited itself can go, and only
+ * once the constraint step could not keep them (`docs/WALL_NETWORK.md` §10a).
+ * Done at the end, so an end dragged off its host and back keeps its T.
+ *
+ * @param document The document as the transaction's commands left it.
+ * @param gesture The transaction.
+ * @param touchedWallIds Every wall it created or reshaped, neighbours included.
+ */
+export function settleRelations(
+  document: PlanDocument,
+  gesture: EditGesture,
+  touchedWallIds: readonly string[],
+): EngineResult {
+  const run: Run = { document, applied: [], refusals: [], gesture }
+  settleInto(run, touchedWallIds)
+  return run
 }
 
 /**
@@ -113,18 +159,15 @@ export function executeCommand(
  * document does not hold yet: a wall that ends on another becomes attached to
  * it.
  *
- * Merge only: a relation the derivation no longer sees is left in place, since
- * keeping connected walls connected is the point (spec S3) and the constraint
- * step is what re-satisfies it. Ids are derived from the parties, so a relation
- * the document already has is recognised rather than duplicated. Call it once
- * per gesture or batch, where the geometry means something
- * (`docs/WALL_NETWORK.md` §6).
+ * Merge only: a relation the derivation no longer sees is left in place; which
+ * of those to drop is for {@link settleRelations}. Ids are derived from the parties, so a relation
+ * the document already has is recognised rather than duplicated.
  */
 export function adoptRelations(
   document: PlanDocument,
   touchedWallIds: readonly string[],
 ): EngineResult {
-  const run: Run = { document, applied: [], refusals: [], wireBaselines: new Map() }
+  const run: Run = { document, applied: [], refusals: [], gesture: beginGesture(document) }
   adoptInto(run, touchedWallIds)
   return run
 }
@@ -141,15 +184,15 @@ export function wallsTouchedBy(commands: readonly EditorCommand[]): string[] {
 
 /**
  * Applies `commands` as one transaction: each through {@link executeCommand},
- * then {@link adoptRelations} once for every wall the batch touched.
+ * then {@link settleRelations} once for every wall the batch touched.
  */
 export function applyBatch(
   document: PlanDocument,
   commands: readonly EditorCommand[],
 ): EngineResult {
-  const run: Run = { document, applied: [], refusals: [], wireBaselines: new Map() }
+  const run: Run = { document, applied: [], refusals: [], gesture: beginGesture(document) }
   for (const command of commands) expand(run, command)
-  adoptInto(run, wallsTouchedBy(run.applied.map((entry) => entry.command)))
+  settleInto(run, wallsTouchedBy(run.applied.map((entry) => entry.command)))
   return run
 }
 
@@ -163,7 +206,7 @@ export function replayCommands(
   document: PlanDocument,
   commands: readonly EditorCommand[],
 ): EngineResult {
-  const run: Run = { document, applied: [], refusals: [], wireBaselines: new Map() }
+  const run: Run = { document, applied: [], refusals: [], gesture: beginGesture(document) }
   for (const command of commands) applyPrimitive(run, command)
   return run
 }
@@ -187,6 +230,7 @@ function expand(run: Run, command: EditorCommand): boolean {
     case 'updateWall': {
       const endsBefore = wireEndsOf(run.document)
       applyPrimitive(run, command)
+      run.gesture.editedWallIds.add(command.wallId)
       applyConstraints(run, [command.wallId])
       followMovedDevices(run, endsBefore)
       return true
@@ -222,7 +266,7 @@ function expand(run: Run, command: EditorCommand): boolean {
         : null
       if (refusal === null) {
         // A direct edit of the curve is the shape later device moves start from.
-        run.wireBaselines.delete(command.wireId)
+        run.gesture.wireBaselines.delete(command.wireId)
       }
       return applyWireEdit(run, command, refusal)
     }
@@ -346,12 +390,33 @@ function expandRemoveCircuit(
  * (spec S1b/S3a): the neighbours a corner, T or shared surface binds to them
  * move to suit. The document stays the truth about where every wall is, so
  * nothing downstream needs a correction pass (`docs/WALL_NETWORK.md` §5).
+ *
+ * A relation that was already apart when the transaction started pulls nothing:
+ * restoring it would move a wall the user left elsewhere, by any distance.
  */
 function applyConstraints(run: Run, seedWallIds: readonly string[]): void {
-  const solution = solveConstraints(run.document.walls, run.document.joints, seedWallIds)
+  const { gesture } = run
+  const loosened = (gesture.loosened ??= loosenedRelations(gesture.start))
+  const joints = run.document.joints.flatMap((joint) => loosened.get(joint) ?? [joint])
+  const solution = solveConstraints(run.document.walls, joints, seedWallIds)
   for (const [wallId, wall] of solution.moved) {
     applyPrimitive(run, { type: 'updateWall', wallId, wall })
   }
+}
+
+/** The relations of `document` that have come apart, with what is left standing of each. */
+function loosenedRelations(document: PlanDocument): Map<Joint, readonly Joint[]> {
+  const walls = wallsById(document)
+  const loosened = new Map<Joint, readonly Joint[]>()
+  for (const joint of document.joints) {
+    const parts = standingParts(joint, walls)
+    if (!parts.includes(joint)) loosened.set(joint, parts)
+  }
+  return loosened
+}
+
+function wallsById(document: PlanDocument): Map<string, Wall> {
+  return new Map(document.walls.map((wall) => [wall.id, wall]))
 }
 
 /** Live endpoint positions of every wire whose two devices resolve. */
@@ -387,11 +452,11 @@ function followMovedDevices(run: Run, endsBefore: ReadonlyMap<string, WireEnds>)
     if (!after) continue
     const before = endsBefore.get(wire.id)
     if (before && sameEnds(before, after)) continue
-    let baseline = run.wireBaselines.get(wire.id)
+    let baseline = run.gesture.wireBaselines.get(wire.id)
     if (!baseline) {
       if (!before) continue
       baseline = { ends: before, controlPoints: wire.control_points }
-      run.wireBaselines.set(wire.id, baseline)
+      run.gesture.wireBaselines.set(wire.id, baseline)
     }
     applyPrimitive(run, {
       type: 'updateWire',
@@ -404,6 +469,61 @@ function followMovedDevices(run: Run, endsBefore: ReadonlyMap<string, WireEnds>)
     reshaped = true
   }
   return reshaped
+}
+
+function settleInto(run: Run, touchedWallIds: readonly string[]): void {
+  dropBrokenRelations(run)
+  adoptInto(run, touchedWallIds)
+}
+
+/**
+ * Drops the relations of the walls the transaction edited that no longer stand,
+ * keeping the smaller corner of the walls that still meet when one left.
+ */
+function dropBrokenRelations(run: Run): void {
+  const { start, editedWallIds } = run.gesture
+  if (editedWallIds.size === 0) return
+  const wallsBefore = wallsById(start)
+  const walls = wallsById(run.document)
+  const broken: string[] = []
+  const left: Joint[] = []
+  for (const joint of run.document.joints) {
+    if (!wallIdsOf(joint).some((id) => editedWallIds.has(id))) continue
+    const parts =
+      joint.kind === 'tee' && slidOffHost(joint, wallsBefore, walls)
+        ? []
+        : standingParts(joint, walls)
+    if (parts.includes(joint)) continue
+    broken.push(joint.id)
+    left.push(...parts)
+  }
+  if (broken.length === 0) return
+  applyPrimitive(run, { type: 'removeJoints', jointIds: broken })
+  const known = new Set(run.document.joints.map((joint) => joint.id))
+  const added = left.filter((joint) => {
+    if (known.has(joint.id)) return false
+    known.add(joint.id)
+    return true
+  })
+  if (added.length > 0) applyPrimitive(run, { type: 'addJoints', joints: added })
+}
+
+/**
+ * Whether the transaction took a T's end past the end of its host segment, still
+ * in line with it. An end may stand up to a host thickness past, and one placed
+ * at the outer corner of a sharp bend stands farther; that one only goes when it
+ * moves farther still.
+ */
+function slidOffHost(
+  joint: TeeJoint,
+  wallsBefore: ReadonlyMap<string, Wall>,
+  walls: ReadonlyMap<string, Wall>,
+): boolean {
+  const host = walls.get(joint.host.wall_id)
+  const before = teeOverhangIn(joint, wallsBefore)
+  const now = teeOverhangIn(joint, walls)
+  if (!host || before === null || now === null) return false
+  return now > host.thickness_in && now > before + COINCIDENCE_TOLERANCE_IN
 }
 
 function adoptInto(run: Run, touchedWallIds: readonly string[]): void {

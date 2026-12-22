@@ -294,7 +294,11 @@ follow their devices; only interior control points are absolute.
   pending point, which is what lets a chip be clicked; **A** cycles the
   active chip's anchor from the keyboard (the only way during a drag).
 - **S3 Editing** — Walls can be selected, moved, split, joined; connected
-  walls stay connected. Neither a split nor a join changes the drawing, and
+  walls stay connected wherever the other wall can follow. One that cannot (the
+  host of a T when the end is pulled off it, a wall with a locked segment) is
+  detached when the edit ends, in the same undo step, and later edits of either
+  no longer move the other; an end dragged off its host and back in one drag
+  stays attached. Neither a split nor a join changes the drawing, and
   joining the two pieces of a split segment gives back the one segment, unless
   something depends on the point between them (a lock on one piece only, a
   dimension measured to it, an element clamped there). **Vertex drag preserves angles by default**: candidate
@@ -321,7 +325,8 @@ follow their devices; only interior control points are absolute.
   among the points the nearest wins — the visible corner and the spine end of a
   thick wall are half a thickness apart, and a fixed order would make whichever
   lost unreachable. Every relation is stored on the document and re-satisfied
-  when either wall moves or changes thickness (`docs/WALL_NETWORK.md`). While a segment is being drawn with angle snapping on, the projected
+  when either wall moves or changes thickness, until an edit pulls the walls apart
+  (S3, `docs/WALL_NETWORK.md`). While a segment is being drawn with angle snapping on, the projected
   point is where the segment's _constrained direction_ crosses the host wall
   — the segment keeps its 90°/45° angle and still lands exactly on the wall —
   rather than the freehand perpendicular drop of the cursor (which remains

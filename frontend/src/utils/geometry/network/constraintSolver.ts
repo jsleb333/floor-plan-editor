@@ -238,7 +238,7 @@ function holds(joint: Joint, byId: ReadonlyMap<string, Wall>): boolean {
 }
 
 /** A line along one party's declared surface. */
-interface SurfaceLine {
+export interface SurfaceLine {
   point: Point
   direction: Point
 }
@@ -252,7 +252,7 @@ function partySurface(party: FlushParty, byId: ReadonlyMap<string, Wall>): Surfa
  * The line of `wall`'s surface on the party's side, taken at the party's end (or
  * its named segment for a body party).
  */
-function surfaceLine(wall: Wall, party: FlushParty): SurfaceLine | null {
+export function surfaceLine(wall: Wall, party: FlushParty): SurfaceLine | null {
   const ref = party.ref
   const segment = isEndRef(ref) ? endSegment(wall, ref.end) : spineSegment(wall, ref.segment_index)
   if (!segment) return null
@@ -270,7 +270,8 @@ function partyFor(joint: Extract<Joint, { kind: 'flush' }>, wallId: string): Flu
   return null
 }
 
-function vertexAt(wall: Wall, end: WallEnd): Point {
+/** The stored point of one wall end. */
+export function vertexAt(wall: Wall, end: WallEnd): Point {
   return end === 'start' ? wall.vertices[0] : wall.vertices[wall.vertices.length - 1]
 }
 

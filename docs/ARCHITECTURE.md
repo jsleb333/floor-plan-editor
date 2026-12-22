@@ -418,12 +418,14 @@ move a device (`updateDevice`, or `updateWall` with its constraint step) also
 rewrites the control points of every wire whose endpoint moved, by the
 similarity transform taking the old endpoint pair to the new one (spec W3,
 `followEndpoints` in `utils/geometry/wires.ts`), in the same undo step. The
-caller passes one `WireBaselines` map per transaction so that each wire
-reshapes from its shape at the transaction's start, which makes a drag
-path-independent; `applyBatch` uses one map for its whole batch. `adoptRelations`
-records the joints a gesture's final geometry implies. The store wraps a
-compound edit in a single transaction and calls `adoptRelations` when the
-transaction commits.
+caller opens one `EditGesture` (`beginGesture`) per transaction and passes it to
+every command: it holds the document at the transaction's start and each wire's
+shape then, which makes a drag path-independent; `applyBatch` uses one for its
+whole batch. When the transaction closes, `settleRelations` drops the joints the
+gesture's own wall edits pulled apart and records those its final geometry
+implies ([WALL_NETWORK.md](WALL_NETWORK.md#10a-breaking-a-relation)). The store
+wraps a compound edit in a single transaction and calls `settleRelations` when
+the transaction commits.
 
 Two commands have no primitive reading at all: `splitWall` and `joinWalls`
 (spec S3). `engine/wallSplitJoin.ts` plans each one — `planSplitWall` /
