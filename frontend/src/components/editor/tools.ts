@@ -120,7 +120,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     shortcut: 'm',
     icon: Ruler,
     enabled: true,
-    modes: ['structure', 'inspector'],
+    modes: ['structure', 'electrical', 'inspector'],
   },
   {
     id: 'calibrate',

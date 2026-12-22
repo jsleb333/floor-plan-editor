@@ -31,7 +31,7 @@ describe('toolsForMode', () => {
       'measure',
       'calibrate',
     ])
-    expect(ids('electrical')).toEqual(['select', 'label', 'device', 'wire'])
+    expect(ids('electrical')).toEqual(['select', 'label', 'device', 'wire', 'measure'])
     expect(ids('inspector')).toEqual(['select', 'label', 'dimension', 'measure'])
   })
 
