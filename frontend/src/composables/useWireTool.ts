@@ -12,6 +12,12 @@ export interface UseWireToolOptions {
   circuits: Ref<readonly Circuit[]>
   /** Current devices — the only things a wire connects (spec W1). */
   devices: Ref<readonly Device[]>
+  /**
+   * The devices drawn on the canvas, when some are hidden (spec C6/E7): only
+   * these can be clicked. A chain still goes on from a device its new wire hid.
+   * All of `devices` when omitted.
+   */
+  pickableDevices?: Ref<readonly Device[]>
   /** Current walls, to resolve attached-device world centres. */
   walls: Ref<readonly Wall[]>
   /** Receives each placed wire; the caller dispatches the store command. */
@@ -73,6 +79,7 @@ export interface UseWireToolReturn {
  */
 export function useWireTool(options: UseWireToolOptions): UseWireToolReturn {
   const { activeCircuitId, circuits, devices, walls, commit, onRequireCircuit } = options
+  const pickableDevices = options.pickableDevices ?? devices
   const deviceGlyphScale = options.deviceGlyphScale ?? ref(1)
 
   const sourceId = ref<string | null>(null)
@@ -89,7 +96,7 @@ export function useWireTool(options: UseWireToolOptions): UseWireToolReturn {
   }
 
   function deviceAtPoint(point: Point): Device | null {
-    return hitDevice(point, devices.value, walls.value, deviceGlyphScale.value)
+    return hitDevice(point, pickableDevices.value, walls.value, deviceGlyphScale.value)
   }
 
   function refusalOf(targetId: string): string | null {

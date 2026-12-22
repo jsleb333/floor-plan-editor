@@ -343,6 +343,11 @@ Isolation dimming is orthogonal — it only lowers opacity, so a dimmed device
 keeps its colour. `stores/layers.ts` can hide a circuit's devices independently
 of its wires (C6): a device drops out once EVERY circuit it belongs to is
 device-hidden, while devices on no circuit and the sources always render.
+`useDeviceVisibility.ts` combines that rule with the layer toggle into
+`drawnDevices`, the only devices the tools hit-test, so none picks a device the
+user can't see. `EditorPage` drops circuit-hidden devices from the selection
+after an edit completes, not at each of its commands, since a compound edit or an
+undo can hide one only between two steps.
 
 Control-link arcs (REQUIREMENTS D6) show for selected devices and for the one
 under the cursor. The layers take no pointer events, so `useControlLinkHover.ts`

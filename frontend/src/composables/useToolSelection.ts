@@ -34,7 +34,7 @@ export interface UseToolSelectionOptions {
   labels: Ref<readonly Label[]>
   /** Current dimension annotations of the document (reactive to every mutation). */
   dimensions: Ref<readonly Dimension[]>
-  /** Current electrical devices of the document (reactive to every mutation). */
+  /** The electrical devices drawn on the canvas; leave hidden ones out (spec C6). */
   devices: Ref<readonly Device[]>
   /** Current screen pixels per world inch, for pixel-based hit tolerances. */
   pixelsPerInch: Ref<number>

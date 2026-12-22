@@ -9,12 +9,14 @@ import { useEditorStore } from '@/stores/editor'
 import { useLayersStore } from '@/stores/layers'
 import type { Wall } from '@/types/plan'
 import {
+  makeCircuit,
   makeDevice,
   makeDimension,
   makeDocument,
   makeOpening,
   makePlan,
   makeWall,
+  makeWire,
 } from '../helpers/planFactory'
 
 vi.mock('@/persistence/plans')
@@ -196,4 +198,30 @@ describe('EditorPage clamped attachments (spec §4.2)', () => {
       wrapper.unmount()
     },
   )
+
+  it('neither selects nor keeps a device hidden with its circuit (spec C6)', async () => {
+    const { wrapper, store, layers, resizeWall, rows } = await mountEditor()
+    await resizeWall(60)
+    store.mutate({
+      type: 'addDevice',
+      device: makeDevice({
+        id: 'panel',
+        type: 'panel',
+        attachment: null,
+        position: { x: 0, y: 90 },
+      }),
+    })
+    store.mutate({ type: 'addCircuit', circuit: makeCircuit() })
+    store.mutate({ type: 'addWire', wire: makeWire() })
+    await flushPromises()
+    expect(rows()[1].get('button').attributes('disabled')).toBeUndefined()
+
+    layers.setCircuitAxisVisible('circuit-1', 'devices', false)
+    await flushPromises()
+
+    for (const button of rows()[1].findAll('button')) {
+      expect(button.attributes('disabled')).toBeDefined()
+    }
+    wrapper.unmount()
+  })
 })

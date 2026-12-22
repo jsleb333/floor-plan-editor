@@ -114,8 +114,9 @@ Consequences, by design:
   tells apart an opening wider than its whole segment, which fits nowhere on
   it. From an entry the user can select the element, or **keep it here**, which
   stores the clamped position as one undo step. The status bar counts the
-  entries and opens the list (§6.1); an entry of a hidden or locked layer is
-  listed but can be neither selected nor kept (E7).
+  entries and opens the list (§6.1); an entry of a hidden or locked layer, or a
+  device hidden with its circuits (C6), is listed but can be neither selected
+  nor kept (E7).
 - Baseboard heaters are attachments with a `length` along the wall; the
   pictogram stretches with it.
 
@@ -587,7 +588,13 @@ floor to the storey below. They carry no load on this plan — their load overri
   toggle to flip both). This reduces clutter, matching how one reads the paper
   plan one colour at a time. A device only disappears once every circuit it
   belongs to has its devices hidden; devices on no circuit, and the sources,
-  always stay visible. Circuits default to fully visible.
+  always stay visible. Circuits default to fully visible. A device hidden this
+  way acts as one of a hidden layer (E7): it cannot be selected, dragged or
+  nudged, and it leaves the selection when it disappears, whether by the toggle
+  or because an edit to its wires left it only on such circuits. No tool can
+  pick it: the Device tool places over it, and it is neither a wire end nor a
+  control-link target. A wire chain does go on from a device that its new wire
+  just hid.
 
 ### 5.6 Wires
 
@@ -671,9 +678,11 @@ floor to the storey below. They carry no load on this plan — their load overri
   of a hidden or locked layer are not clicked, band-selected, nudged, dragged
   or deleted, and drop out of the current selection. A lock also refuses the
   placement tools that write to the layer (the tape measure for guides) while
-  its elements stay visible and snappable. Locking devices covers wires, whose
-  visibility stays per circuit (C6). Whole-plan visibility and locks last for
-  the session; the underlay's are stored in the document.
+  its elements stay visible and snappable. Hiding a layer leaves its tools
+  armed, but a hidden device is no wire end and no control-link target.
+  Locking devices covers wires, whose visibility stays per circuit (C6).
+  Whole-plan visibility and locks last for the session; the underlay's are
+  stored in the document.
 - **E8 Tool ergonomics — preview, options, place-then-tweak** — Every
   placement tool honours the same contract:
   - **Ghost preview**: a faithful preview of exactly what a click would

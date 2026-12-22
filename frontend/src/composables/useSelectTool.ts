@@ -146,6 +146,11 @@ export interface UseSelectToolOptions {
   dimensions: Ref<readonly Dimension[]>
   /** Current electrical devices of the document (reactive to every mutation). */
   devices: Ref<readonly Device[]>
+  /**
+   * The devices drawn on the canvas, when some are hidden (spec C6/E7): only
+   * these are clicked, band-selected and nudged. All of `devices` when omitted.
+   */
+  pickableDevices?: Ref<readonly Device[]>
   /** Current wires of the document (reactive to every mutation). */
   wires: Ref<readonly Wire[]>
   /** Whether a circuit's wires are visible; hidden wires are not hit-testable (spec C6). */
@@ -512,6 +517,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     snapSettings,
   } = options
   const isKindEditable = options.isKindEditable ?? (() => true)
+  const pickableDevices = options.pickableDevices ?? devices
   const deviceGlyphScale = options.deviceGlyphScale ?? ref(1)
   const guideLines = options.guideLines ?? shallowRef(NO_GUIDE_LINES)
   const network = options.network
@@ -790,7 +796,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     const label = isKindEditable('label') ? labelAtPoint(point, labels.value) : null
     if (label) return { kind: 'label', id: label.id }
     const device = isKindEditable('device')
-      ? deviceAtPoint(point, devices.value, walls.value, deviceGlyphScale.value)
+      ? deviceAtPoint(point, pickableDevices.value, walls.value, deviceGlyphScale.value)
       : null
     if (device) return { kind: 'device', id: device.id }
     const wire = wireAtPoint(point)
@@ -1709,7 +1715,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       ...stairs.value.map((stair): ElementRef => ({ kind: 'stairs', id: stair.id })),
       ...labels.value.map((label): ElementRef => ({ kind: 'label', id: label.id })),
       ...dimensions.value.map((dim): ElementRef => ({ kind: 'dimension', id: dim.id })),
-      ...devices.value.map((device): ElementRef => ({ kind: 'device', id: device.id })),
+      ...pickableDevices.value.map((device): ElementRef => ({ kind: 'device', id: device.id })),
       ...wires.value
         .filter((wire) => isCircuitWiresVisible(wire.circuit_id))
         .map((wire): ElementRef => ({ kind: 'wire', id: wire.id })),
@@ -1943,7 +1949,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
         isKindEditable('dimension') && store.isSelected({ kind: 'dimension', id: dimension.id }),
     )
     // Only positioned devices nudge; attached ones are parametric to their wall.
-    const selectedDevices = devices.value.filter(
+    const selectedDevices = pickableDevices.value.filter(
       (device) =>
         device.position &&
         isKindEditable('device') &&

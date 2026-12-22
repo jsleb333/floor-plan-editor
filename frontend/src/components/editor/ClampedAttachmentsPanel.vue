@@ -2,6 +2,8 @@
 import { FoldHorizontal } from 'lucide-vue-next'
 import { computed } from 'vue'
 
+import { useCircuitValidation } from '@/composables/useCircuitValidation'
+import { useDeviceVisibility } from '@/composables/useDeviceVisibility'
 import { useDisplayPrecision } from '@/composables/useDisplayPrecision'
 import { catalogEntry } from '@/devices/catalog'
 import { planAcceptClamp } from '@/engine/clampedAttachments'
@@ -17,7 +19,7 @@ interface ClampedRow {
   name: string
   place: string
   explanation: string
-  /** Whether its layer is shown and unlocked; it is listed but inert otherwise (spec E7). */
+  /** Whether it is shown and its layer unlocked; it is listed but inert otherwise (spec C6/E7). */
   editable: boolean
 }
 
@@ -29,6 +31,7 @@ const emit = defineEmits<{
 const editorStore = useEditorStore()
 const layersStore = useLayersStore()
 const precisionIn = useDisplayPrecision()
+const { circuitHiddenDeviceIds } = useDeviceVisibility(useCircuitValidation().validation)
 
 const rows = computed<ClampedRow[]>(() =>
   editorStore.clampedAttachments.map((clamped) => ({
@@ -37,9 +40,14 @@ const rows = computed<ClampedRow[]>(() =>
     name: nameOf(clamped.target),
     place: placeOf(clamped),
     explanation: explain(clamped),
-    editable: layersStore.isElementKindEditable(clamped.target.kind),
+    editable: isEditable(clamped.target),
   })),
 )
+
+function isEditable({ kind, id }: ClampedTarget): boolean {
+  if (!layersStore.isElementKindEditable(kind)) return false
+  return kind !== 'device' || !circuitHiddenDeviceIds.value.has(id)
+}
 
 function openingOf(target: ClampedTarget): Opening | undefined {
   return editorStore.document?.openings.find((opening) => opening.id === target.id)
@@ -107,7 +115,7 @@ function keep({ clamped, editable }: ClampedRow): void {
           type="button"
           class="hover:bg-canvas min-w-0 flex-1 rounded px-1.5 py-1 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40"
           :disabled="!row.editable"
-          :title="row.editable ? 'Select and show it' : 'Its layer is hidden or locked'"
+          :title="row.editable ? 'Select and show it' : 'It is hidden or its layer is locked'"
           @click="locate(row)"
         >
           <span class="text-ink block truncate font-medium">{{ row.name }}</span>

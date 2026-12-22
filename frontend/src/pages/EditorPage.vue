@@ -47,6 +47,7 @@ import { useCalibrateTool } from '@/composables/useCalibrateTool'
 import { useCircuitValidation } from '@/composables/useCircuitValidation'
 import { useControlLinkHover } from '@/composables/useControlLinkHover'
 import { useDeviceTool } from '@/composables/useDeviceTool'
+import { useDeviceVisibility } from '@/composables/useDeviceVisibility'
 import type { DeviceDraft } from '@/composables/useDeviceTool'
 import { useDimensionTool } from '@/composables/useDimensionTool'
 import { useOpeningTool } from '@/composables/useOpeningTool'
@@ -95,7 +96,6 @@ import type {
   Wall,
   Wire,
 } from '@/types/plan'
-import { circuitsByDevice, isDeviceHiddenByCircuits } from '@/utils/circuitMembership'
 import { controlLinkKind } from '@/utils/circuits'
 import { deviceScreenScale, deviceWorldPlacement } from '@/utils/geometry'
 import type { GuideLine } from '@/utils/geometry'
@@ -332,13 +332,11 @@ const isolationHighlightIds = computed<ReadonlySet<string> | null>(() => {
 })
 
 /**
- * Every device's circuits in document order (spec C2/C6), computed once here
- * and passed to the devices layer — it shares this page's single validation
- * pass instead of running a second BFS of its own.
+ * Membership is computed once here and passed to the devices layer, which so
+ * shares this page's single validation pass. Every tool that picks a device
+ * picks among the drawn ones, so a click never lands on one the user can't see.
  */
-const circuitMembership = computed<ReadonlyMap<string, readonly Circuit[]>>(() =>
-  circuitsByDevice(validation.value, documentCircuits.value),
-)
+const { circuitMembership, circuitHiddenDeviceIds, drawnDevices } = useDeviceVisibility(validation)
 
 const { gridSizeIn } = storeToRefs(usePreferencesStore())
 const snapSettings = { ...useSnapSettings(), gridSizeIn }
@@ -386,6 +384,7 @@ const selectTool = useSelectTool({
   labels: documentLabels,
   dimensions: documentDimensions,
   devices: documentDevices,
+  pickableDevices: drawnDevices,
   wires: documentWires,
   isCircuitWiresVisible: (circuitId) => layersStore.isCircuitAxisVisible(circuitId, 'wires'),
   isKindEditable: layersStore.isElementKindEditable,
@@ -457,16 +456,6 @@ const joinOffer = computed<
 })
 const { preview: selectPreview, inputBuffer: selectInputBuffer } = selectTool
 
-/** The devices the canvas shows: none with their layer hidden (E7), nor those hidden by circuit (C6). */
-const drawnDevices = computed<readonly Device[]>(() => {
-  if (!layersStore.devicesVisible) return []
-  return documentDevices.value.filter(
-    (device) =>
-      !isDeviceHiddenByCircuits(device, circuitMembership.value, (circuitId) =>
-        layersStore.isCircuitAxisVisible(circuitId, 'devices'),
-      ),
-  )
-})
 /**
  * Hovering shows a device's control links (spec D6) where a click would select
  * it. A drag or a band only passes over devices, and an armed wall split takes
@@ -496,7 +485,7 @@ const toolSelection = useToolSelection({
   stairs: documentStairs,
   labels: documentLabels,
   dimensions: documentDimensions,
-  devices: documentDevices,
+  devices: drawnDevices,
   pixelsPerInch,
   deviceGlyphScale,
   isKindEditable: layersStore.isElementKindEditable,
@@ -509,6 +498,7 @@ const wireTool = useWireTool({
   }),
   circuits: documentCircuits,
   devices: documentDevices,
+  pickableDevices: drawnDevices,
   walls: documentWalls,
   commit: (wire) => editorStore.mutate({ type: 'addWire', wire }),
   onRequireCircuit: () =>
@@ -877,7 +867,7 @@ function pickControlLinkTarget(point: Point): void {
   if (!switchId) return
   const target = deviceAtPoint(
     point,
-    documentDevices.value,
+    drawnDevices.value,
     documentWalls.value,
     deviceGlyphScale.value,
   )
@@ -1461,6 +1451,19 @@ watch(
   },
   { flush: 'sync' },
 )
+
+// A device hidden with its circuits (spec C6) goes the same way. Its circuits
+// come from its wires, so an edit or an undo can hide it too, and one made of
+// several commands can hide it only between two of them: this watcher is not
+// sync, so that it sees the finished edit.
+watch([() => editorStore.selection, circuitHiddenDeviceIds], ([selection, hidden]) => {
+  const kept = [...selection.values()].filter(
+    (entry) => entry.kind !== 'device' || !hidden.has(entry.id),
+  )
+  if (kept.length !== selection.size) editorStore.select(kept, 'replace')
+  const armedSwitchId = armedControlLinkSwitchId.value
+  if (armedSwitchId !== null && hidden.has(armedSwitchId)) armedControlLinkSwitchId.value = null
+})
 
 // The menu does not come back with the next active segment once its own is gone.
 watch(segmentMenu, (menu) => {
