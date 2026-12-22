@@ -751,3 +751,99 @@ describe('useSnapping on a closed loop (S3a/S9)', () => {
     expect(closing.marker).toBe(east.marker)
   })
 })
+
+describe('useSnapping face corners at a bend (S3a)', () => {
+  /** East then south, 12" thick: outer corner at (206, -6), inner at (194, 6). */
+  const BEND = makeWall({
+    id: 'bend',
+    thickness_in: 12,
+    vertices: [
+      { x: 0, y: 0 },
+      { x: 200, y: 0 },
+      { x: 200, y: 150 },
+    ],
+  })
+  const FREE = { grid: false, angle: false, surfaces: true }
+
+  it.each([
+    ['inner', { x: 191, y: 8 }, { x: 194, y: 6 }, 'right'],
+    ['outer', { x: 208, y: -8 }, { x: 206, y: -6 }, 'left'],
+  ] as const)(
+    'lands exactly on the %s corner, with the corner marker',
+    (_name, cursor, point, side) => {
+      const result = makeSnapping([BEND], FREE).resolve(cursor, null, false)
+
+      expect(result.point.x).toBeCloseTo(point.x)
+      expect(result.point.y).toBeCloseTo(point.y)
+      expect(result.marker).toBe('surface')
+      expect(result.target).toEqual({
+        kind: 'surface-corner',
+        wallId: 'bend',
+        side,
+        segments: [0, 1],
+      })
+    },
+  )
+
+  it('covers a closed wall at its first vertex too', () => {
+    const room = makeWall({
+      id: 'room',
+      thickness_in: 12,
+      closed: true,
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 200, y: 0 },
+        { x: 200, y: 150 },
+        { x: 0, y: 150 },
+      ],
+    })
+    const result = makeSnapping([room], FREE).resolve({ x: 9, y: 8 }, null, false)
+
+    expect(result.point.x).toBeCloseTo(6)
+    expect(result.point.y).toBeCloseTo(6)
+    expect(result.target).toMatchObject({ kind: 'surface-corner', segments: [3, 0] })
+  })
+
+  it('competes by distance with the spine vertex between the two corners', () => {
+    const snapping = makeSnapping([BEND], FREE)
+
+    expect(snapping.resolve({ x: 199, y: 1 }, null, false).point).toEqual({ x: 200, y: 0 })
+    expect(snapping.resolve({ x: 196, y: 4 }, null, false).target?.kind).toBe('surface-corner')
+  })
+
+  it('names the corner when a face lies on the reference line and the two coincide', () => {
+    const sided = { ...BEND, reference: 'right' as const }
+    const result = makeSnapping([sided], FREE).resolve({ x: 199, y: 1 }, null, false)
+
+    expect(result.point).toEqual({ x: 200, y: 0 })
+    expect(result.target).toMatchObject({ kind: 'surface-corner', side: 'right' })
+  })
+
+  it('leaves a vertex on a straight run to the surface snap', () => {
+    const straight = {
+      ...BEND,
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 80, y: 0 },
+        { x: 200, y: 0 },
+      ],
+    }
+    const result = makeSnapping([straight], { ...FREE, pixelsPerInch: 4 }).resolve(
+      { x: 81, y: 7 },
+      null,
+      false,
+    )
+
+    expect(result.point).toEqual({ x: 81, y: 6 })
+    expect(result.target?.kind).toBe('surface')
+  })
+
+  it('wins over the angle constraint while drawing, as a wall end does', () => {
+    const snapping = makeSnapping([BEND], { grid: false, surfaces: true })
+    const result = snapping.resolve({ x: 192, y: 8 }, chain([190, 100], [190, 100], 1), false)
+
+    expect(result.point.x).toBeCloseTo(194)
+    expect(result.point.y).toBeCloseTo(6)
+    expect(result.guide).toBeNull()
+  })
+})

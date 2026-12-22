@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { ref } from 'vue'
 import type { Ref } from 'vue'
 
+import { executeCommand } from '@/engine/planEngine'
 import { useSnapping } from '@/composables/useSnapping'
 import { useWallTool } from '@/composables/useWallTool'
 import type { UseWallToolReturn } from '@/composables/useWallTool'
-import type { Joint, Wall } from '@/types/plan'
-import { resolveWallNetwork } from '@/utils/geometry'
+import type { Joint, Point, Wall } from '@/types/plan'
+import { resolveWallNetwork, violations } from '@/utils/geometry'
 import type { GuideLine } from '@/utils/geometry'
-import { makeWall } from '../helpers/planFactory'
+import { makeDocument, makeWall } from '../helpers/planFactory'
 
 interface Harness {
   tool: UseWallToolReturn
@@ -919,5 +920,106 @@ describe('useWallTool placement by offset (spec S2a)', () => {
 
     expect(tool.preview.value?.chips).toEqual([])
     expect(tool.handleKey('1')).toBe(false)
+  })
+})
+
+describe('useWallTool at a face corner of a bend (spec S3a)', () => {
+  /** East then south, 12" thick: outer corner at (206, -6), inner at (194, 6). */
+  const bend = (thicknessIn: number, dx = 0, dy = 0): Wall =>
+    makeWall({
+      id: 'bend',
+      thickness_in: thicknessIn,
+      vertices: [
+        { x: dx, y: dy },
+        { x: 200 + dx, y: dy },
+        { x: 200 + dx, y: 150 + dy },
+      ],
+    })
+
+  /** Starts at `from`, runs to `to`, and returns what was committed. */
+  function draw(from: Point, to: Point): { wall: Wall; joints: Joint[] } {
+    const { tool, committed, committedJoints } = makeTool({
+      walls: [bend(12)],
+      surfaces: true,
+      grid: false,
+    })
+    tool.onClick(from)
+    tool.onClick(to)
+    tool.handleKey('Enter')
+    return { wall: committed[0], joints: committedJoints[0] }
+  }
+
+  /** The drawn wall's start after the host wall is replaced by `host`. */
+  function startAfter(drawn: { wall: Wall; joints: Joint[] }, host: Wall): Point | undefined {
+    const document = makeDocument({ walls: [bend(12), drawn.wall], joints: drawn.joints })
+    const result = executeCommand(document, { type: 'updateWall', wallId: 'bend', wall: host })
+    return result.document.walls.find((wall) => wall.id === drawn.wall.id)?.vertices[0]
+  }
+
+  it.each([
+    ['outer corner, drawn north', { x: 208, y: -8 }, { x: 206, y: -100 }, { x: 206, y: -6 }, 0],
+    ['outer corner, drawn east', { x: 208, y: -8 }, { x: 320, y: -6 }, { x: 206, y: -6 }, 1],
+    ['inner corner, drawn south', { x: 191, y: 8 }, { x: 194, y: 100 }, { x: 194, y: 6 }, 0],
+    ['inner corner, drawn west', { x: 191, y: 8 }, { x: 50, y: 6 }, { x: 194, y: 6 }, 1],
+  ] as const)('records a T on the segment it butts against: %s', (_name, from, to, at, segment) => {
+    const { wall, joints } = draw(from, to)
+
+    expect(wall.vertices[0].x).toBeCloseTo(at.x)
+    expect(wall.vertices[0].y).toBeCloseTo(at.y)
+    expect(joints).toEqual([
+      {
+        id: expect.any(String),
+        kind: 'tee',
+        end: { wall_id: wall.id, end: 'start' },
+        host: { wall_id: 'bend', segment_index: segment },
+      },
+    ])
+    expect(violations([bend(12), wall], joints)).toEqual([])
+  })
+
+  it('ends the chain on the corner and records the T at that end', () => {
+    const { tool, committed, committedJoints } = makeTool({
+      walls: [bend(12)],
+      surfaces: true,
+      grid: false,
+    })
+    tool.onClick({ x: 194, y: 100 })
+    tool.onClick({ x: 192, y: 8 })
+
+    expect(committed).toHaveLength(1)
+    expect(committed[0].vertices[1].x).toBeCloseTo(194)
+    expect(committed[0].vertices[1].y).toBeCloseTo(6)
+    expect(committedJoints[0].at(-1)).toMatchObject({
+      kind: 'tee',
+      end: { end: 'end' },
+      host: { wall_id: 'bend', segment_index: 0 },
+    })
+  })
+
+  it('stays a free point when the wall runs back through the body', () => {
+    const { wall, joints } = draw({ x: 191, y: 8 }, { x: 294, y: -94 })
+
+    expect(wall.vertices[0].x).toBeCloseTo(194)
+    expect(wall.vertices[0].y).toBeCloseTo(6)
+    expect(joints).toEqual([])
+  })
+
+  it('follows the surface it stands on when the host moves across it or thickens', () => {
+    const drawn = draw({ x: 191, y: 8 }, { x: 194, y: 100 })
+
+    const moved = startAfter(drawn, bend(12, 0, 10))
+    expect(moved?.x).toBeCloseTo(194)
+    expect(moved?.y).toBeCloseTo(16)
+
+    const thicker = startAfter(drawn, bend(16))
+    expect(thicker?.x).toBeCloseTo(194)
+    expect(thicker?.y).toBeCloseTo(8)
+  })
+
+  it('keeps its place along that surface when the host slides lengthwise', () => {
+    const slid = startAfter(draw({ x: 191, y: 8 }, { x: 194, y: 100 }), bend(12, 10, 0))
+
+    expect(slid?.x).toBeCloseTo(194)
+    expect(slid?.y).toBeCloseTo(6)
   })
 })

@@ -89,6 +89,12 @@ export type SnapTarget =
   | { kind: 'wall-end'; wallId: string; end: WallEnd }
   /** The terminus of a surface, at a free end: a new wall may continue it flush. */
   | { kind: 'surface-end'; wallId: string; side: WallSide; end: WallEnd; segmentIndex: number }
+  /**
+   * A corner a surface makes at a bend of its own wall. `segments` are the ones
+   * whose surface meets there (one for each end of a bevel); a new wall butts
+   * against whichever it faces, which only its direction can tell.
+   */
+  | { kind: 'surface-corner'; wallId: string; side: WallSide; segments: readonly number[] }
   /** A point along a surface, away from its ends: a new wall butts against it. */
   | { kind: 'surface'; wallId: string; side: WallSide; segmentIndex: number }
 
@@ -184,7 +190,7 @@ export interface UseSnappingReturn {
   /**
    * Resolves the snapped point for a raw world cursor (priority per specs
    * S3a/S9/S1e/E6): chain-start close, then the POINT tier — wall endpoint,
-   * surface end, segment midpoint and guide crossings (guide×guide and
+   * surface end, surface corner at a bend, segment midpoint and guide crossings (guide×guide and
    * guide×surface, spec S9), nearest wins — then the LINE tier: a guide line
    * first (the user placed it deliberately), then a wall surface, then a
    * projection onto a reference line; all line hits are constrained to the
@@ -393,6 +399,7 @@ export function useSnapping(options: UseSnappingOptions): UseSnappingReturn {
   ): SnapResult | null {
     let endpoint: WallSnapCandidate | null = null
     let surfaceEnd: WallSnapCandidate | null = null
+    let surfaceCorner: WallSnapCandidate | null = null
     let midpoint: WallSnapCandidate | null = null
     let guideCrossing: WallSnapCandidate | null = null
     let guideHit: WallSnapCandidate | null = null
@@ -486,6 +493,23 @@ export function useSnapping(options: UseSnappingOptions): UseSnappingReturn {
     for (const resolved of network?.value.walls.values() ?? []) {
       const host = walls.value.find((wall) => wall.id === resolved.wallId)
       if (!host) continue
+
+      for (const corner of resolved.corners) {
+        const d = distance(cursor, corner.point)
+        if (d > threshold || !closer(surfaceCorner, d)) continue
+        surfaceCorner = {
+          point: { ...corner.point },
+          distance: d,
+          attachment: null,
+          target: {
+            kind: 'surface-corner',
+            wallId: resolved.wallId,
+            side: corner.side,
+            segments: corner.segments,
+          },
+        }
+      }
+
       const spine = host.closed ? [...host.vertices, host.vertices[0]] : host.vertices
       const lastSegment = Math.max(spine.length - 2, 0)
 
@@ -570,16 +594,29 @@ export function useSnapping(options: UseSnappingOptions): UseSnappingReturn {
       }
     }
 
+    // A face drawn on the reference line puts its corner on the bend's vertex.
+    // Same point, but only the corner says what a new wall can attach to.
+    if (
+      endpoint?.target === null &&
+      surfaceCorner &&
+      distance(endpoint.point, surfaceCorner.point) <= EPSILON
+    ) {
+      endpoint = null
+    }
+
     // Point targets beat line targets outright (spec S3a). Among the points the
     // NEAREST wins rather than a fixed order: on a 12" wall the visible corner
     // and the spine end are 6" apart, and a fixed order would make whichever
     // lost unreachable — the same defect as snapping only to spines.
     const winner =
-      nearest([endpoint, surfaceEnd, midpoint, guideCrossing]) ?? guideHit ?? surface ?? projection
+      nearest([endpoint, surfaceEnd, surfaceCorner, midpoint, guideCrossing]) ??
+      guideHit ??
+      surface ??
+      projection
     if (!winner) return null
     return {
       point: winner.point,
-      marker: markerFor(winner, { endpoint, surfaceEnd, midpoint }),
+      marker: markerFor(winner, { endpoint, surfaceEnd, surfaceCorner, midpoint }),
       guide: winner === guideHit || winner === surface || winner === projection ? ray : null,
       alignGuide: null,
       alignmentGuides: NO_ALIGNMENT_GUIDES,
@@ -635,6 +672,7 @@ function markerFor(
   points: {
     endpoint: WallSnapCandidate | null
     surfaceEnd: WallSnapCandidate | null
+    surfaceCorner: WallSnapCandidate | null
     midpoint: WallSnapCandidate | null
   },
 ): SnapMarkerKind {
@@ -642,7 +680,7 @@ function markerFor(
   // on a guide line and a crossing — read as one marker (spec S9).
   if (winner.guideId !== undefined) return 'guide'
   if (winner === points.endpoint) return 'endpoint'
-  if (winner === points.surfaceEnd) return 'surface'
+  if (winner === points.surfaceEnd || winner === points.surfaceCorner) return 'surface'
   if (winner === points.midpoint) return 'midpoint'
   return 'projection'
 }

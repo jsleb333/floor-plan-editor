@@ -8,6 +8,7 @@ import {
   add,
   alignedClose,
   autoSquareClose,
+  cornerHostSegment,
   cornerJointId,
   cross,
   distance,
@@ -542,6 +543,23 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
     return points
   }
 
+  /**
+   * A captured bend corner as the surface the new wall butts against there, now
+   * that its direction is known; `null` when it faces neither, which leaves the
+   * end a free point. Every other target passes through.
+   */
+  function settledTarget(
+    target: SnapTarget | null,
+    captured: Point,
+    neighbour: Point,
+  ): SnapTarget | null {
+    if (target?.kind !== 'surface-corner') return target
+    const { wallId, side } = target
+    const host = walls.value.find((wall) => wall.id === wallId)
+    const segmentIndex = host ? cornerHostSegment(host, target, sub(neighbour, captured)) : null
+    return segmentIndex === null ? null : { kind: 'surface', wallId, side, segmentIndex }
+  }
+
   /** The flush placement for one captured end, given the neighbour it runs toward. */
   function flushAt(
     target: SnapTarget | null,
@@ -560,7 +578,7 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
     const startJoint = jointFor(
       id,
       'start',
-      startTarget,
+      settledTarget(startTarget, aligned[0], aligned[1]),
       startAttachment,
       wallVertices.length >= 2 ? flushAt(startTarget, wallVertices[0], wallVertices[1]) : null,
     )
@@ -570,7 +588,7 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
       const endJoint = jointFor(
         id,
         'end',
-        lastTarget,
+        settledTarget(lastTarget, aligned[last], aligned[last - 1]),
         lastAttachment,
         wallVertices.length >= 2
           ? flushAt(lastTarget, wallVertices[last], wallVertices[last - 1])
@@ -759,7 +777,8 @@ interface HostPlacement {
  *
  * A captured wall END makes a corner — the two spines meet, so their faces
  * mitre. A captured SURFACE makes a T, with the endpoint already sitting on the
- * surface rather than reaching to the host's spine. A captured surface TERMINUS
+ * surface rather than reaching to the host's spine; a corner at a bend arrives
+ * here already settled as one of the two surfaces. A captured surface TERMINUS
  * makes a shared surface, which is what lets a thinner wall continue a thicker
  * one as a single wall; that one needs `placement`, since which of the new
  * wall's surfaces is shared depends on the direction it runs. A spine
