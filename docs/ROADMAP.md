@@ -22,7 +22,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G8 | Per-plan device catalog defaults: edit default load per type, with "apply to existing" | §5.9 tier 2 | M | done | "Default device loads" in the Inspector overview; placed devices keep their load until the default is applied to them |
 | G9 | Duplicate by dragging with a modifier held | D3 | S | done | Ctrl (Cmd on macOS) + drag moves a copy; the original keeps its wires and links |
 | G10 | Control-link arcs show on hover, not only on selection | D6 | S | done | With the Select and Device tools, over devices that are drawn |
-| G11 | Exact-length typing on the canvas for a selected segment; a context menu with the segment padlock | S3b | M | todo | |
+| G11 | Exact-length typing on the canvas for a selected segment; a context menu with the segment padlock | S3b | M | done | Clicking a wall makes that segment active; type a length and press Enter. Right-click has lock/unlock segment, lock all, unlock all |
 | G12 | Attachments clamped by a shrunk segment are flagged in a validation list | §4.2 | M | todo | |
 | G13 | Mitred interior corners of a chain are snap targets | S3a | S | todo | |
 | G14 | Inspector progressive disclosure: rarely used fields behind a "More" expander | §6.2 | S | todo | |
@@ -67,6 +67,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-22 · **G11 done.** With the Select tool, a length typed after clicking a wall segment sets it exactly; refusals and blocking locks show the same way as from the Inspector. Right-clicking a wall opens the lock menu. A held Backspace no longer deletes the selection. Left over: untested in a browser (highlight, text placement, menu near window edges); lengths typed on walls joined to other walls have no test; the menu can't be opened from the keyboard.
 - 2026-12-21 · **G10 done.** Hovering a linked switch or target shows its control-link arcs, with the Select and Device tools and not during a drag. Left over: untested in a browser; frame rate not measured; where a label or opening lies over a device, hovering shows the device's arcs though a click picks the other element.
 - 2026-12-21 · **G9 done.** Ctrl/Cmd-dragging a device drags a copy, as one undo step; Esc, or dropping it back on the original, leaves nothing. In a group only free and ceiling devices are copied, since a plain group drag doesn't move wall-mounted ones either. Paste, duplicate and arrow nudges are now ignored during a drag. Left over: untested in a browser, Cmd on macOS included.
 - 2026-12-21 · **G8 done.** A plan's default load per device type can be changed or reset. Placed devices that followed the old default keep it as their own load, so circuit totals don't move; "Apply to existing" is offered per load now in use, with counts. Each action is one undo step, shared with the CLI. Left over: untested in a browser; a load kept this way can't be told apart from one typed by hand; a locked Devices layer doesn't disable the apply buttons; the creation card is unchanged (D11).
