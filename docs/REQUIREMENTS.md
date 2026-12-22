@@ -100,12 +100,16 @@ Consequences, by design:
 - Moving, stretching or exact-dimensioning a wall carries its decorations
   with it — no re-placement, ever.
 - Splitting a wall reassigns each attachment to whichever new segment contains
-  its position; joining walls gives it back its place on the merged one.
+  its position; joining walls gives it back its place on the merged one. One
+  drawn clamped (below) goes where it is drawn and stays clamped, as far from
+  its stored position as before.
 - Shrinking a segment below an attachment's position **clamps** the attachment
   to the segment end and flags it in a validation list — nothing is silently
   deleted or left floating. The clamp only affects what is drawn: the stored
   position is kept, so lengthening the segment brings the element back and
-  clears the entry, as does moving the element. The list covers openings,
+  clears the entry, as does moving the element. Changing an opening's width
+  keeps its stored position too, so an opening widened past the segment end is
+  listed, and narrowing it again brings it back. The list covers openings,
   wall-mounted devices and dimension ends anchored along a segment (S8), and
   tells apart an opening wider than its whole segment, which fits nowhere on
   it. From an entry the user can select the element, or **keep it here**, which

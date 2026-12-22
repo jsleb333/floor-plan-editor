@@ -70,6 +70,7 @@ function update(patch: Partial<Opening>): void {
   emit('update-opening', { ...props.opening, ...patch })
 }
 
+/** Leaves the stored position alone: the new width only changes how it clamps (spec §4.2). */
 function applyWidth(): void {
   if (widthDraft.value.trim() === '') {
     widthError.value = false
@@ -82,9 +83,7 @@ function applyWidth(): void {
   }
   widthError.value = false
   widthDraft.value = ''
-  const span = hostSpan.value
-  const t = span ? clampOpeningT(props.opening.t, parsed, span.lengthIn) : props.opening.t
-  update({ width_in: parsed, t })
+  update({ width_in: parsed })
 }
 
 /** Repositions the opening so its edge sits exactly `typed` from the segment end. */

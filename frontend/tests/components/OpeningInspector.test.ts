@@ -84,4 +84,33 @@ describe('OpeningInspector', () => {
 
     expect(wrapper.emitted('update-opening')?.[0]).toEqual([{ ...opening, width_in: 60, t: 60 }])
   })
+
+  it.each([
+    ['narrower', `2'`, 24],
+    ['wider', `4'`, 48],
+    ['wider than its segment', `12'`, 144],
+  ])(
+    'keeps where a clamped opening was placed when it is made %s (spec §4.2)',
+    async (_, typed, widthIn) => {
+      const opening = makeOpening({ t: 130 })
+      const wrapper = mountInspector(opening)
+      const input = wrapper.get('input[aria-label="Opening width in feet and inches"]')
+
+      await input.setValue(typed)
+      await input.trigger('keydown.enter')
+
+      expect(wrapper.emitted('update-opening')).toEqual([[{ ...opening, width_in: widthIn }]])
+    },
+  )
+
+  it('keeps where an opening was placed when widening it past the segment end clamps it', async () => {
+    const opening = makeOpening({ t: 100 })
+    const wrapper = mountInspector(opening)
+    const input = wrapper.get('input[aria-label="Opening width in feet and inches"]')
+
+    await input.setValue(`5'`)
+    await input.trigger('keydown.enter')
+
+    expect(wrapper.emitted('update-opening')).toEqual([[{ ...opening, width_in: 60 }]])
+  })
 })

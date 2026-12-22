@@ -612,9 +612,10 @@ so nothing is lost if the segment grows back (REQUIREMENTS §4.2).
 draws (`clampOpeningT`, `clampSegmentT`), ignoring differences under 1/16", and
 marks `does_not_fit` what has no valid position (an opening wider than its
 segment, a device on a segment with no length). `planAcceptClamp` builds the one
-update that stores the drawn position. A few edits store it on their own: a
-split re-addresses what sits on the segment it cuts, and changing a clamped
-opening's width re-clamps it.
+update that stores the drawn position. No other edit stores it for the user: a
+split, a join and a new opening width carry the stored position along, so what
+was clamped stays listed. A join that reverses a wall turns a `t` past the end of
+a segment into one before its start, below 0.
 
 The editor store memoizes the list as `clampedAttachments` on the identity of
 the four collections it reads rather than on `documentVersion`, which every pan
