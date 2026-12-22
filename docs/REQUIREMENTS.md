@@ -737,10 +737,10 @@ tiers, from global to local:
 **Tier 1 — App preferences** (stored in the browser, apply to all plans):
 display precision (1/8" default), grid size (3" default), default snap toggles,
 panel collapsed states (the creation card's Defaults, the home page's archived
-plans, the default device loads), last-used tool options. Display precision and
-grid size are edited in the Inspector overview's **App preferences** section
-(§6.1), below the settings of the open plan; the others are remembered where
-they are used.
+plans, the default device loads, the Inspector's "More"), last-used tool
+options. Display precision and grid size are edited in the Inspector overview's
+**App preferences** section (§6.1), below the settings of the open plan; the
+others are remembered where they are used.
 
 **Tier 2 — Plan settings** (stored in the plan document, so plans are
 self-contained): plan description, wall thickness presets (default list:
@@ -875,9 +875,13 @@ a later tuning pass, gated on the E5 frame budget and a
   affordances, reference-side previews and drag outcomes are visualized
   _before_ the click commits (E6). No surprises.
 - **Progressive disclosure** — common properties visible; rare ones (notes,
-  load overrides) behind a "More" expander in the Inspector. New-plan empty
-  state offers the two entry paths: "import a photo to trace" or "start
-  drawing walls".
+  load overrides) behind a "More" expander in the Inspector. While collapsed,
+  it names what is set inside ("Load 1000 W · notes"), so a value is never
+  hidden; like every collapsible section, it is left as the user last had it
+  (§5.9 tier 1), whichever element is selected. Only devices have such fields;
+  a baseboard's wattage presets and the load field of a multi-selection stay
+  visible. New-plan empty state offers the two entry paths: "import a photo to
+  trace" or "start drawing walls".
 - **Quiet feedback** — autosave state, misclosure reports, load warnings and
   clamped elements appear as unobtrusive indicators and badges, never interrupting dialogs.
 

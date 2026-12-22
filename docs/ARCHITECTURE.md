@@ -710,7 +710,7 @@ load and save.
 | `stores/editor.ts` | The open plan: document, history, selection, autosave, circuit session, clipboard; the memoized derived geometry (`wallNetwork`, `guideLines`, `resolvedDimensions`, `clampedAttachments`) |
 | `stores/plans.ts` | Home-page plan list (summaries, CRUD, thumbnail document cache, JSON import) |
 | `stores/layers.ts` | Session-only layer visibility and locks (visible and locked booleans for structure/devices/annotations/guides + the hidden-circuit id set per axis, wires and devices). `utils/planLayers.ts` maps element kinds and tools to these layers; a hidden or locked layer's elements leave the selection and are skipped by the select tool |
-| `stores/preferences.ts` | App-wide preferences (spec §5.9 tier 1): default display precision, grid size, which collapsible sections are open. One `localStorage` key each; a missing or unusable value reads as the default |
+| `stores/preferences.ts` | App-wide preferences (spec §5.9 tier 1): default display precision, grid size, which collapsible sections are open (the "More" of every element inspector, `InspectorMore.vue`, shares one state). One `localStorage` key each; a missing or unusable value reads as the default |
 | `stores/deviceMru.ts` | Most-recently-used device types for the picker (`localStorage`, capped at 6) |
 
 ## Testing
