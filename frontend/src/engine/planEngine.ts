@@ -9,16 +9,18 @@ import type { WallEditPlan } from '@/engine/wallSplitJoin'
 import type { Dimension, Guide, Joint, PlanDocument, Point, TeeJoint, Wall } from '@/types/plan'
 import {
   COINCIDENCE_TOLERANCE_IN,
+  EPSILON,
+  cross,
   deriveJoints,
-  endKey,
   followEndpoints,
-  projectPointOnSegment,
+  normalize,
   resolveDimension,
   resolveDimensionAnchor,
   resolveGuideLine,
   resolveWallNetwork,
   solveConstraints,
   standingParts,
+  sub,
   teeOverhangIn,
   violations,
   wallIdsOf,
@@ -531,42 +533,63 @@ function adoptInto(run: Run, touchedWallIds: readonly string[]): void {
   const touched = new Set(touchedWallIds)
   const known = new Set(run.document.joints.map((joint) => joint.id))
   const standing = standingTees(run.document)
+  const walls = wallsById(run.document)
+  const corners = run.document.joints.filter((joint) => joint.kind === 'corner').map(wallIdsOf)
   const added = deriveJoints(run.document.walls).filter(
     (joint) =>
       !known.has(joint.id) &&
       wallIdsOf(joint).some((id) => touched.has(id)) &&
-      !(joint.kind === 'tee' && standing.has(teePairKey(joint))),
+      !(
+        joint.kind === 'tee' &&
+        standing.some((recorded) => isOtherSideOfCorner(recorded, joint, walls, corners))
+      ),
   )
   if (added.length > 0) applyPrimitive(run, { type: 'addJoints', joints: added })
 }
 
 /**
- * The wall end and host wall of every recorded T that is still true: it holds,
- * and the end still stands within a host thickness of the recorded segment.
- *
- * Near a bend of the host an end is as close to one segment as to the other, so
- * the derivation may name the segment that was not recorded. Adopting that one
- * too would pull the end two ways at the next edit and tilt the wall.
+ * Every recorded T that is still true: it holds, and the end still stands within
+ * a host thickness of the recorded segment.
  */
-function standingTees(document: PlanDocument): Set<string> {
-  const walls = new Map(document.walls.map((wall) => [wall.id, wall]))
+function standingTees(document: PlanDocument): TeeJoint[] {
+  const walls = wallsById(document)
   const broken = new Set(violations(document.walls, document.joints))
-  const pairs = new Set<string>()
-  for (const joint of document.joints) {
-    if (joint.kind !== 'tee' || broken.has(joint.id)) continue
+  return document.joints.filter((joint): joint is TeeJoint => {
+    if (joint.kind !== 'tee' || broken.has(joint.id)) return false
     const host = walls.get(joint.host.wall_id)
-    const span = host && wallSegmentSpan(host, joint.host.segment_index)
-    const point = walls.get(joint.end.wall_id)?.vertices.at(joint.end.end === 'start' ? 0 : -1)
-    if (!host || !span || !point) continue
-    const along = projectPointOnSegment(point, span.a, span.b).tRaw * span.lengthIn
-    if (along < -host.thickness_in || along > span.lengthIn + host.thickness_in) continue
-    pairs.add(teePairKey(joint))
-  }
-  return pairs
+    const overhang = teeOverhangIn(joint, walls)
+    return host !== undefined && overhang !== null && overhang <= host.thickness_in
+  })
 }
 
-function teePairKey(joint: TeeJoint): string {
-  return `${endKey(joint.end.wall_id, joint.end.end)}>${joint.host.wall_id}`
+/**
+ * Whether a derived T only names the other side of the corner a recorded one
+ * already stands at: another segment of the same host, or a wall turning away
+ * where it meets the host.
+ *
+ * Near such a corner an end is as close to one side as to the other, so the
+ * derivation may name the one that was not recorded. Adopting that one too would
+ * pull the end two ways at the next edit and tilt the wall.
+ */
+function isOtherSideOfCorner(
+  recorded: TeeJoint,
+  derived: TeeJoint,
+  walls: ReadonlyMap<string, Wall>,
+  corners: readonly (readonly string[])[],
+): boolean {
+  if (recorded.end.wall_id !== derived.end.wall_id || recorded.end.end !== derived.end.end) {
+    return false
+  }
+  const [hostId, otherId] = [recorded.host.wall_id, derived.host.wall_id]
+  if (hostId === otherId) return true
+  if (!corners.some((ids) => ids.includes(hostId) && ids.includes(otherId))) return false
+  const directions = [recorded.host, derived.host].map(({ wall_id, segment_index }) => {
+    const wall = walls.get(wall_id)
+    const span = wall && wallSegmentSpan(wall, segment_index)
+    return span ? normalize(sub(span.b, span.a)) : null
+  })
+  const [a, b] = directions
+  return a != null && b != null && Math.abs(cross(a, b)) > EPSILON
 }
 
 /** Whether a guide's geometry is derived from the given wall (spec S9). */

@@ -320,10 +320,11 @@ follow their devices; only interior control points are absolute.
   landing on the terminus of a surface **continues that wall flush**, offsetting
   the new wall so its own surface carries on the captured one, so walls of
   unequal thickness read as one wall. The visible corners include both face
-  corners at every bend of a wall and at every vertex of a closed one; there
-  the new wall stands on whichever of the two surfaces it faces most squarely,
-  recorded as a T on that segment, or is left unattached when it faces neither.
-  The end then follows that surface, not the corner itself. Point targets outrank line targets, and
+  corners at every bend of a wall and at every vertex of a closed one; there, and
+  at the mitred corner between two separate walls, the new wall stands on
+  whichever of the two surfaces it faces most squarely, recorded as a T on that
+  segment, or is left unattached when it faces neither. The end then follows that
+  surface, not the corner itself. Point targets outrank line targets, and
   among the points the nearest wins — the visible corner and the spine end of a
   thick wall are half a thickness apart, and a fixed order would make whichever
   lost unreachable. Every relation is stored on the document and re-satisfied

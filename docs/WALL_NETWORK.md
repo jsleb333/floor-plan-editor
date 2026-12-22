@@ -112,6 +112,7 @@ spine they measure along is now honest.
 | `wallGraph.ts`       | Builds the incidence graph from `walls` + `joints`; queries (joints at a wall end, walls at a joint) |
 | `joinResolver.ts`    | One joint + its parties → the local face geometry. The case table below, and nothing else            |
 | `faceCorners.ts`     | The corners a wall's surfaces make at its own bends, and which segment a wall leaving one butts against |
+| `endCorners.ts`      | The same choice at the corner between separate walls (§6)                                            |
 | `networkGeometry.ts` | `resolveWallNetwork(walls, joints) → ResolvedNetwork`                                                |
 | `coincidence.ts`     | Derives joints from geometry (bootstrap / heal / migration)                                          |
 | `standingRelations.ts` | What the geometry still bears out of a joint once its walls have come apart (§10a)                 |
@@ -224,10 +225,18 @@ not say is that the end belongs at the CORNER: when the host slides along that
 surface, or thickens, the end keeps its place along it, like any other T. A wall
 facing neither surface (along one, or back through the body) records nothing.
 
+The mitred corner between **separate walls** works the same way: the T goes on the
+wall the new one faces most squarely, among those whose surface stops at that
+corner, on its segment ending there (`endCornerHost`). Nothing is continued flush
+there, since the surface turns instead of stopping: a wall leaving square to the
+mitre line used to be recorded flush, which was false from the start and set its
+end back from the corner. A free end, a straight run and an end butting against a
+body are not such corners and keep the flush rule alone.
+
 An end at an inner corner is equally near both segments, so the coincidence pass
 may name the other one. Adoption (`adoptRelations`) therefore skips a derived T
-when the end already has a T on that host that holds and that it still stands on;
-two would pull the end two ways and tilt the wall. An end at an OUTER corner is
+when the end already has a T, on that host or on a wall turning away at a corner
+with it, that holds and that it still stands on; two would pull the end two ways and tilt the wall. An end at an OUTER corner is
 past the extent of both segments, so re-deriving joints from geometry alone (§9)
 does not find that T.
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ref } from 'vue'
 import type { Ref } from 'vue'
 
-import { executeCommand } from '@/engine/planEngine'
+import { applyBatch, executeCommand } from '@/engine/planEngine'
 import { useSnapping } from '@/composables/useSnapping'
 import { useWallTool } from '@/composables/useWallTool'
 import type { UseWallToolReturn } from '@/composables/useWallTool'
@@ -21,6 +21,8 @@ interface Harness {
 
 interface HarnessOverrides {
   walls?: Wall[]
+  /** Relations between those walls, which decide the corners their surfaces make. */
+  joints?: Joint[]
   /** Supplies the resolved network, making the walls' surfaces snappable. */
   surfaces?: boolean
   grid?: boolean
@@ -36,7 +38,7 @@ interface HarnessOverrides {
 /** Wall tool over an in-memory snap engine (pixelsPerInch 1 → threshold 10"). */
 function makeTool(overrides: HarnessOverrides = {}): Harness {
   const walls: Ref<readonly Wall[]> = ref(overrides.walls ?? [])
-  const network = ref(resolveWallNetwork(walls.value, []))
+  const network = ref(resolveWallNetwork(walls.value, overrides.joints ?? []))
   const snapping = useSnapping({
     walls,
     network: overrides.surfaces === true ? network : undefined,
@@ -1021,5 +1023,177 @@ describe('useWallTool at a face corner of a bend (spec S3a)', () => {
 
     expect(slid?.x).toBeCloseTo(194)
     expect(slid?.y).toBeCloseTo(6)
+  })
+})
+
+describe('useWallTool at the corner between two separate walls (spec S3a)', () => {
+  /** 'a' runs east and 'b' south from its end: outer corner at (206, -6), inner at (194, 6). */
+  const a = (thicknessIn = 12, dy = 0): Wall =>
+    makeWall({
+      id: 'a',
+      thickness_in: thicknessIn,
+      vertices: [
+        { x: 0, y: dy },
+        { x: 200, y: dy },
+      ],
+    })
+  const b = (thicknessIn = 12, dx = 0): Wall =>
+    makeWall({
+      id: 'b',
+      thickness_in: thicknessIn,
+      vertices: [
+        { x: 200 + dx, y: 0 },
+        { x: 200 + dx, y: 150 },
+      ],
+    })
+  const CORNER: Joint = {
+    id: 'corner:a:end|b:start',
+    kind: 'corner',
+    ends: [
+      { wall_id: 'a', end: 'end' },
+      { wall_id: 'b', end: 'start' },
+    ],
+    rule: 'miter',
+  }
+
+  function draw(
+    from: Point,
+    to: Point,
+    walls = [a(), b()],
+    joints: Joint[] = [CORNER],
+    freeAngle = false,
+  ): { wall: Wall; joints: Joint[] } {
+    const { tool, committed, committedJoints } = makeTool({
+      walls,
+      joints,
+      surfaces: true,
+      grid: false,
+      angle: !freeAngle,
+    })
+    tool.onClick(from)
+    tool.onClick(to)
+    tool.handleKey('Enter')
+    return { wall: committed[0], joints: committedJoints[0] }
+  }
+
+  /** Each host edit as its own gesture, after the drawn wall was added to the plan. */
+  function verticesAfter(drawn: { wall: Wall; joints: Joint[] }, ...hosts: Wall[]): Point[] {
+    const before = makeDocument({
+      walls: [b(), a(), drawn.wall],
+      joints: [CORNER, ...drawn.joints],
+    })
+    const after = hosts.reduce(
+      (document, wall) =>
+        applyBatch(document, [{ type: 'updateWall', wallId: wall.id, wall }]).document,
+      before,
+    )
+    return after.walls.find((wall) => wall.id === drawn.wall.id)?.vertices ?? []
+  }
+
+  it.each([
+    ['outer corner, drawn north', { x: 208, y: -8 }, { x: 206, y: -100 }, { x: 206, y: -6 }, 'a'],
+    ['outer corner, drawn east', { x: 208, y: -8 }, { x: 320, y: -6 }, { x: 206, y: -6 }, 'b'],
+    [
+      'outer corner, drawn north-west',
+      { x: 208, y: -8 },
+      { x: 106, y: -106 },
+      { x: 206, y: -6 },
+      'a',
+    ],
+    [
+      'outer corner, drawn south-east',
+      { x: 208, y: -8 },
+      { x: 306, y: 94 },
+      { x: 206, y: -6 },
+      'b',
+    ],
+    ['inner corner, drawn south', { x: 191, y: 8 }, { x: 194, y: 100 }, { x: 194, y: 6 }, 'a'],
+    ['inner corner, drawn west', { x: 191, y: 8 }, { x: 50, y: 6 }, { x: 194, y: 6 }, 'b'],
+  ] as const)('records a T on the wall it faces most squarely: %s', (_name, from, to, at, host) => {
+    const { wall, joints } = draw(from, to)
+
+    expect(wall.vertices[0].x).toBeCloseTo(at.x)
+    expect(wall.vertices[0].y).toBeCloseTo(at.y)
+    expect(joints).toEqual([
+      {
+        id: expect.any(String),
+        kind: 'tee',
+        end: { wall_id: wall.id, end: 'start' },
+        host: { wall_id: host, segment_index: 0 },
+      },
+    ])
+    expect(violations([a(), b(), wall], joints)).toEqual([])
+  })
+
+  it('names the segment that ends at the corner, whichever way the walls were drawn', () => {
+    const longA = makeWall({
+      ...a(),
+      vertices: [
+        { x: 0, y: -90 },
+        { x: 0, y: 0 },
+        { x: 200, y: 0 },
+      ],
+    })
+    const reversedB = makeWall({ ...b(), vertices: [...b().vertices].reverse() })
+    const corner: Joint = {
+      ...CORNER,
+      ends: [
+        { wall_id: 'a', end: 'end' },
+        { wall_id: 'b', end: 'end' },
+      ],
+    }
+
+    const north = draw({ x: 208, y: -8 }, { x: 206, y: -100 }, [longA, reversedB], [corner])
+    const east = draw({ x: 208, y: -8 }, { x: 320, y: -6 }, [longA, reversedB], [corner])
+
+    expect(north.joints[0]).toMatchObject({ host: { wall_id: 'a', segment_index: 1 } })
+    expect(east.joints[0]).toMatchObject({ host: { wall_id: 'b', segment_index: 0 } })
+  })
+
+  it('records the T at the end of a chain that finishes there', () => {
+    const { tool, committed, committedJoints } = makeTool({
+      walls: [a(), b()],
+      joints: [CORNER],
+      surfaces: true,
+      grid: false,
+    })
+    tool.onClick({ x: 194, y: 100 })
+    tool.onClick({ x: 192, y: 8 })
+
+    expect(committed).toHaveLength(1)
+    expect(committedJoints[0].at(-1)).toMatchObject({
+      kind: 'tee',
+      end: { end: 'end' },
+      host: { wall_id: 'a', segment_index: 0 },
+    })
+  })
+
+  it('records nothing when the wall runs back through the bodies', () => {
+    expect(draw({ x: 208, y: -8 }, { x: 106, y: 94 }).joints).toEqual([])
+  })
+
+  it('follows the wall it stands on, and stays straight when the other one changes', () => {
+    const drawn = draw({ x: 191, y: 8 }, { x: 164, y: 100 }, [a(), b()], [CORNER], true)
+    const far = drawn.wall.vertices[1]
+    expect(drawn.joints).toMatchObject([{ kind: 'tee', host: { wall_id: 'a' } }])
+
+    const thickened = verticesAfter(drawn, a(16))
+    expect(thickened[0].x).toBeCloseTo(194)
+    expect(thickened[0].y).toBeCloseTo(8)
+
+    // Two edits: the first could adopt a second T on 'b', which the next would pull on.
+    const straight = verticesAfter(drawn, b(16), b(24))
+    expect(straight[0].x).toBeCloseTo(194)
+    expect(straight[0].y).toBeCloseTo(6)
+    expect(straight[1]).toEqual(far)
+  })
+
+  it('still leaves a wall off the corner of a free end unattached, unless it continues it', () => {
+    const across = draw({ x: 202, y: -8 }, { x: 200, y: -100 }, [a()], [])
+    expect(across.wall.vertices[0]).toEqual({ x: 200, y: -6 })
+    expect(across.joints).toEqual([])
+
+    const along = draw({ x: 202, y: -8 }, { x: 320, y: -6 }, [a()], [])
+    expect(along.joints).toMatchObject([{ kind: 'flush' }])
   })
 })

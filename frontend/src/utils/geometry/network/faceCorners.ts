@@ -56,6 +56,24 @@ export function faceCornersOf(geometry: WallGeometry): FaceCorner[] {
 }
 
 /**
+ * How squarely a wall running along `direction` leaves one surface of a segment:
+ * 1 at a right angle to it, 0 along it or for a missing segment, negative into
+ * the wall's own body.
+ */
+export function surfaceFacing(
+  wall: Wall,
+  side: WallSide,
+  segment: number,
+  direction: Point,
+): number {
+  const a = wall.vertices[segment]
+  const b = wall.vertices[(segment + 1) % wall.vertices.length]
+  if (!a || !b) return 0
+  const normal = perpendicular(normalize(sub(b, a)))
+  return dot(normalize(direction), side === 'left' ? normal : scale(normal, -1))
+}
+
+/**
  * Which segment a wall leaving a face corner along `direction` butts against:
  * the one whose surface it stands on most squarely, the lower index on a tie.
  *
@@ -72,15 +90,10 @@ export function cornerHostSegment(
   corner: Pick<FaceCorner, 'side' | 'segments'>,
   direction: Point,
 ): number | null {
-  const unit = normalize(direction)
   let host: number | null = null
   let squarest = EPSILON
   for (const segment of [...corner.segments].sort((a, b) => a - b)) {
-    const a = wall.vertices[segment]
-    const b = wall.vertices[(segment + 1) % wall.vertices.length]
-    if (!a || !b) continue
-    const normal = perpendicular(normalize(sub(b, a)))
-    const outward = dot(unit, corner.side === 'left' ? normal : scale(normal, -1))
+    const outward = surfaceFacing(wall, corner.side, segment, direction)
     if (outward > squarest + EPSILON) {
       host = segment
       squarest = outward

@@ -638,6 +638,22 @@ describe('relations an edit breaks (spec S3)', () => {
     })
   })
 
+  it('takes hold of the next piece of a split host as soon as an end slides onto it', () => {
+    const split = applyBatch(teed(), [
+      {
+        type: 'splitWall',
+        wallId: 'host',
+        at: { segment_index: 0, t: 110 },
+        newWallId: 'host2',
+      },
+    ]).document
+
+    const slid = edit(split, partitionFrom({ x: 6, y: 115 }))
+
+    const tees = slid.joints.filter((joint) => joint.kind === 'tee')
+    expect(tees.map((joint) => joint.host.wall_id)).toContain('host2')
+  })
+
   it('pulls an end placed inside its host out to the surface, as before', () => {
     // How a wall typed to the host's centreline arrives: loose, but attached.
     const document = teed({ walls: [hostAt(0), partitionFrom({ x: 0, y: 100 })] })

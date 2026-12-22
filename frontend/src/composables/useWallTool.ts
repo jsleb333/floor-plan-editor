@@ -14,6 +14,7 @@ import {
   cross,
   distance,
   dot,
+  endCornerHost,
   flushJointId,
   flushSpinePoint,
   hostOffsetGaps,
@@ -27,6 +28,7 @@ import {
   teeJointId,
   wallFacePolylines,
   wallOutline,
+  wallsTurningAt,
 } from '@/utils/geometry'
 import type {
   AlignmentGuide,
@@ -517,9 +519,17 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
     }
   }
 
-  /** The anchor of a captured surface terminus, when the target is one. */
+  /** Whether a surface terminus is the corner where the wall mitres with a separate one. */
+  function isBetweenWalls(target: SurfaceEndTarget): boolean {
+    return network !== undefined && wallsTurningAt(target, walls.value, network.value).length > 0
+  }
+
+  /**
+   * The anchor of a captured surface terminus, when the target is one that a wall
+   * can continue. At a corner between separate walls the surface turns instead.
+   */
   function anchorFor(target: SnapTarget | null): SurfaceAnchor | null {
-    if (target?.kind !== 'surface-end') return null
+    if (target?.kind !== 'surface-end' || isBetweenWalls(target)) return null
     const resolved = network?.value.walls.get(target.wallId)
     return resolved ? surfaceAnchor(resolved, target.side, target.end) : null
   }
@@ -544,15 +554,20 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
   }
 
   /**
-   * A captured bend corner as the surface the new wall butts against there, now
-   * that its direction is known; `null` when it faces neither, which leaves the
-   * end a free point. Every other target passes through.
+   * A captured corner, at a bend or between separate walls, as the surface the
+   * new wall butts against there, now that its direction is known; `null` when it
+   * faces neither, which leaves the end a free point. Every other target passes
+   * through.
    */
   function settledTarget(
     target: SnapTarget | null,
     captured: Point,
     neighbour: Point,
   ): SnapTarget | null {
+    if (target?.kind === 'surface-end' && network && isBetweenWalls(target)) {
+      const surface = endCornerHost(target, walls.value, network.value, sub(neighbour, captured))
+      return surface && { kind: 'surface', ...surface }
+    }
     if (target?.kind !== 'surface-corner') return target
     const { wallId, side } = target
     const host = walls.value.find((wall) => wall.id === wallId)
@@ -759,6 +774,8 @@ export function useWallTool(options: UseWallToolOptions): UseWallToolReturn {
   }
 }
 
+type SurfaceEndTarget = Extract<SnapTarget, { kind: 'surface-end' }>
+
 /** Where the first vertex would stand on a host wall segment (spec S2a). */
 interface HostPlacement {
   host: Wall
@@ -777,8 +794,8 @@ interface HostPlacement {
  *
  * A captured wall END makes a corner — the two spines meet, so their faces
  * mitre. A captured SURFACE makes a T, with the endpoint already sitting on the
- * surface rather than reaching to the host's spine; a corner at a bend arrives
- * here already settled as one of the two surfaces. A captured surface TERMINUS
+ * surface rather than reaching to the host's spine; a corner at a bend or
+ * between separate walls arrives here already settled as one of the surfaces. A captured surface TERMINUS
  * makes a shared surface, which is what lets a thinner wall continue a thicker
  * one as a single wall; that one needs `placement`, since which of the new
  * wall's surfaces is shared depends on the direction it runs. A spine
