@@ -43,11 +43,13 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G29 | Host-offset chips at a corner turning away from the measured side can be off by half the host's thickness | S2a | S | done | Read on the host's face, to the outside corner; devices sliding along a wall too |
 | G30 | Devices hidden through their circuit's device toggle can still be clicked and band-selected, and keep their control-link arcs when selected. `isDeviceHiddenByCircuits` already holds the rule | C6, E7 | S | done | No tool can pick a device that isn't drawn, and hiding one drops it from the selection |
 | G31 | Splitting a wall, reversing one in a join, or changing a clamped opening's width stores the clamped position silently, so the original is lost without a list entry | §4.2 | S | done | The stored position is kept and stays listed in every case |
-| G32 | A wall started or ended on the mitred corner between two separate walls is usually left unattached; it records a relation only when square to the mitre line | S3a | S | todo | |
+| G32 | A wall started or ended on the mitred corner between two separate walls is usually left unattached; it records a relation only when square to the mitre line | S3a | S | done | Joined to the wall it faces most squarely, as at a bend |
 | G33 | Outer bend corners can't anchor dimensions, and inner ones anchor by distance along the segment, so a thickness change shifts them off the corner. Needs a new anchor kind (schema change) | S8 | M | todo | |
 | G34 | The export legend lists a selected circuit that has no wires on the sheet | X5 | S | done | A circuit is listed only when one of its wires is drawn |
-| G35 | After a closed wall is opened, dragging its first or last segment, or typing its length, moves only one of the two coincident ends and tears the ring | S3 | S | todo | |
-| G36 | Dragging a joined wall end off its host keeps the old joint, so a later edit of the host pulls the end back | S3, S3a | M | todo | |
+| G35 | After a closed wall is opened, dragging its first or last segment, or typing its length, moves only one of the two coincident ends and tears the ring | S3 | S | done | Edited as the closed ring it draws as, locks and misclosure included |
+| G36 | Dragging a joined wall end off its host keeps the old joint, so a later edit of the host pulls the end back | S3, S3a | M | done | A joint goes when an edit of one of its walls ends with the walls apart; undo restores it. See D13 |
+| G37 | Moving several joined walls together can shift a partition slightly (0.6" in a test), depending on the order the walls are updated | S3 | M | todo | |
+| G38 | Deleting one wall of a corner of three or more removes the whole joint, so the walls that stay may lose their link. Read in the code, not reproduced | S3 | S | todo | |
 
 ## Decisions
 
@@ -69,11 +71,13 @@ items.
 | D10 | Refresh §8 data model and §9 API in the spec (v1 → v10, renamed fields) | Waits on D1 |
 | D11 | Should the creation card also offer default device loads? §5.9 says all plan settings are seeded there, P5 lists only thickness presets and precision | Open |
 | D12 | After splitting a closed wall, should its two ends be separable by dragging? Since G23 they share one handle, so making a gap takes a second split and deleting a piece | Open |
+| D13 | Draw a detached wall end where it really is? A T is drawn reaching its host however far its end is, so an end being dragged off looks attached until release, and one already detached in an old plan looks attached until its wall is edited | Open. Changing it would alter how such plans look on opening and in exports |
 
 ## Log
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-22 · **G32, G35 and G36 done.** Dragging a joined wall end off its host now detaches it, so later edits no longer pull it back; an end dragged off and back in one go stays attached, and a neighbour that can't follow because it is locked is detached. Two solver bugs fixed on the way: only one neighbour followed at a corner of three or more walls, and moving a wall joined to an opened ring tore the ring. An opened ring now survives segment drags and typed lengths. Walls ending on the corner between two walls are attached. Left over: untested in a browser; a corner can't be pulled apart by dragging, since the neighbour follows; follow-ups logged as G37, G38 and D13.
 - 2026-12-22 · **G30, G31 and G34 done.** Devices hidden through their circuit, or with the whole layer, can't be picked by any tool, wires and control links included. Splitting, joining and resizing an opening keep a clamped element's stored position, and a door widened past what fits is now listed. The export legend lists only circuits with a wire on the sheet, so a device can carry a colour the legend doesn't explain. Left over: untested in a browser; after a join that reverses a wall, lengthening it may not bring a clamped element back.
 - 2026-12-22 · **G28 and G29 done.** A vertex dragged along the wall it stands on stays there with its chips, moving between positions that keep 0/45/90° angles; a typed value places it anywhere. A cycles the anchor of segment-drag chips. Chips near a corner turning away were off by half the host's thickness or all of it, depending on the reference side, for walls and devices alike; they now read to the outside corner. Left over: untested in a browser; a host ending on another wall at a slant may still read slightly off; stale joints logged as G36.
 - 2026-12-22 · **G24 done.** Deleting a wall with wired devices asks to reconnect or delete their wires. Reconnect bridges across everything being deleted, one circuit at a time, as one undo step; CLI batches still delete wires unless told otherwise. Left over: untested in a browser; with Devices locked, deleting a wall still changes its devices and wires.
