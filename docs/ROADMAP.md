@@ -41,11 +41,11 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G27 | Status bar says "Typed offset" when typing drives an offset, not "Typed length" | S2a | S | done | Names a length, offset, width or angle; read by screen readers only |
 | G28 | Vertex-drag chips rarely show with angle snap on (the vertex leaves the host at once); segment-drag chips can't cycle their anchor | S2a | M | done | The vertex stays on its host while the cursor is near it; A cycles segment-drag chips |
 | G29 | Host-offset chips at a corner turning away from the measured side can be off by half the host's thickness | S2a | S | done | Read on the host's face, to the outside corner; devices sliding along a wall too |
-| G30 | Devices hidden through their circuit's device toggle can still be clicked and band-selected, and keep their control-link arcs when selected. `isDeviceHiddenByCircuits` already holds the rule | C6, E7 | S | todo | |
-| G31 | Splitting a wall, reversing one in a join, or changing a clamped opening's width stores the clamped position silently, so the original is lost without a list entry | §4.2 | S | todo | |
+| G30 | Devices hidden through their circuit's device toggle can still be clicked and band-selected, and keep their control-link arcs when selected. `isDeviceHiddenByCircuits` already holds the rule | C6, E7 | S | done | No tool can pick a device that isn't drawn, and hiding one drops it from the selection |
+| G31 | Splitting a wall, reversing one in a join, or changing a clamped opening's width stores the clamped position silently, so the original is lost without a list entry | §4.2 | S | done | The stored position is kept and stays listed in every case |
 | G32 | A wall started or ended on the mitred corner between two separate walls is usually left unattached; it records a relation only when square to the mitre line | S3a | S | todo | |
 | G33 | Outer bend corners can't anchor dimensions, and inner ones anchor by distance along the segment, so a thickness change shifts them off the corner. Needs a new anchor kind (schema change) | S8 | M | todo | |
-| G34 | The export legend lists a selected circuit that has no wires on the sheet | X5 | S | todo | |
+| G34 | The export legend lists a selected circuit that has no wires on the sheet | X5 | S | done | A circuit is listed only when one of its wires is drawn |
 | G35 | After a closed wall is opened, dragging its first or last segment, or typing its length, moves only one of the two coincident ends and tears the ring | S3 | S | todo | |
 | G36 | Dragging a joined wall end off its host keeps the old joint, so a later edit of the host pulls the end back | S3, S3a | M | todo | |
 
@@ -74,6 +74,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-22 · **G30, G31 and G34 done.** Devices hidden through their circuit, or with the whole layer, can't be picked by any tool, wires and control links included. Splitting, joining and resizing an opening keep a clamped element's stored position, and a door widened past what fits is now listed. The export legend lists only circuits with a wire on the sheet, so a device can carry a colour the legend doesn't explain. Left over: untested in a browser; after a join that reverses a wall, lengthening it may not bring a clamped element back.
 - 2026-12-22 · **G28 and G29 done.** A vertex dragged along the wall it stands on stays there with its chips, moving between positions that keep 0/45/90° angles; a typed value places it anywhere. A cycles the anchor of segment-drag chips. Chips near a corner turning away were off by half the host's thickness or all of it, depending on the reference side, for walls and devices alike; they now read to the outside corner. Left over: untested in a browser; a host ending on another wall at a slant may still read slightly off; stale joints logged as G36.
 - 2026-12-22 · **G24 done.** Deleting a wall with wired devices asks to reconnect or delete their wires. Reconnect bridges across everything being deleted, one circuit at a time, as one undo step; CLI batches still delete wires unless told otherwise. Left over: untested in a browser; with Devices locked, deleting a wall still changes its devices and wires.
 - 2026-12-22 · **G25 and G27 done.** ARCHITECTURE.md describes the wall network everywhere it still described junctions. The typed-value echo in the status bar has a label for assistive tech that matches what is typed; it doesn't change on screen.
