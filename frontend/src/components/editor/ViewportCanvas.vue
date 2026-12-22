@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
 import { useViewport } from '@/composables/useViewport'
 import type { FitInsets, Rect } from '@/composables/useViewport'
 import { useViewportGestures } from '@/composables/useViewportGestures'
-import type { ScrollMode } from '@/composables/useViewportGestures'
+import type { PressModifiers, ScrollMode } from '@/composables/useViewportGestures'
 import type { Point, Viewport } from '@/types/plan'
 import { MAJOR_GRID_IN } from '@/utils/grid'
 
@@ -14,15 +14,19 @@ const props = defineProps<{
   scrollMode: ScrollMode
   /** Pitch of the grid lines in inches (spec §3), the same one grid snapping uses. */
   gridSizeIn: number
+  /** Whether the live drag moves a copy (spec D3), which the cursor then tells. */
+  duplicating?: boolean
 }>()
 
 const emit = defineEmits<{
   'viewport-change': [viewport: Viewport]
   'cursor-move': [point: Point | null]
   /** Left-button press on the canvas (not a pan gesture), in world coordinates. */
-  'canvas-press': [point: Point, modifiers: { shift: boolean; alt: boolean }]
+  'canvas-press': [point: Point, modifiers: PressModifiers]
   /** Release of a left-button press previously reported by canvas-press. */
   'canvas-release': [point: Point]
+  /** The browser took the pointer away during a press reported by canvas-press. */
+  'canvas-cancel': [point: Point]
   'canvas-double-click': []
 }>()
 
@@ -126,7 +130,9 @@ const ticksY = computed(() =>
   ),
 )
 
-const cursorClass = gestures.cursorClass
+const cursorClass = computed(() =>
+  props.duplicating && !gestures.panning.value ? 'cursor-copy' : gestures.cursorClass.value,
+)
 
 function screenPointFromEvent(event: PointerEvent | WheelEvent): Point {
   const el = containerEl.value
@@ -150,6 +156,7 @@ function onPointerDown(event: PointerEvent): void {
   emit('canvas-press', viewport.screenToWorld(screen), {
     shift: event.shiftKey,
     alt: event.altKey,
+    ctrl: event.ctrlKey || event.metaKey,
   })
 }
 
@@ -166,9 +173,13 @@ function onPointerUp(event: PointerEvent): void {
   const outcome = gestures.pointerUp(event)
   if (outcome === 'ignored') return
   const world = viewport.screenToWorld(screenPointFromEvent(event))
-  if (outcome === 'press') emit('canvas-release', world)
-  // Resync the cursor the pan suppressed, so previews land where they belong.
-  else emit('cursor-move', world)
+  if (outcome === 'pan') {
+    // Resync the cursor the pan suppressed, so previews land where they belong.
+    emit('cursor-move', world)
+    return
+  }
+  if (event.type === 'pointercancel') emit('canvas-cancel', world)
+  else emit('canvas-release', world)
 }
 
 function onPointerEnter(): void {

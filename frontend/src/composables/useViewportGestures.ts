@@ -117,6 +117,14 @@ export function classifyWheel(event: WheelEvent, mode: ScrollMode): WheelAction 
   return zoomAction(wheel.dy, sensitivity)
 }
 
+/** Modifier keys held at a canvas press. */
+export interface PressModifiers {
+  shift: boolean
+  alt: boolean
+  /** Ctrl, or Cmd on macOS. */
+  ctrl: boolean
+}
+
 export interface UseViewportGesturesReturn {
   /** True while a pan drag is in flight. */
   panning: ComputedRef<boolean>

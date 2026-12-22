@@ -61,6 +61,7 @@ import { useToolSelection } from '@/composables/useToolSelection'
 import { useUnderlayImage } from '@/composables/useUnderlayImage'
 import { isTypingTarget, useToolShortcuts } from '@/composables/useToolShortcuts'
 import { BASE_PIXELS_PER_INCH } from '@/composables/useViewport'
+import type { PressModifiers } from '@/composables/useViewportGestures'
 import { useWallSplitPick } from '@/composables/useWallSplitPick'
 import { wireTargetRefusal } from '@/engine/wireCircuits'
 import { useWireTool } from '@/composables/useWireTool'
@@ -861,7 +862,7 @@ function joinSelectedWalls(): void {
   editorStore.select([{ kind: 'wall', id: pair[0] }])
 }
 
-function handleCanvasPress(point: Point, modifiers: { shift: boolean; alt: boolean }): void {
+function handleCanvasPress(point: Point, modifiers: PressModifiers): void {
   if (armedControlLinkSwitchId.value) {
     pickControlLinkTarget(point)
     return
@@ -919,6 +920,12 @@ function handleCanvasPress(point: Point, modifiers: { shift: boolean; alt: boole
 function handleCanvasRelease(point: Point): void {
   if (activeTool.value === 'select') selectTool.onPointerUp(point)
   else if (activeTool.value === 'stairs') stairsTool.onRelease(point)
+}
+
+/** An interrupted duplicating drag leaves no copy (spec D3); anything else ends as on release. */
+function handleCanvasCancel(point: Point): void {
+  if (selectTool.isDuplicating.value) selectTool.handleKey('Escape')
+  else handleCanvasRelease(point)
 }
 
 function handleCanvasDoubleClick(): void {
@@ -1176,6 +1183,8 @@ function routeToolKey(event: KeyboardEvent): boolean {
 function handleClipboardKey(event: KeyboardEvent): boolean {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return false
   const key = event.key.toLowerCase()
+  // Adding devices would close the live drag's undo step under it.
+  if ((key === 'v' || key === 'd') && selectTool.isDragging.value) return true
   if (key === 'c') {
     editorStore.copySelection()
     return true
@@ -1231,7 +1240,9 @@ function onWindowKeyDown(event: KeyboardEvent): void {
     event.stopPropagation()
     return
   }
-  if (event.ctrlKey || event.metaKey) return
+  // Ctrl may still be held from a duplicating drag (spec D3), which Esc cancels.
+  const cancelsDrag = event.key === 'Escape' && selectTool.isDragging.value
+  if ((event.ctrlKey || event.metaKey) && !cancelsDrag) return
   if (event.altKey && event.key !== 'Alt') return
   if (handleActiveToolKey(event)) {
     event.preventDefault()
@@ -1480,10 +1491,12 @@ onBeforeUnmount(() => {
           :initial-viewport="initialViewport"
           :scroll-mode="scrollMode"
           :grid-size-in="gridSizeIn"
+          :duplicating="selectTool.isDuplicating.value"
           @viewport-change="handleViewportChange"
           @cursor-move="handleCursorMove"
           @canvas-press="handleCanvasPress"
           @canvas-release="handleCanvasRelease"
+          @canvas-cancel="handleCanvasCancel"
           @canvas-double-click="handleCanvasDoubleClick"
         >
           <template #underlay="{ hairline }">

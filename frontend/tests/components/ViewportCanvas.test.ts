@@ -75,7 +75,14 @@ afterEach(() => {
 function pointer(
   target: Element,
   type: string,
-  init: { button?: number; pointerId?: number; clientX?: number; clientY?: number },
+  init: {
+    button?: number
+    pointerId?: number
+    clientX?: number
+    clientY?: number
+    ctrlKey?: boolean
+    metaKey?: boolean
+  },
 ): void {
   target.dispatchEvent(
     new PointerEvent(type, {
@@ -85,6 +92,8 @@ function pointer(
       button: init.button ?? 0,
       clientX: init.clientX ?? 0,
       clientY: init.clientY ?? 0,
+      ctrlKey: init.ctrlKey ?? false,
+      metaKey: init.metaKey ?? false,
     }),
   )
 }
@@ -129,6 +138,42 @@ describe('ViewportCanvas gestures', () => {
     expect(wrapper.emitted('canvas-press')).toHaveLength(1)
     expect(wrapper.emitted('canvas-release')).toHaveLength(1)
     expect(lastViewport(wrapper)).toBeNull()
+  })
+
+  it.each([
+    [{ ctrlKey: true }, true],
+    [{ metaKey: true }, true],
+    [{}, false],
+  ])('reports whether Ctrl or Cmd is held at the press (%o)', (keys, ctrl) => {
+    const { wrapper, canvas } = mountCanvas()
+
+    pointer(canvas, 'pointerdown', { button: PRIMARY, ...keys })
+
+    expect(wrapper.emitted('canvas-press')?.[0]?.[1]).toEqual({ shift: false, alt: false, ctrl })
+  })
+
+  it('reports a press the browser interrupts as cancelled, not released', () => {
+    const { wrapper, canvas } = mountCanvas()
+
+    pointer(canvas, 'pointerdown', { button: PRIMARY })
+    pointer(canvas, 'pointercancel', {})
+
+    expect(wrapper.emitted('canvas-cancel')).toHaveLength(1)
+    expect(wrapper.emitted('canvas-release')).toBeUndefined()
+  })
+
+  it('shows the copy cursor while a drag duplicates, except when panning', async () => {
+    const { wrapper, canvas } = mountCanvas()
+    expect(canvas.classList).not.toContain('cursor-copy')
+
+    await wrapper.setProps({ duplicating: true })
+    expect(canvas.classList).toContain('cursor-copy')
+    expect(canvas.classList).not.toContain('cursor-default')
+
+    pointer(canvas, 'pointerdown', { button: MIDDLE })
+    await nextTick()
+    expect(canvas.classList).toContain('cursor-grabbing')
+    expect(canvas.classList).not.toContain('cursor-copy')
   })
 
   it('does not latch the pan on when a middle press overlaps a left press', async () => {

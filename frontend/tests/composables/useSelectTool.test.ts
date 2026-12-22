@@ -26,8 +26,9 @@ import {
 
 vi.mock('@/persistence/plans')
 
-const NO_MODIFIERS = { shift: false, alt: false }
-const SHIFT = { shift: true, alt: false }
+const NO_MODIFIERS = { shift: false, alt: false, ctrl: false }
+const SHIFT = { shift: true, alt: false, ctrl: false }
+const CTRL = { shift: false, alt: false, ctrl: true }
 
 describe('useSelectTool', () => {
   let snapSettings: SnapSettings
@@ -1168,5 +1169,237 @@ describe('useSelectTool', () => {
       { x: 40, y: 30 },
       { x: 80, y: 30 },
     ])
+  })
+
+  describe('Ctrl-drag duplicates devices (spec D3)', () => {
+    const AT_A = { x: 200, y: 200 }
+    const AT_B = { x: 300, y: 200 }
+
+    function light(id: string, position: Point) {
+      return makeDevice({ id, type: 'ceiling_light', attachment: null, position: { ...position } })
+    }
+
+    function ctrlDrag(tool: UseSelectToolReturn, from: Point, to: Point): void {
+      tool.onPointerDown(from, CTRL)
+      tool.onPointerMove(to)
+      tool.onPointerUp(to)
+    }
+
+    /** Two wired lights, one of them switched from a wall-mounted switch. */
+    async function wiredDocument(isKindEditable?: (kind: string) => boolean) {
+      const wall = makeWall({ id: 'w' })
+      const attached = makeDevice({
+        id: 'sw',
+        type: 'switch',
+        label: 'Hall',
+        load_w: 40,
+        notes: 'dimmer',
+        attachment: { wall_id: 'w', segment_index: 0, t: 60, side: 'left' },
+      })
+      const setupResult = await setupDocument(
+        {
+          walls: [wall],
+          devices: [light('a', AT_A), light('b', AT_B), attached],
+          circuits: [makeCircuit({ id: 'c' })],
+          wires: [
+            makeWire({ id: 'wire', circuit_id: 'c', from_device_id: 'a', to_device_id: 'b' }),
+          ],
+          control_links: [{ id: 'link', switch_id: 'sw', target_id: 'a', kind: 'controls' }],
+        },
+        null,
+        isKindEditable,
+      )
+      const before = structuredClone(setupResult.store.document)
+      if (!before) throw new Error('no document')
+      return { ...setupResult, before }
+    }
+
+    it('drags a selected copy and leaves the original, its wires and its links alone', async () => {
+      const { store, tool, before } = await wiredDocument()
+
+      ctrlDrag(tool, AT_A, { x: 220, y: 240 })
+
+      const devices = store.document?.devices ?? []
+      expect(devices.slice(0, 3)).toEqual(before.devices)
+      expect(devices).toHaveLength(4)
+      const copy = devices[3]
+      expect(copy).toEqual({ ...before.devices[0], id: copy.id, position: { x: 220, y: 240 } })
+      expect(store.document?.wires).toEqual(before.wires)
+      expect(store.document?.control_links).toEqual(before.control_links)
+      expect([...store.selection.values()]).toEqual([{ kind: 'device', id: copy.id }])
+    })
+
+    it('undoes and redoes the whole gesture as one step', async () => {
+      const { store, tool, before } = await wiredDocument()
+
+      tool.onPointerDown(AT_A, CTRL)
+      tool.onPointerMove({ x: 210, y: 210 })
+      tool.onPointerMove({ x: 230, y: 250 })
+      tool.onPointerUp({ x: 230, y: 250 })
+      const after = structuredClone(store.document)
+
+      store.undo()
+      expect(store.document?.devices).toEqual(before.devices)
+      expect(store.canUndo).toBe(false)
+      store.redo()
+      expect(store.document?.devices).toEqual(after?.devices)
+    })
+
+    it('slides a copy of a wall device along its wall with live chips and typed gaps', async () => {
+      const { store, tool, before } = await wiredDocument()
+
+      tool.onPointerDown({ x: 60, y: -3 }, CTRL)
+      tool.onPointerMove({ x: 80, y: -3 })
+      expect(tool.preview.value.chips).toHaveLength(2)
+      for (const key of ['1', '2', 'Enter']) tool.handleKey(key)
+
+      const devices = store.document?.devices ?? []
+      expect(devices).toHaveLength(4)
+      expect(devices[2]).toEqual(before.devices[2])
+      expect(devices[3]).toMatchObject({
+        type: 'switch',
+        label: 'Hall',
+        load_w: 40,
+        notes: 'dimmer',
+        attachment: { wall_id: 'w', segment_index: 0 },
+      })
+      expect(devices[3].attachment?.t).toBeCloseTo(12, 6)
+      store.undo()
+      expect(store.document?.devices).toEqual(before.devices)
+      expect(store.canUndo).toBe(false)
+    })
+
+    it('selects on a Ctrl-click like a plain click, without copying', async () => {
+      const { store, tool, before } = await wiredDocument()
+
+      tool.onPointerDown(AT_A, CTRL)
+      tool.onPointerMove({ x: 200.5, y: 200 })
+      tool.onPointerUp({ x: 200.5, y: 200 })
+
+      expect(store.document?.devices).toEqual(before.devices)
+      expect(store.canUndo).toBe(false)
+      expect([...store.selection.values()]).toEqual([{ kind: 'device', id: 'a' }])
+    })
+
+    it('leaves no copy and restores the selection when Esc cancels', async () => {
+      const { store, tool, before } = await wiredDocument()
+      const selection = [
+        { kind: 'device' as const, id: 'a' },
+        { kind: 'device' as const, id: 'b' },
+      ]
+      store.select(selection)
+
+      tool.onPointerDown(AT_A, CTRL)
+      tool.onPointerMove({ x: 220, y: 240 })
+      expect(store.document?.devices).toHaveLength(5)
+      expect(tool.isDuplicating.value).toBe(true)
+      tool.handleKey('Escape')
+      tool.onPointerUp({ x: 220, y: 240 })
+
+      expect(tool.isDuplicating.value).toBe(false)
+      expect(store.document?.devices).toEqual(before.devices)
+      expect(store.canUndo).toBe(false)
+      expect([...store.selection.values()]).toEqual(selection)
+    })
+
+    it('does not bring back a selection cleared during the drag when the tool is dropped', async () => {
+      const { store, tool, before } = await wiredDocument()
+
+      tool.onPointerDown(AT_A, CTRL)
+      tool.onPointerMove({ x: 220, y: 240 })
+      store.clearSelection()
+      tool.deactivate()
+
+      expect(store.document?.devices).toEqual(before.devices)
+      expect(store.selection.size).toBe(0)
+    })
+
+    it('ignores arrow nudges mid-drag, so Esc still removes the copy', async () => {
+      const { store, tool, before } = await wiredDocument()
+
+      tool.onPointerDown(AT_A, CTRL)
+      tool.onPointerMove({ x: 220, y: 240 })
+      expect(tool.nudge(1, 0, false)).toBe(false)
+      tool.onPointerMove({ x: 230, y: 240 })
+      tool.handleKey('Escape')
+
+      expect(store.document?.devices).toEqual(before.devices)
+      expect(store.canUndo).toBe(false)
+    })
+
+    it('leaves no copy stacked on the original when dropped back in place', async () => {
+      const { store, tool, before } = await wiredDocument()
+
+      tool.onPointerDown(AT_A, CTRL)
+      tool.onPointerMove({ x: 220, y: 240 })
+      tool.onPointerMove(AT_A)
+      tool.onPointerUp(AT_A)
+
+      expect(store.document?.devices).toEqual(before.devices)
+      expect(store.canUndo).toBe(false)
+      expect([...store.selection.values()]).toEqual([{ kind: 'device', id: 'a' }])
+    })
+
+    it('copies only the devices a multi-selection drag would move', async () => {
+      const { store, tool, before } = await wiredDocument()
+      store.select([
+        { kind: 'device', id: 'a' },
+        { kind: 'device', id: 'b' },
+        { kind: 'device', id: 'sw' },
+        { kind: 'wall', id: 'w' },
+      ])
+
+      ctrlDrag(tool, AT_A, { x: 210, y: 230 })
+
+      const devices = store.document?.devices ?? []
+      expect(devices.slice(0, 3)).toEqual(before.devices)
+      expect(devices.slice(3).map((device) => device.position)).toEqual([
+        { x: 210, y: 230 },
+        { x: 310, y: 230 },
+      ])
+      expect(store.document?.walls).toEqual(before.walls)
+      expect([...store.selection.values()]).toEqual(
+        devices.slice(3).map((device) => ({ kind: 'device', id: device.id })),
+      )
+      store.undo()
+      expect(store.document?.devices).toEqual(before.devices)
+      expect(store.canUndo).toBe(false)
+    })
+
+    it('treats the only device of a mixed selection as a lone device', async () => {
+      const { store, tool, before } = await wiredDocument()
+      store.select([
+        { kind: 'device', id: 'sw' },
+        { kind: 'wall', id: 'w' },
+      ])
+
+      ctrlDrag(tool, { x: 60, y: -3 }, { x: 80, y: -3 })
+
+      expect(store.document?.walls).toEqual(before.walls)
+      expect(store.document?.devices).toHaveLength(4)
+      expect(store.document?.devices[3].attachment?.t).toBeCloseTo(80, 6)
+    })
+
+    it('moves other kinds as a plain drag does', async () => {
+      const { store, tool } = await setupDocument({
+        labels: [makeLabel({ id: 'l', position: { x: 0, y: 200 } })],
+      })
+
+      ctrlDrag(tool, { x: 0, y: 200 }, { x: 20, y: 210 })
+
+      expect(store.document?.labels).toHaveLength(1)
+      expect(store.document?.labels[0].position).toEqual({ x: 20, y: 210 })
+    })
+
+    it('copies nothing while the device layer is hidden or locked (spec E7)', async () => {
+      const { store, tool, before } = await wiredDocument(
+        (kind) => kind !== 'device' && kind !== 'wire',
+      )
+
+      ctrlDrag(tool, AT_A, { x: 220, y: 240 })
+
+      expect(store.document?.devices).toEqual(before.devices)
+      expect(store.canUndo).toBe(false)
+    })
   })
 })

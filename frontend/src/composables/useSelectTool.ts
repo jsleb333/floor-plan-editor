@@ -2,6 +2,7 @@ import { computed, ref, shallowRef } from 'vue'
 import type { ComputedRef, Ref, ShallowRef } from 'vue'
 
 import type { EditorCommand } from '@/engine/commands'
+import { copyDevice } from '@/engine/deviceCopy'
 import { UNDERLAY_ELEMENT_ID } from '@/stores/editor'
 import type { ElementRef, SelectionMode } from '@/stores/editor'
 import type {
@@ -87,6 +88,7 @@ import { formatFeetInches, parseFeetInches } from '@/utils/units'
 import { dimensionEndFor } from './useDimensionTool'
 import { gridSizeOf, useSnapping } from './useSnapping'
 import type { SnapSettings } from './useSnapping'
+import type { PressModifiers } from './useViewportGestures'
 import { DIMENSION_ANCHOR_KEY, isBufferKey } from './useWallTool'
 
 export type { DimensionChip } from '@/utils/geometry'
@@ -216,7 +218,9 @@ export interface UseSelectToolReturn {
   preview: ComputedRef<SelectToolPreview>
   inputBuffer: Ref<string>
   isDragging: ComputedRef<boolean>
-  onPointerDown: (world: Point, modifiers: { shift: boolean; alt: boolean }) => void
+  /** Whether the live drag moves copies of the pressed devices (spec D3). */
+  isDuplicating: ComputedRef<boolean>
+  onPointerDown: (world: Point, modifiers: PressModifiers) => void
   onPointerMove: (world: Point) => void
   onPointerUp: (world: Point) => void
   /**
@@ -244,6 +248,7 @@ type DragIntent =
   | { kind: 'dimension'; dimensionId: string }
   | { kind: 'dimensionEnd'; dimensionId: string; end: DimensionEndIndex }
   | { kind: 'device'; deviceId: string }
+  | { kind: 'duplicate'; deviceIds: string[] }
   | { kind: 'wire'; wireId: string }
   | { kind: 'wireHandle'; wireId: string; handleIndex: number }
   | { kind: 'underlayRotate' }
@@ -260,6 +265,12 @@ interface BodyOriginals {
   underlay: Underlay | null
 }
 
+/** The copies a duplicating drag moves (spec D3), and what cancelling it goes back to. */
+interface Duplication {
+  copies: { source: Device; copyId: string }[]
+  selectionBefore: ElementRef[]
+}
+
 type PointerState =
   | { mode: 'idle' }
   | { mode: 'pending'; intent: DragIntent; startWorld: Point; additive: boolean }
@@ -274,7 +285,12 @@ type PointerState =
       offsetIn: number
     }
   | { mode: 'openingSlide'; original: Opening }
-  | { mode: 'deviceSlide'; original: Device; startWorld: Point }
+  | {
+      mode: 'deviceSlide'
+      original: Device
+      startWorld: Point
+      duplication: Duplication | null
+    }
   | { mode: 'dimensionOffset'; original: Dimension }
   | { mode: 'dimensionEndDrag'; original: Dimension; end: DimensionEndIndex }
   | { mode: 'wireDrag'; original: Wire; startWorld: Point }
@@ -286,7 +302,12 @@ type PointerState =
       centre: Point
       startPointerDeg: number
     }
-  | { mode: 'bodyDrag'; originals: BodyOriginals; startWorld: Point }
+  | {
+      mode: 'bodyDrag'
+      originals: BodyOriginals
+      startWorld: Point
+      duplication: Duplication | null
+    }
 
 function wallRef(id: string): ElementRef {
   return { kind: 'wall', id }
@@ -331,6 +352,30 @@ function translateDevice(device: Device, delta: Point): Device {
   return { ...device, position: add(device.position, delta) }
 }
 
+/** Whether two devices stand on the same spot of the plan. */
+function samePlacement(a: Device, b: Device): boolean {
+  if (a.attachment && b.attachment) {
+    return (
+      a.attachment.wall_id === b.attachment.wall_id &&
+      a.attachment.segment_index === b.attachment.segment_index &&
+      a.attachment.side === b.attachment.side &&
+      Math.abs(a.attachment.t - b.attachment.t) <= EPSILON
+    )
+  }
+  return a.position !== null && b.position !== null && distance(a.position, b.position) <= EPSILON
+}
+
+function emptyBodyOriginals(): BodyOriginals {
+  return {
+    walls: new Map(),
+    stairs: new Map(),
+    labels: new Map(),
+    dimensions: new Map(),
+    devices: new Map(),
+    underlay: null,
+  }
+}
+
 function translateUnderlay(underlay: Underlay, delta: Point): Underlay {
   return {
     ...underlay,
@@ -370,9 +415,9 @@ function segmentsAdjacentTo(wall: Wall, segmentIndex: number): number[] {
  * Select-tool interaction machine (specs E2/E4/S2a/S3/S3b): click and
  * shift-click selection, rubber-band selection, angle-preserving vertex
  * drags, parallel segment drags with temporary dimensions and typed exact
- * gaps, whole-selection body drags, arrow-key nudges and locked-segment
- * refusals. Every drag runs inside a store transaction so it lands on the
- * undo stack as a single step.
+ * gaps, whole-selection body drags, Ctrl-drags that move copies of devices,
+ * arrow-key nudges and locked-segment refusals. Every drag runs inside a store
+ * transaction so it lands on the undo stack as a single step.
  *
  * Headless by design: all inputs are injected and interaction arrives via
  * methods, so the machine is testable without a DOM.
@@ -450,6 +495,14 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       state.value.mode === 'underlayRotate' ||
       state.value.mode === 'bodyDrag',
   )
+
+  const isDuplicating = computed(() => duplicationOf(state.value) !== null)
+
+  function duplicationOf(current: PointerState): Duplication | null {
+    return current.mode === 'deviceSlide' || current.mode === 'bodyDrag'
+      ? current.duplication
+      : null
+  }
 
   function thresholdIn(pixels: number): number {
     return pixels / Math.max(pixelsPerInch.value, Number.EPSILON)
@@ -675,7 +728,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     }, LOCK_FLASH_MS)
   }
 
-  function onPointerDown(world: Point, modifiers: { shift: boolean; alt: boolean }): void {
+  function onPointerDown(world: Point, modifiers: PressModifiers): void {
     if (state.value.mode !== 'idle') return
     lastWorld = { ...world }
 
@@ -738,7 +791,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       if (!store.isSelected(hit)) store.select([hit], 'replace')
       state.value = {
         mode: 'pending',
-        intent: intentFor(hit, world),
+        intent: modifiers.ctrl && hit.kind === 'device' ? duplicateIntent() : intentFor(hit, world),
         startWorld: { ...world },
         additive: false,
       }
@@ -773,6 +826,55 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       if (hit.kind === 'wire') return { kind: 'wire', wireId: hit.id }
     }
     return { kind: 'body', refs: [...selection.values()] }
+  }
+
+  /** Duplicating covers devices only (spec D3): the rest of the selection is left out of the drag. */
+  function duplicateIntent(): DragIntent {
+    const refs = [...store.selection.values()]
+    return {
+      kind: 'duplicate',
+      deviceIds: refs.filter((ref) => ref.kind === 'device').map((ref) => ref.id),
+    }
+  }
+
+  /**
+   * Starts a drag of device copies (spec D3), the originals staying put. The
+   * copies move as a plain drag of the same devices would: a lone one slides on
+   * its wall or moves freely, several translate together. Wall-attached devices
+   * of a group sit still in a plain drag, so they are not copied.
+   */
+  function startDuplicateDrag(deviceIds: readonly string[], startWorld: Point): void {
+    const pressed = deviceIds.map(deviceById).filter((device) => device !== null)
+    const sources = pressed.length === 1 ? pressed : pressed.filter((device) => device.position)
+    if (sources.length === 0) {
+      state.value = { mode: 'idle' }
+      return
+    }
+    const copies = sources.map((source) => copyDevice(source, crypto.randomUUID()))
+    const duplication: Duplication = {
+      copies: sources.map((source, index) => ({ source, copyId: copies[index].id })),
+      selectionBefore: [...store.selection.values()],
+    }
+    store.beginTransaction()
+    for (const device of copies) store.mutate({ type: 'addDevice', device })
+    store.select(copies.map((copy) => ({ kind: 'device', id: copy.id })))
+    if (copies.length === 1) {
+      startDeviceSlide(copies[0], startWorld, duplication)
+      return
+    }
+    const originals = emptyBodyOriginals()
+    for (const copy of copies) originals.devices.set(copy.id, copy)
+    state.value = { mode: 'bodyDrag', originals, startWorld, duplication }
+  }
+
+  function startDeviceSlide(
+    original: Device,
+    startWorld: Point,
+    duplication: Duplication | null,
+  ): void {
+    inputBuffer.value = ''
+    activeSide.value = 'left'
+    state.value = { mode: 'deviceSlide', original, startWorld, duplication }
   }
 
   function activateDrag(pending: Extract<PointerState, { mode: 'pending' }>, world: Point): void {
@@ -870,9 +972,11 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
         return
       }
       store.beginTransaction()
-      inputBuffer.value = ''
-      activeSide.value = 'left'
-      state.value = { mode: 'deviceSlide', original: device, startWorld: pending.startWorld }
+      startDeviceSlide(device, pending.startWorld, null)
+      return
+    }
+    if (intent.kind === 'duplicate') {
+      startDuplicateDrag(intent.deviceIds, pending.startWorld)
       return
     }
     if (intent.kind === 'wire') {
@@ -915,14 +1019,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       }
       return
     }
-    const originals: BodyOriginals = {
-      walls: new Map(),
-      stairs: new Map(),
-      labels: new Map(),
-      dimensions: new Map(),
-      devices: new Map(),
-      underlay: null,
-    }
+    const originals = emptyBodyOriginals()
     for (const ref of intent.refs) {
       if (ref.kind === 'wall') {
         const wall = wallById(ref.id)
@@ -964,7 +1061,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       return
     }
     store.beginTransaction()
-    state.value = { mode: 'bodyDrag', originals, startWorld: pending.startWorld }
+    state.value = { mode: 'bodyDrag', originals, startWorld: pending.startWorld, duplication: null }
   }
 
   function onPointerMove(world: Point): void {
@@ -1403,11 +1500,26 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       state.value = { mode: 'idle' }
       return
     }
-    if (current.mode !== 'idle') {
-      store.commitTransaction()
-      inputBuffer.value = ''
-      state.value = { mode: 'idle' }
+    if (current.mode !== 'idle') finishDrag()
+  }
+
+  /**
+   * Commits the live drag as one undo step. Copies dropped back on their
+   * originals are discarded instead: they would sit there unseen.
+   */
+  function finishDrag(): void {
+    const duplication = duplicationOf(state.value)
+    const stacked = duplication?.copies.some(({ source, copyId }) => {
+      const copy = deviceById(copyId)
+      return copy !== null && samePlacement(source, copy)
+    })
+    if (stacked) {
+      cancelDrag()
+      return
     }
+    store.commitTransaction()
+    inputBuffer.value = ''
+    state.value = { mode: 'idle' }
   }
 
   /** Bounds of one element for band selection (spec E2); `null` when degenerate. */
@@ -1481,7 +1593,13 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       return true
     }
     if (current.mode !== 'idle') {
+      const duplication = duplicationOf(current)
+      // A selection made since the drag started is not the drag's to undo.
+      const ownsSelection = duplication?.copies.some(({ copyId }) =>
+        store.isSelected({ kind: 'device', id: copyId }),
+      )
       store.abortTransaction()
+      if (duplication && ownsSelection) store.select(duplication.selectionBefore)
       inputBuffer.value = ''
       state.value = { mode: 'idle' }
       return true
@@ -1525,8 +1643,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       deviceId: device.id,
       device: { ...device, attachment: { ...device.attachment, t } },
     })
-    store.commitTransaction()
-    state.value = { mode: 'idle' }
+    finishDrag()
   }
 
   /**
@@ -1622,6 +1739,8 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
   }
 
   function nudge(dx: number, dy: number, big: boolean): boolean {
+    // Its commit would close the live drag's undo step.
+    if (isDragging.value) return false
     const wallIds = store.selectedWallIds
     const selectedWalls = walls.value.filter(
       (wall) => wallIds.has(wall.id) && isKindEditable('wall'),
@@ -1819,6 +1938,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     preview,
     inputBuffer,
     isDragging,
+    isDuplicating,
     onPointerDown,
     onPointerMove,
     onPointerUp,
