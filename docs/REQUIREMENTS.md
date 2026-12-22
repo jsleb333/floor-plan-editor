@@ -298,7 +298,9 @@ follow their devices; only interior control points are absolute.
   host of a T when the end is pulled off it, a wall with a locked segment) is
   detached when the edit ends, in the same undo step, and later edits of either
   no longer move the other; an end dragged off its host and back in one drag
-  stays attached. Neither a split nor a join changes the drawing, and
+  stays attached. Walls moved together, by a drag or the arrow keys, all move by
+  exactly the same distance, in whatever order they were selected; the walls
+  joined to them follow. Neither a split nor a join changes the drawing, and
   joining the two pieces of a split segment gives back the one segment, unless
   something depends on the point between them (a lock on one piece only, a
   dimension measured to it, an element clamped there). **Vertex drag preserves angles by default**: candidate

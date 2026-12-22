@@ -1259,9 +1259,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       if (snapSettings.grid.value) {
         delta = roundPointToGrid(delta, gridSizeOf(snapSettings))
       }
-      for (const [id, original] of current.originals.walls) {
-        store.mutate({ type: 'updateWall', wallId: id, wall: translateWall(original, delta) })
-      }
+      moveWalls([...current.originals.walls.values()], delta)
       for (const [id, original] of current.originals.stairs) {
         store.mutate({
           type: 'updateStairs',
@@ -1293,6 +1291,15 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
         })
       }
     }
+  }
+
+  /** Moves walls together, as one edit: each by exactly `delta`, however they are joined (spec S3). */
+  function moveWalls(originals: readonly Wall[], delta: Point): void {
+    if (originals.length === 0) return
+    store.mutate({
+      type: 'updateWalls',
+      walls: originals.map((wall) => translateWall(wall, delta)),
+    })
   }
 
   /**
@@ -1984,9 +1991,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     const step = big ? NUDGE_BIG_STEP_IN : NUDGE_STEP_IN
     const delta = { x: dx * step, y: dy * step }
     store.beginTransaction()
-    for (const wall of selectedWalls) {
-      store.mutate({ type: 'updateWall', wallId: wall.id, wall: translateWall(wall, delta) })
-    }
+    moveWalls(selectedWalls, delta)
     for (const stair of selectedStairs) {
       store.mutate({
         type: 'updateStairs',

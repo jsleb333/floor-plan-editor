@@ -953,6 +953,115 @@ describe('useSelectTool', () => {
     expect(store.canUndo).toBe(false)
   })
 
+  describe('moving several joined walls together (spec S3)', () => {
+    const wallFrom = (id: string, a: Point, b: Point, overrides: Partial<Wall> = {}): Wall =>
+      makeWall({ id, vertices: [a, b], ...overrides })
+    /** A thick host, a wall sharing its top corner, and two partitions standing on the host. */
+    const scene = (order: readonly string[]): Partial<PlanDocument> => {
+      const walls = [
+        wallFrom('host', { x: 0, y: 0 }, { x: 0, y: 200 }, { thickness_in: 12 }),
+        wallFrom('top', { x: 0, y: 0 }, { x: 150, y: 0 }),
+        wallFrom('partition', { x: 6, y: 100 }, { x: 120, y: 100 }),
+        wallFrom('outsider', { x: 6, y: 150 }, { x: 120, y: 150 }),
+      ]
+      const tee = (id: string): Joint => ({
+        id: `tee:${id}:start>host#0`,
+        kind: 'tee',
+        end: { wall_id: id, end: 'start' },
+        host: { wall_id: 'host', segment_index: 0 },
+      })
+      return {
+        walls: [...order, 'outsider'].flatMap((id) => walls.filter((wall) => wall.id === id)),
+        joints: [
+          {
+            id: 'corner:host:start|top:start',
+            kind: 'corner',
+            ends: [
+              { wall_id: 'host', end: 'start' },
+              { wall_id: 'top', end: 'start' },
+            ],
+            rule: 'miter',
+          },
+          tee('partition'),
+          tee('outsider'),
+        ],
+      }
+    }
+    const ORDERS = [
+      ['host', 'top', 'partition'],
+      ['host', 'partition', 'top'],
+      ['top', 'host', 'partition'],
+      ['top', 'partition', 'host'],
+      ['partition', 'host', 'top'],
+      ['partition', 'top', 'host'],
+    ].map((order) => [order.join(', '), order] as const)
+
+    function expectMoved(
+      after: PlanDocument | null,
+      before: PlanDocument | null,
+      ids: readonly string[],
+      delta: Point,
+    ): void {
+      const walls = (before?.walls ?? []).filter((wall) => ids.includes(wall.id))
+      expect(walls).toHaveLength(ids.length)
+      for (const wall of walls) {
+        const moved = after?.walls.find((candidate) => candidate.id === wall.id)
+        expect(moved?.vertices).toEqual(
+          wall.vertices.map(({ x, y }) => ({ x: x + delta.x, y: y + delta.y })),
+        )
+      }
+    }
+
+    it.each(ORDERS)('drags each by the same distance, updated %s', async (_name, order) => {
+      const { store, tool } = await setupDocument(scene(order))
+      const before = store.document
+      store.select(order.map((id) => ({ kind: 'wall', id })))
+
+      tool.onPointerDown({ x: 60, y: 100.5 }, NO_MODIFIERS)
+      tool.onPointerMove({ x: -200, y: 340.5 })
+      tool.onPointerMove({ x: 100, y: 160.5 })
+      tool.onPointerUp({ x: 100, y: 160.5 })
+
+      expectMoved(store.document, before, order, { x: 40, y: 60 })
+      // The wall left out keeps to the host's surface, and its place along it.
+      const outsider = store.document?.walls.find((wall) => wall.id === 'outsider')
+      expect(outsider?.vertices).toEqual([
+        { x: 46, y: 150 },
+        { x: 120, y: 150 },
+      ])
+      expect(store.document?.joints).toEqual(before?.joints)
+
+      store.undo()
+      expect(store.document).toEqual(before)
+      expect(store.canUndo).toBe(false)
+    })
+
+    it.each(ORDERS)('nudges each by the same distance, updated %s', async (_name, order) => {
+      const { store, tool } = await setupDocument(scene(order))
+      const before = store.document
+      store.select(order.map((id) => ({ kind: 'wall', id })))
+
+      tool.nudge(1, 1, true)
+
+      expectMoved(store.document, before, order, { x: 12, y: 12 })
+      expect(store.document?.joints).toEqual(before?.joints)
+      store.undo()
+      expect(store.document).toEqual(before)
+    })
+
+    it('leaves everything where it was when the drag is cancelled', async () => {
+      const { store, tool } = await setupDocument(scene(['partition', 'top', 'host']))
+      const before = store.document
+      store.select(['partition', 'top', 'host'].map((id) => ({ kind: 'wall', id })))
+
+      tool.onPointerDown({ x: 60, y: 100.5 }, NO_MODIFIERS)
+      tool.onPointerMove({ x: 100, y: 160.5 })
+      tool.handleKey('Escape')
+
+      expect(store.document).toEqual(before)
+    })
+  })
+
   it('refuses a body drag when any selected wall has a locked segment', async () => {
     const walls = [
       makeWall({ id: 'a' }),

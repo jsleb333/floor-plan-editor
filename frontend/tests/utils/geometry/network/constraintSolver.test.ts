@@ -256,6 +256,29 @@ describe('solveConstraints', () => {
     })
   })
 
+  it('never moves a held wall, and still brings the others to it', () => {
+    const ends = ['a', 'b', 'c'].map((id) => ({ wall_id: id, end: 'start' as const }))
+    const from = (id: string, x: number): Wall =>
+      wall(
+        id,
+        [
+          { x, y: 0 },
+          { x: 100, y: 100 },
+        ],
+        6,
+      )
+
+    const { moved } = solveConstraints(
+      [from('a', 10), from('b', 20), from('c', 0)],
+      [{ id: 'j', kind: 'corner', ends, rule: 'miter' }],
+      ['a', 'b'],
+      new Set(['a', 'b']),
+    )
+
+    expect([...moved.keys()]).toEqual(['c'])
+    expectPointClose(moved.get('c')?.vertices[0] ?? { x: NaN, y: NaN }, { x: 10, y: 0 })
+  })
+
   it('propagates through a chain of relations', () => {
     const b = wall(
       'b',

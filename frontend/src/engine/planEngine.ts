@@ -230,14 +230,13 @@ function expand(run: Run, command: EditorCommand): boolean {
       return removeDevices(run, new Set([command.deviceId]), command)
     case 'removeCircuit':
       return expandRemoveCircuit(run, command)
-    case 'updateWall': {
-      const endsBefore = wireEndsOf(run.document)
-      applyPrimitive(run, command)
-      run.gesture.editedWallIds.add(command.wallId)
-      applyConstraints(run, [command.wallId])
-      followMovedDevices(run, endsBefore)
-      return true
-    }
+    case 'updateWall':
+      return reshapeWalls(run, [command])
+    case 'updateWalls':
+      return reshapeWalls(
+        run,
+        command.walls.map((wall) => ({ type: 'updateWall', wallId: wall.id, wall })),
+      )
     case 'updateDevice': {
       const endsBefore = wireEndsOf(run.document)
       applyPrimitive(run, command)
@@ -277,6 +276,25 @@ function expand(run: Run, command: EditorCommand): boolean {
       applyPrimitive(run, command)
       return false
   }
+}
+
+/**
+ * Applies every wall edit before the constraint step runs, once, with all of
+ * those walls held where the edits put them. Solving after each one instead
+ * would tilt the walls still waiting for theirs, and slide what stands on them.
+ */
+function reshapeWalls(
+  run: Run,
+  edits: readonly Extract<EditorCommand, { type: 'updateWall' }>[],
+): boolean {
+  const endsBefore = wireEndsOf(run.document)
+  for (const edit of edits) {
+    applyPrimitive(run, edit)
+    run.gesture.editedWallIds.add(edit.wallId)
+  }
+  applyConstraints(run, new Set(edits.map((edit) => edit.wallId)))
+  followMovedDevices(run, endsBefore)
+  return true
 }
 
 /** Applies a wire edit unless the one-circuit rule refuses it, then records why. */
@@ -389,19 +407,25 @@ function expandRemoveCircuit(
 }
 
 /**
- * Pulls the relations disturbed by an edit to `seedWallIds` back into truth
+ * Pulls the relations disturbed by an edit to `editedWallIds` back into truth
  * (spec S1b/S3a): the neighbours a corner, T or shared surface binds to them
  * move to suit. The document stays the truth about where every wall is, so
  * nothing downstream needs a correction pass (`docs/WALL_NETWORK.md` §5).
  *
  * A relation that was already apart when the transaction started pulls nothing:
  * restoring it would move a wall the user left elsewhere, by any distance.
+ *
+ * The seeds go in document order, so the outcome does not depend on the order
+ * the walls were selected or listed in.
  */
-function applyConstraints(run: Run, seedWallIds: readonly string[]): void {
+function applyConstraints(run: Run, editedWallIds: ReadonlySet<string>): void {
   const { gesture } = run
   const loosened = (gesture.loosened ??= loosenedRelations(gesture.start))
   const joints = run.document.joints.flatMap((joint) => loosened.get(joint) ?? [joint])
-  const solution = solveConstraints(run.document.walls, joints, seedWallIds)
+  const seedWallIds = run.document.walls.flatMap((wall) =>
+    editedWallIds.has(wall.id) ? [wall.id] : [],
+  )
+  const solution = solveConstraints(run.document.walls, joints, seedWallIds, editedWallIds)
   for (const [wallId, wall] of solution.moved) {
     applyPrimitive(run, { type: 'updateWall', wallId, wall })
   }

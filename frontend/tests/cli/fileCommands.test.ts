@@ -5,7 +5,7 @@ import path from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { EditorCommand } from '@/engine/commands'
-import type { PlanDocument } from '@/types/plan'
+import type { Joint, PlanDocument, Wall } from '@/types/plan'
 
 import { writePlanFile } from '../../cli/planStore'
 import {
@@ -138,6 +138,52 @@ describe('plan CLI on a plan file', () => {
     expect(outcome.stdout).toContain(
       'reversed  3.5" center closed counter-clockwise (left = inside)',
     )
+  })
+
+  it('moves joined walls together exactly, and undoes it', async () => {
+    const wallFrom = (id: string, x1: number, y1: number, x2: number, y2: number): Wall =>
+      makeWall({
+        id,
+        vertices: [
+          { x: x1, y: y1 },
+          { x: x2, y: y2 },
+        ],
+      })
+    const place = (d: number): Wall[] => [
+      wallFrom('partition', 1.75 + d, 100 + d, 120 + d, 100 + d),
+      wallFrom('top', d, d, 150 + d, d),
+      wallFrom('host', d, d, d, 200 + d),
+    ]
+    const joints: Joint[] = [
+      {
+        id: 'corner:host:start|top:start',
+        kind: 'corner',
+        ends: [
+          { wall_id: 'host', end: 'start' },
+          { wall_id: 'top', end: 'start' },
+        ],
+        rule: 'miter',
+      },
+      {
+        id: 'tee:partition:start>host#0',
+        kind: 'tee',
+        end: { wall_id: 'partition', end: 'start' },
+        host: { wall_id: 'host', segment_index: 0 },
+      },
+    ]
+    await writePlanFile(planFile, 'Joined', makeDocument({ walls: place(0), joints }))
+    const original = await readPlanFileDocument(planFile)
+    const batch = await writeBatch('move.json', [{ type: 'updateWalls', walls: place(60) }])
+    const inverse = path.join(directory, 'undo.json')
+
+    const applied = await runCli(['apply', planFile, batch, '--force', '--inverse-out', inverse])
+
+    expect(applied.status).toBe(0)
+    const moved = await readPlanFileDocument(planFile)
+    expect(moved.walls).toEqual(place(60))
+    expect(moved.joints).toEqual(joints)
+    expect((await runCli(['apply', planFile, inverse])).status).toBe(0)
+    expect(await readPlanFileDocument(planFile)).toEqual(original)
   })
 
   it('splits and joins walls, and says why a split is refused', async () => {

@@ -33,13 +33,17 @@ export interface ConstraintSolution {
  * re-checked and reported, which catches the over-constrained cases without
  * needing a pass counter.
  *
- * @param seedWallIds The walls the user changed; they are held fixed and their
- *   neighbours move to suit.
+ * @param seedWallIds The walls propagation starts from; their neighbours move to
+ *   suit.
+ * @param heldWallIds Walls that never move, not even to suit another seed: those
+ *   an edit has placed exactly. None by default, so that healing a whole plan can
+ *   start from every wall and still move any of them.
  */
 export function solveConstraints(
   walls: readonly Wall[],
   joints: readonly Joint[],
   seedWallIds: readonly string[],
+  heldWallIds: ReadonlySet<string> = new Set(),
 ): ConstraintSolution {
   const working = new Map(walls.map((wall) => [wall.id, wall]))
   const moved = new Map<string, Wall>()
@@ -56,7 +60,7 @@ export function solveConstraints(
       settled.add(joint.id)
       // A corner may join three walls or more; all the others follow this one.
       for (const freeId of new Set(wallIdsOf(joint))) {
-        if (freeId === fixedId) continue
+        if (freeId === fixedId || heldWallIds.has(freeId)) continue
         const free = working.get(freeId)
         const fixed = working.get(fixedId)
         if (!free || !fixed || free.locked_segments.length > 0) continue

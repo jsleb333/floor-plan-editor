@@ -320,15 +320,16 @@ browser's own PNG export, which needs a browser.
 - `addDimension` and `updateDimension` store, for each anchored end, the point
   it resolves to, so a batch may give any `p1`/`p2` for an anchored end (spec
   S8); `show` prints each end where it is drawn and what it follows.
-- `splitWall` and `joinWalls` exist only as engine commands: `applyCommand`
-  gives them no primitive meaning, so a `"primitive": true` batch ignores them.
-  When the engine refuses one (a cut through a door, walls that do not meet, or
+- `splitWall`, `joinWalls` and `updateWalls` exist only as engine commands:
+  `applyCommand` gives them no primitive meaning, so a `"primitive": true` batch
+  ignores them.
+  When the engine refuses a command (a cut through a door, walls that do not meet, or
   an `addWire`/`updateWire` that would put a non-source device on a second
   circuit, REQUIREMENTS C3),
   `apply` (like every command that edits, through `cli/editPlan.ts`) lists the
   reason under `Refused:` (`refusals` in `--json`) and the
   rest of the batch still applies.
-- The constraint step needs the document _after_ the `updateWall`, so the engine
+- The constraint step needs the document _after_ the wall edit, so the engine
   applies commands as it expands them rather than expanding first.
 - `index` fields on `add*` commands stay optional; the CLI never needs them.
 - The `file` store writes the same envelope as `exportPlanJson`, so a file

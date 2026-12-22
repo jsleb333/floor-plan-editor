@@ -430,7 +430,7 @@ the delete back until the user picks when there are any such wires (spec W5, see
 `WireDeleteChoice.vue`);
 removing a circuit removes its wires) and the wall constraint step, and
 returns the primitive commands applied with their inverses. A command that can
-move a device (`updateDevice`, or `updateWall` with its constraint step) also
+move a device (`updateDevice`, or a wall edit with its constraint step) also
 rewrites the control points of every wire whose endpoint moved, by the
 similarity transform taking the old endpoint pair to the new one (spec W3,
 `followEndpoints` in `utils/geometry/wires.ts`), in the same undo step. The
@@ -442,6 +442,13 @@ gesture's own wall edits pulled apart and records those its final geometry
 implies ([WALL_NETWORK.md](WALL_NETWORK.md#10a-breaking-a-relation)). The store
 wraps a compound edit in a single transaction and calls `settleRelations` when
 the transaction commits.
+
+Walls moved together go in one `updateWalls` command (a body drag or a nudge of
+several walls). The engine applies one `updateWall` per wall, then runs the
+constraint step once with all of them held in place, so each ends up exactly
+where the command puts it. One command per wall would solve in between, tilting
+the walls still waiting for their turn and sliding what stands on them
+([WALL_NETWORK.md](WALL_NETWORK.md#5-constraint-solver-document-level)).
 
 Two commands have no primitive reading at all: `splitWall` and `joinWalls`
 (spec S3). `engine/wallSplitJoin.ts` plans each one — `planSplitWall` /

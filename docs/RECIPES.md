@@ -203,6 +203,17 @@ and limits: [PLAN_ENGINE_CLI.md](PLAN_ENGINE_CLI.md). Run it from `frontend/`;
    the type to the catalog default. Without `fromLoadW`, the second command
    replaces every other load of the type, including those set by hand.
 
+   To move several joined walls together, give them all to one `updateWalls`
+   command, each as it must end up:
+
+   ```json
+   [{ "type": "updateWalls", "walls": [{ "id": "north", "...": "..." }, { "id": "east", "...": "..." }] }]
+   ```
+
+   Each lands exactly there, and the walls joined to them follow once. One
+   `updateWall` per wall lets the walls pull each other about in between, which
+   can shift what stands on them.
+
    `removeDevice` and `removeWall` delete the wires of the devices that go,
    unless the command asks to reconnect them. Each circuit is then bridged
    around those devices, with the wire ids you give:

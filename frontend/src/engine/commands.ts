@@ -68,6 +68,12 @@ export type EditorCommand =
   | { type: 'addJoints'; joints: Joint[]; positions?: number[] }
   | { type: 'removeJoints'; jointIds: string[] }
   | { type: 'updateWall'; wallId: string; wall: Wall }
+  /**
+   * Replaces several walls at once, as moving them together does (spec S3): each
+   * ends up exactly as given, whatever their order, and the walls joined to them
+   * follow once. Expanded by the plan engine into one `updateWall` per wall.
+   */
+  | { type: 'updateWalls'; walls: Wall[] }
   /** Takes the wall's openings and attached devices along; the options are for those devices' wires. */
   | ({ type: 'removeWall'; wallId: string } & DeviceWireOptions)
   /**
@@ -188,6 +194,7 @@ export function applyCommand(document: PlanDocument, command: EditorCommand): Pl
         walls: removeById(document.walls, command.wallId),
         joints: document.joints.filter((joint) => !wallIdsOf(joint).includes(command.wallId)),
       }
+    case 'updateWalls':
     case 'splitWall':
     case 'joinWalls':
     case 'applyDeviceDefaultLoad':
@@ -331,6 +338,7 @@ export function invertCommand(
         index,
       }
     }
+    case 'updateWalls':
     case 'splitWall':
     case 'joinWalls':
     case 'applyDeviceDefaultLoad':

@@ -677,6 +677,111 @@ describe('relations an edit breaks (spec S3)', () => {
       expect(moved.walls).toEqual(document.walls.map((wall) => shift(wall, 37.3, -12.7)))
     })
 
+    it('moves several of its walls together by the same distance, whatever their order', () => {
+      const document = room()
+      const moveTogether = (...ids: string[]): PlanDocument =>
+        applyBatch(document, [
+          { type: 'updateWalls', walls: ids.map((id) => shift(wallOf(document, id), 37.3, -12.7)) },
+        ]).document
+
+      const moved = moveTogether('partition', 'side1', 'side0')
+
+      for (const id of ['partition', 'side1', 'side0']) {
+        expect(wallOf(moved, id)).toEqual(shift(wallOf(document, id), 37.3, -12.7))
+      }
+      // The two sides left out follow by the corners they share, and only there.
+      expect(verticesOf(moved, 'side3')).toEqual([
+        { x: 0, y: 200 },
+        { x: 37.3, y: -12.7 },
+      ])
+      for (const order of [
+        ['side0', 'side1', 'partition'],
+        ['side1', 'partition', 'side0'],
+      ]) {
+        expect(moveTogether(...order).walls).toEqual(moved.walls)
+      }
+    })
+
+    it('detaches a locked wall that cannot follow the walls moved together', () => {
+      const start = room()
+      const document = {
+        ...start,
+        walls: start.walls.map((wall) =>
+          wall.id === 'side3' ? { ...wall, locked_segments: [0] } : wall,
+        ),
+      }
+      const ids = ['side0', 'side1', 'side2', 'partition']
+
+      const { document: moved, applied } = applyBatch(document, [
+        { type: 'updateWalls', walls: ids.map((id) => shift(wallOf(document, id), 30, 0)) },
+      ])
+
+      expect(wallOf(moved, 'side3')).toEqual(wallOf(document, 'side3'))
+      expect(moved.joints).toEqual(
+        document.joints.filter((joint) => joint.kind === 'tee' || !joint.id.includes('side3')),
+      )
+      expect(revert(moved, applied)).toEqual(document)
+    })
+
+    it('puts each wall exactly where told, letting go of what that pulls apart', () => {
+      const document = room()
+
+      const { document: moved } = applyBatch(document, [
+        {
+          type: 'updateWalls',
+          walls: [
+            shift(wallOf(document, 'side0'), 0, -40),
+            shift(wallOf(document, 'side1'), 25, 0),
+          ],
+        },
+      ])
+
+      expect(wallOf(moved, 'side0')).toEqual(shift(wallOf(document, 'side0'), 0, -40))
+      expect(wallOf(moved, 'side1')).toEqual(shift(wallOf(document, 'side1'), 25, 0))
+      expect(moved.joints).toHaveLength(document.joints.length - 1)
+    })
+
+    it('carries what is attached to the walls moved together', () => {
+      const start = room()
+      const device = makeDevice({
+        id: 'on-partition',
+        attachment: { wall_id: 'partition', segment_index: 0, t: 50, side: 'left' },
+        position: null,
+      })
+      const loose = makeDevice({ id: 'loose', attachment: null, position: { x: 400, y: 0 } })
+      const document = {
+        ...start,
+        devices: [device, loose],
+        openings: [makeOpening({ id: 'door', wall_id: 'side0', segment_index: 0, t: 40 })],
+        circuits: [makeCircuit()],
+        wires: [
+          makeWire({
+            id: 'wire',
+            from_device_id: 'on-partition',
+            to_device_id: 'loose',
+            control_points: [{ x: 250, y: 80 }],
+          }),
+        ],
+      }
+      const move = (...ids: string[]): PlanDocument =>
+        applyBatch(document, [
+          { type: 'updateWalls', walls: ids.map((id) => shift(wallOf(document, id), 40, 60)) },
+        ]).document
+
+      const moved = move('partition', 'side1', 'side0')
+
+      expect(moved.devices).toEqual(document.devices)
+      expect(moved.openings).toEqual(document.openings)
+      const before = wireEndpoint(device, document.walls)
+      const after = wireEndpoint(device, moved.walls)
+      expect(before && after && { x: after.x - before.x, y: after.y - before.y }).toEqual({
+        x: 40,
+        y: 60,
+      })
+      expect(moved.wires).not.toEqual(document.wires)
+      expect(move('side0', 'side1', 'partition').wires).toEqual(moved.wires)
+    })
+
     it('keeps every relation when one side is moved out', () => {
       const document = room()
 

@@ -175,7 +175,11 @@ Computed once per document version and cached (the existing per-wall
 `utils/geometry/network/constraintSolver.ts` — pure: document in, document out.
 Invoked by edit commands in the editor store, never by render.
 
-- **Input**: the document plus the wall ids the user just changed (seeds).
+- **Input**: the document plus the wall ids the user just changed (seeds). An
+  edit holds all its seeds in place, also relative to one another, so walls moved
+  together (`updateWalls`) keep the positions the edit gave them and only the
+  walls outside the set follow. Healing a plan on open seeds every wall and holds
+  none (§9a).
 - **Propagation**: breadth-first from the seeds over the joint graph. Each joint
   satisfies itself by adjusting the _other_ party minimally — perpendicular
   spine offset for `flush`, endpoint move for `corner`/`tee`. A corner of three
