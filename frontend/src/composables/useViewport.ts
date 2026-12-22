@@ -57,6 +57,11 @@ export interface UseViewportReturn {
   setZoom: (target: number, screenAnchor?: Point) => void
   /** Fits a world rectangle into the viewport with a screen padding in pixels. */
   fitToRect: (rect: Rect, padding?: number, insets?: FitInsets) => void
+  /**
+   * Brings a world point into the unoccluded region at the current zoom: centred
+   * there when it is outside, untouched when it already shows.
+   */
+  revealPoint: (point: Point, padding?: number, insets?: FitInsets) => void
   getViewport: () => Viewport
   setViewport: (viewport: Viewport) => void
 }
@@ -125,11 +130,25 @@ export function useViewport(initial?: Viewport): UseViewportReturn {
     // Centre the rect within the UNOCCLUDED region: the world point at the
     // viewport centre shifts toward the heavier inset by half the imbalance,
     // converted to world units at the final (possibly clamped) scale.
-    const s = zoom.value * BASE_PIXELS_PER_INCH
+    centreUnoccluded({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }, insets)
+  }
+
+  function centreUnoccluded(point: Point, insets: FitInsets): void {
     center.value = {
-      x: rect.x + rect.width / 2 + (insets.right - insets.left) / (2 * s),
-      y: rect.y + rect.height / 2 + (insets.bottom - insets.top) / (2 * s),
+      x: point.x + (insets.right - insets.left) / (2 * scale.value),
+      y: point.y + (insets.bottom - insets.top) / (2 * scale.value),
     }
+  }
+
+  function revealPoint(point: Point, padding = 48, insets: FitInsets = NO_INSETS): void {
+    const { x, y } = worldToScreen(point)
+    const { width, height } = viewportSize.value
+    const visible =
+      x >= insets.left + padding &&
+      x <= width - insets.right - padding &&
+      y >= insets.top + padding &&
+      y <= height - insets.bottom - padding
+    if (!visible) centreUnoccluded(point, insets)
   }
 
   const transform = computed(() => {
@@ -175,6 +194,7 @@ export function useViewport(initial?: Viewport): UseViewportReturn {
     zoomAtPoint,
     setZoom,
     fitToRect,
+    revealPoint,
     getViewport,
     setViewport,
   }

@@ -245,11 +245,16 @@ function fitTo(rect: Rect | null, insets?: FitInsets): void {
   )
 }
 
+/** Pans to a world point unless it already shows clear of the chrome; keeps the zoom. */
+function reveal(point: Point, insets?: FitInsets): void {
+  viewport.revealPoint(point, FIT_PADDING_PX, insets)
+}
+
 function zoomTo100(): void {
   viewport.setZoom(1)
 }
 
-defineExpose({ fitTo, zoomTo100 })
+defineExpose({ fitTo, reveal, zoomTo100 })
 
 onMounted(() => {
   const el = containerEl.value

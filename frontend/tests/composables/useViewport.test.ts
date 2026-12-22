@@ -103,6 +103,34 @@ describe('useViewport', () => {
     })
   })
 
+  describe('revealPoint', () => {
+    const insets = { left: 0, right: 200, top: 0, bottom: 0 }
+
+    it('leaves the view alone when the point already shows', () => {
+      const viewport = makeViewport(800, 600)
+      viewport.setViewport({ center: { x: 0, y: 0 }, zoom: 1 })
+
+      viewport.revealPoint({ x: 50, y: 50 }, 48, insets)
+
+      expect(viewport.getViewport()).toEqual({ center: { x: 0, y: 0 }, zoom: 1 })
+    })
+
+    it.each([
+      ['off screen', { x: 1000, y: -400 }],
+      ['under the chrome', { x: 150, y: 0 }],
+    ])('centres a point %s in the unoccluded region, keeping the zoom', (_, point) => {
+      const viewport = makeViewport(800, 600)
+      viewport.setViewport({ center: { x: 0, y: 0 }, zoom: 1 })
+
+      viewport.revealPoint(point, 48, insets)
+
+      expect(viewport.zoom.value).toBe(1)
+      const onScreen = viewport.worldToScreen(point)
+      expect(onScreen.x).toBeCloseTo(300, 10)
+      expect(onScreen.y).toBeCloseTo(300, 10)
+    })
+  })
+
   it('produces an SVG transform matching the world-to-screen mapping', () => {
     const viewport = makeViewport()
     viewport.setViewport({ center: { x: 0, y: 0 }, zoom: 1 })
