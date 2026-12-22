@@ -28,6 +28,7 @@ import {
   boundsOfPoints,
   boundsOfRings,
   clampOpeningT,
+  constrainedVertexOnLine,
   constrainedVertexPosition,
   cross,
   deviceWallGaps,
@@ -37,6 +38,7 @@ import {
   distance,
   dot,
   hostContactAt,
+  hostContactLine,
   hostOffsetChips,
   hostOffsetGaps,
   hostOffsetT,
@@ -92,7 +94,7 @@ import {
 import { DEFAULT_DISPLAY_PRECISION_IN, formatFeetInches, parseFeetInches } from '@/utils/units'
 
 import { dimensionEndFor } from './useDimensionTool'
-import { gridSizeOf, useSnapping } from './useSnapping'
+import { SNAP_THRESHOLD_PX, gridSizeOf, useSnapping } from './useSnapping'
 import type { SnapSettings } from './useSnapping'
 import type { PressModifiers } from './useViewportGestures'
 import { DIMENSION_ANCHOR_KEY, isBufferKey } from './useWallTool'
@@ -303,7 +305,14 @@ type PointerState =
   | { mode: 'idle' }
   | { mode: 'pending'; intent: DragIntent; startWorld: Point; additive: boolean }
   | { mode: 'band'; anchor: Point; cursor: Point; additive: boolean }
-  | { mode: 'vertexDrag'; wallId: string; vertexIndex: number; original: Wall }
+  | {
+      mode: 'vertexDrag'
+      wallId: string
+      vertexIndex: number
+      original: Wall
+      /** The host wall the vertex stood on when the drag started (spec S2a). */
+      startHost: HostContact | null
+    }
   | {
       mode: 'segmentDrag'
       wallId: string
@@ -1029,6 +1038,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
         wallId: wall.id,
         vertexIndex: intent.vertexIndex,
         original: wall,
+        startHost: hostContactAt(wall.vertices[intent.vertexIndex], walls.value, wall.id),
       }
       return
     }
@@ -1436,6 +1446,12 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     })
   }
 
+  /**
+   * Moves a vertex to its angle-preserving position (spec S3), or freely with
+   * Alt or angle snap off. One that stood on a host wall stays on it, still
+   * preserving angles, while the cursor is within snapping range of the line it
+   * stood on (spec S2a).
+   */
   function applyVertexDrag(
     current: Extract<PointerState, { mode: 'vertexDrag' }>,
     world: Point,
@@ -1446,7 +1462,16 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       position = snapping.resolve(world, null, false).point
     } else {
       const { prev, next } = handleNeighbours(original, current.vertexIndex)
-      position = constrainedVertexPosition(prev, next, world)
+      const onHost =
+        current.startHost &&
+        constrainedVertexOnLine(
+          prev,
+          next,
+          world,
+          hostContactLine(current.startHost),
+          thresholdIn(SNAP_THRESHOLD_PX),
+        )
+      position = onHost ?? constrainedVertexPosition(prev, next, world)
     }
     store.mutate({
       type: 'updateWall',
@@ -1769,13 +1794,10 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     if (typed === null || typed < 0 || !host || !gaps) return
     const gap = gaps[effectiveSide(gaps)]
     if (!gap) return
-    const { wall: hostWall, segmentIndex, offsetIn } = host.contact
-    const a = hostWall.vertices[segmentIndex]
-    const b = hostWall.vertices[(segmentIndex + 1) % hostWall.vertices.length]
+    const { a, b } = hostContactLine(host.contact)
     const t = hostOffsetT(gap, typed)
     if (t <= 0 || t >= distance(a, b)) return
-    const u = normalize(sub(b, a))
-    const position = add(add(a, scale(u, t)), scale(perpendicular(u), offsetIn))
+    const position = add(a, scale(normalize(sub(b, a)), t))
     store.mutate({
       type: 'updateWall',
       wallId: host.wall.id,

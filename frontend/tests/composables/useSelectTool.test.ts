@@ -8,7 +8,7 @@ import type { SnapSettings } from '@/composables/useSnapping'
 import type { SegmentEditRefusal } from '@/engine/wallSegments'
 import { getPlan, savePlanDocument } from '@/persistence/plans'
 import { UNDERLAY_ELEMENT_ID, useEditorStore } from '@/stores/editor'
-import type { Guide, PlanDocument, Point, Wall } from '@/types/plan'
+import type { Guide, Joint, PlanDocument, Point, Wall } from '@/types/plan'
 import type { ImageSize } from '@/utils/imageSize'
 import { underlayToWorld } from '@/utils/underlay'
 import {
@@ -625,6 +625,95 @@ describe('useSelectTool', () => {
     expect(store.document?.walls.find((wall) => wall.id === 'teed')?.vertices[0]).toEqual({
       x: 210,
       y: 3,
+    })
+  })
+
+  describe('dragging a vertex along the wall it stands on, with angle snap on (specs S2a/S3)', () => {
+    const TEE: Joint = {
+      id: 'tee',
+      kind: 'tee',
+      end: { wall_id: 'teed', end: 'start' },
+      host: { wall_id: 'host', segment_index: 0 },
+    }
+
+    async function pressTeedEnd(): Promise<Awaited<ReturnType<typeof setupDocument>>> {
+      const context = await setupDocument({ walls: teedOnHost(), joints: [TEE] })
+      context.store.select([{ kind: 'wall', id: 'teed' }])
+      context.tool.onPointerDown({ x: 150, y: 3 }, NO_MODIFIERS)
+      return context
+    }
+
+    function teedStart(store: ReturnType<typeof useEditorStore>): Point | undefined {
+      return store.document?.walls.find((wall) => wall.id === 'teed')?.vertices[0]
+    }
+
+    it('keeps the vertex on the host with its chips all the way along, wobble included', async () => {
+      const { store, tool } = await pressTeedEnd()
+
+      for (const cursor of [
+        { x: 160, y: 4 },
+        { x: 190, y: 1 },
+        { x: 210, y: 6 },
+        { x: 230, y: 3 },
+        { x: 120, y: 7 },
+        { x: 80, y: 2 },
+      ]) {
+        tool.onPointerMove(cursor)
+        expect(teedStart(store)?.y).toBeCloseTo(3, 9)
+        expect(tool.preview.value.chips.map((chip) => chip.side)).toEqual(['left', 'right'])
+      }
+    })
+
+    it('moves it to where an allowed direction of its wall crosses the host', async () => {
+      const { store, tool } = await pressTeedEnd()
+
+      tool.onPointerMove({ x: 110, y: 4 })
+      expect(teedStart(store)).toEqual({ x: 150, y: 3 })
+      tool.onPointerMove({ x: 90, y: 4 })
+      tool.onPointerUp({ x: 90, y: 4 })
+
+      // 45° from the other end at (150, 100), still on the host's face once dropped.
+      expect(teedStart(store)?.x).toBeCloseTo(53, 9)
+      expect(teedStart(store)?.y).toBeCloseTo(3, 9)
+      expect(store.wallNetwork.unsatisfiedJointIds).toEqual([])
+    })
+
+    it('takes a typed offset after a long drag', async () => {
+      const { store, tool } = await pressTeedEnd()
+
+      tool.onPointerMove({ x: 215, y: 5 })
+      for (const key of ['6', '0', 'Enter']) tool.handleKey(key)
+
+      expect(teedStart(store)?.x).toBeCloseTo(111.75, 9)
+      expect(teedStart(store)?.y).toBeCloseTo(3, 9)
+    })
+
+    it('lets go of the host when dragged clearly away, and stays where it was dropped', async () => {
+      const { store, tool } = await pressTeedEnd()
+
+      tool.onPointerMove({ x: 152, y: 20 })
+      expect(tool.preview.value.chips).toEqual([])
+      tool.onPointerUp({ x: 152, y: 20 })
+
+      expect(teedStart(store)).toEqual({ x: 150, y: 20 })
+    })
+
+    it('lets go past the end of the host', async () => {
+      const { store, tool } = await pressTeedEnd()
+
+      tool.onPointerMove({ x: 250, y: 3 })
+
+      expect(teedStart(store)?.y).not.toBeCloseTo(3)
+      expect(tool.preview.value.chips).toEqual([])
+    })
+
+    it('follows the cursor freely while Alt is held', async () => {
+      const { store, tool } = await pressTeedEnd()
+
+      tool.setAlt(true)
+      tool.onPointerMove({ x: 171, y: 5 })
+
+      expect(teedStart(store)).toEqual({ x: 171, y: 5 })
     })
   })
 

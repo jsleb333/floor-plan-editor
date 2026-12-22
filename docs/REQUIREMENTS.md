@@ -274,7 +274,12 @@ follow their devices; only interior control points are absolute.
   which side's dimension the typed value applies to, and the dimension chip
   can be clicked to cycle its anchor (near face / reference line / far face)
   for the rare non-face measurement. The same mechanism applies when dragging
-  an existing wall segment or vertex along a host wall.
+  an existing wall segment or vertex along a host wall. A dragged vertex that
+  stood on a host wall when the drag began stays on it, on the same surface,
+  while the cursor is within snapping range of it: it goes to the point nearest
+  the cursor where its segments keep allowed directions (S3), and a typed value
+  places it anywhere between. Farther away, or past the end of the host segment,
+  it lets go.
   In the wall tool, offsets place the **first** vertex: while the pending
   point rides a host before the first click, typing is an offset and Tab
   switches chips; once the chain has started, typing is the segment length

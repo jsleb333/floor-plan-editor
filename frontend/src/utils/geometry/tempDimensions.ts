@@ -395,6 +395,15 @@ export function hostContactAt(
   return null
 }
 
+/** The line a contact sits on: the host segment's reference line, or the face it is on. */
+export function hostContactLine(contact: HostContact): { a: Point; b: Point } {
+  const { vertices } = contact.wall
+  const a = vertices[contact.segmentIndex]
+  const b = vertices[(contact.segmentIndex + 1) % vertices.length]
+  const across = scale(perpendicular(normalize(sub(b, a))), contact.offsetIn)
+  return { a: add(a, across), b: add(b, across) }
+}
+
 /** The subject's two faces as along-host shifts from where its reference line meets the host. */
 function subjectFaces(
   subject: HostOffsetSubject,

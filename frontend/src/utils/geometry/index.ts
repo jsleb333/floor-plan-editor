@@ -122,7 +122,7 @@ export {
   type ChainEditInput,
   type ChainEditResult,
 } from './chainEdit'
-export { constrainedVertexPosition } from './vertexDrag'
+export { constrainedVertexOnLine, constrainedVertexPosition } from './vertexDrag'
 export {
   DEFAULT_DOOR_WIDTH_IN,
   DEFAULT_WINDOW_WIDTH_IN,
@@ -173,6 +173,7 @@ export {
 export {
   NEAR_FACE_ANCHORS,
   hostContactAt,
+  hostContactLine,
   hostOffsetChips,
   hostOffsetGaps,
   hostOffsetT,
