@@ -720,7 +720,10 @@ floor to the storey below. They carry no load on this plan — their load overri
   `<g>` groups (structure, devices, one group per circuit, annotations), so it
   is editable in Inkscape/Illustrator.
 - **X3 PNG** — Raster export with selectable resolution/scale and optional
-  transparent background.
+  transparent background. The scale is a preset (12, 24 or 48 pixels per foot)
+  or any number from 1 to 600. The dialog shows the size of the image in pixels
+  and, when it is over the 16-megapixel limit, refuses the export before the
+  click and gives the largest scale that fits.
 - **X4** — Export dialog offers: layers to include, with/without underlay,
   with/without dimension annotations, with/without custom guides (S9; off by
   default), with/without the legend and its language. The **structure** layer is

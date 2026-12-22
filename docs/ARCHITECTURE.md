@@ -380,7 +380,9 @@ own words in English and Québec French; user text (circuit names, labels) is
 never translated, and French device names come from the catalog's `legendFr`.
 `svgPrimitives.ts` carries the escaping, rounding and pictogram-shape
 rendering both builders share. `pngExport.ts`
-rasterizes that same SVG string on an offscreen canvas (capped ~16 MP), and
+rasterizes that same SVG string on an offscreen canvas (capped ~16 MP; the
+dialog sizes the image beforehand with the same `planViewBox` and `measurePng`,
+and `largestPixelsPerFoot` gives the scale that fits), and
 `jsonExport.ts` round-trips the raw `PlanDocument` — so all three exports share
 one geometry source. Dimensions round to the plan's own precision, else to the
 `defaultPrecisionIn` option: `ExportDialog.vue` passes the app preference, since
