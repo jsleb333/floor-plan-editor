@@ -50,8 +50,11 @@ support, full Canadian Electrical Code validation, plumbing/HVAC layers, 3D.
 - Internal canonical unit: **inches**, stored as floats. One drawing unit = 1 inch.
 - Display format: feet and inches (`12'6"`, `9'0 1/8"`). Fractional inches
   displayed to the nearest **1/8" by default** (configurable: 1", 1/2", 1/4", 1/8").
-- The viewport shows rulers graduated in feet, and a light grid (default 12",
-  minor 3") that fades with zoom level.
+- The viewport shows rulers graduated in feet, and a light grid: a heavier line
+  every foot, and minor lines at the user's **grid size** (§5.9 tier 1; 1", 2",
+  3" default, 4", 6" or 12"). Lines fade out as zooming out crowds them; the
+  spacing itself never changes with zoom, and grid snapping always uses the
+  grid size, faded or not.
 - Snap steps (grid, nudge) are expressed in real units. Snap **capture radii** are
   in screen pixels, so a snap feels the same at every zoom.
 
@@ -126,9 +129,12 @@ follow their devices; only interior control points are absolute.
   last viewport position and the active mode and tool (E10).
 - **P5 Creation flow** — "New plan" expands into an inline creation card on
   the home page (no modal): plan name (required, autofocused), optional
-  description, and an optional underlay photo drop zone. A collapsed
-  "Defaults" expander seeds the plan's settings (§5.9 tier 2: wall thickness
-  presets, display precision) from the app preferences. Creating with a
+  description, and an optional underlay photo drop zone. A "Defaults" expander
+  (collapsed at first, then left as the user last had it) seeds the plan's
+  settings (§5.9 tier 2): wall thickness presets start from the built-in list,
+  display precision from the app preference. An untouched precision is left
+  unset in the plan, which then keeps following the preference; one picked on
+  the card is stored as the plan's override. Creating with a
   photo uploads it and opens the editor with the **Calibrate tool** armed
   (Structure mode) and the underlay loaded (U2) — drop, name, calibrate,
   trace. Creating without opens the empty-state editor with the wall tool
@@ -692,13 +698,17 @@ instance**; catalogs and presets provide defaults, never hard limits. Three
 tiers, from global to local:
 
 **Tier 1 — App preferences** (stored in the browser, apply to all plans):
-display resolution (1/8" default), grid size, default snap toggles, panel
-collapsed states, last-used tool options.
+display precision (1/8" default), grid size (3" default), default snap toggles,
+panel collapsed states (the creation card's Defaults, the home page's archived
+plans), last-used tool options. Display precision and grid size are edited in
+the Inspector overview's **App preferences** section (§6.1), below the settings
+of the open plan; the others are remembered where they are used.
 
 **Tier 2 — Plan settings** (stored in the plan document, so plans are
 self-contained): plan description, wall thickness presets (default list:
 12" exterior, 4½" interior, 3½" interior _default_; user-editable), display
-precision override (falls back to the tier-1 app preference when unset),
+precision override (falls back to the tier-1 app preference when unset, on
+screen and in exports, and can be returned to it),
 device catalog defaults (per-type default load — e.g. change "baseboard
 default" from 1000 W to 750 W; affects future placements, with an explicit
 "apply to existing" action, never a silent retroactive change). All of
@@ -785,7 +795,8 @@ a later tuning pass, gated on the E5 frame budget and a
        one component, two entry points, zero duplication.
      - **Inspector** — plan settings (name, description, display
        precision), whole-plan layer visibility (underlay, structure,
-       devices, annotations — E7), and export.
+       devices, annotations — E7), app preferences (default display
+       precision, grid size — §5.9 tier 1), and export.
 - **Bottom status bar**: live snap toggles, wall reference side (during wall
   drawing), the circuit-warning indicator (⚠ + count when any circuit is
   over 80 %, C4 — clicking it switches to Electrical mode), the active

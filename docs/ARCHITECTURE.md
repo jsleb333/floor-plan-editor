@@ -361,7 +361,9 @@ never translated, and French device names come from the catalog's `legendFr`.
 rendering both builders share. `pngExport.ts`
 rasterizes that same SVG string on an offscreen canvas (capped ~16 MP), and
 `jsonExport.ts` round-trips the raw `PlanDocument` — so all three exports share
-one geometry source.
+one geometry source. Dimensions round to the plan's own precision, else to the
+`defaultPrecisionIn` option: `ExportDialog.vue` passes the app preference, since
+headless code cannot read it, and the plan CLI leaves it at 1/8″.
 
 ### Editor store: commands, undo/redo, transactions
 
@@ -502,7 +504,9 @@ The full add-a-tool checklist is in
 `useSnapping` is the shared snap engine (pure): priority is chain-close →
 wall endpoint → wall midpoint → projection onto a wall reference line
 (producing the attachment used for T-junctions) → 45° angle constraint →
-grid (3″ step, 10 px threshold). Alt disables only angle + grid. Results
+grid (the `gridSizeIn` preference, 10 px threshold). Alt disables only angle +
+grid. The tools that round their own lengths and offsets read the same pitch
+through `gridSizeOf`, and `ViewportCanvas` draws it. Results
 carry a marker kind and optional guide ray that tools pass through their
 previews so overlays can visualize the snap *before* the click (E6). Snap
 toggles persist to `localStorage` via `useSnapSettings`.
@@ -643,6 +647,7 @@ covers the moment between load and save.
 | `stores/editor.ts` | The open plan: document, history, selection, autosave, circuit session, clipboard; the memoized derived geometry (`wallNetwork`, `guideLines`, `resolvedDimensions`) |
 | `stores/plans.ts` | Home-page plan list (summaries, CRUD, thumbnail document cache, JSON import) |
 | `stores/layers.ts` | Session-only layer visibility and locks (visible and locked booleans for structure/devices/annotations/guides + the hidden-circuit id set per axis, wires and devices). `utils/planLayers.ts` maps element kinds and tools to these layers; a hidden or locked layer's elements leave the selection and are skipped by the select tool |
+| `stores/preferences.ts` | App-wide preferences (spec §5.9 tier 1): default display precision, grid size, which collapsible sections are open. One `localStorage` key each; a missing or unusable value reads as the default |
 | `stores/deviceMru.ts` | Most-recently-used device types for the picker (`localStorage`, capped at 6) |
 
 ## Testing
