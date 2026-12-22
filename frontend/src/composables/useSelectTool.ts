@@ -3,6 +3,8 @@ import type { ComputedRef, Ref, ShallowRef } from 'vue'
 
 import type { EditorCommand } from '@/engine/commands'
 import { copyDevice } from '@/engine/deviceCopy'
+import { placeDimensionEnd } from '@/engine/dimensionEnds'
+import type { DimensionEndIndex } from '@/engine/dimensionEnds'
 import { editSegmentLength, lockedSegmentRefusal } from '@/engine/wallSegments'
 import type { SegmentEditRefusal } from '@/engine/wallSegments'
 import { UNDERLAY_ELEMENT_ID } from '@/stores/editor'
@@ -126,9 +128,6 @@ export interface SelectToolStore {
   clearSelection(): void
   isSelected(elementRef: ElementRef): boolean
 }
-
-/** Which end of a dimension: `p1`/`anchor1` or `p2`/`anchor2`. */
-export type DimensionEndIndex = 1 | 2
 
 export interface UseSelectToolOptions {
   store: SelectToolStore
@@ -1257,15 +1256,12 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       walls.value,
       network?.value,
     )
-    const other = current.end === 1 ? original.p2 : original.p1
-    if (distance(placed.point, other) <= EPSILON) return
+    const edit = placeDimensionEnd(original, current.end, placed.point, placed.anchor)
+    if (edit.status !== 'ok') return
     store.mutate({
       type: 'updateDimension',
       dimensionId: original.id,
-      dimension:
-        current.end === 1
-          ? { ...original, p1: placed.point, anchor1: placed.anchor }
-          : { ...original, p2: placed.point, anchor2: placed.anchor },
+      dimension: edit.dimension,
     })
   }
 
