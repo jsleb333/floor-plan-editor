@@ -39,6 +39,8 @@ const FORMATS: readonly ExportFormat[] = ['svg', 'png', 'json']
 const preferences = usePreferencesStore()
 
 const format = ref<ExportFormat>('svg')
+const includeStructure = ref(true)
+const includeDevices = ref(true)
 const includeUnderlay = ref(false)
 const includeLabels = ref(true)
 const includeDimensions = ref(true)
@@ -82,6 +84,8 @@ async function resolveUnderlay(): Promise<UnderlayEmbed | null> {
 
 function sharedSvgOptions(underlay: UnderlayEmbed | null): SvgExportOptions {
   return {
+    includeStructure: includeStructure.value,
+    includeDevices: includeDevices.value,
     includeUnderlay: includeUnderlay.value && hasUnderlay.value,
     includeLabels: includeLabels.value,
     includeDimensions: includeDimensions.value,
@@ -201,6 +205,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeyDown, true))
           </fieldset>
 
           <template v-if="showLayerOptions">
+            <label class="flex items-center gap-2 text-sm">
+              <input v-model="includeStructure" type="checkbox" class="accent-accent" />
+              Include structure
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+              <input v-model="includeDevices" type="checkbox" class="accent-accent" />
+              Include devices
+            </label>
             <label class="flex items-center gap-2 text-sm">
               <input v-model="includeDimensions" type="checkbox" class="accent-accent" />
               Include dimensions
