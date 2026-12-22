@@ -427,6 +427,11 @@ follow their devices; only interior control points are absolute.
   geometry moves. The Inspector edits each end exactly:
   - A **free** end takes a typed X or Y and stays free, even on top of a wall:
     only a snap anchors an end.
+  - An end snapped to a wall follows what it snapped to: a vertex, a visible
+    corner or a point along a segment. On a corner, at a wall end or at a bend
+    of the wall, it stays on that corner when the wall moves, changes thickness
+    or is split or joined. If the bend is straightened it rests on the same face
+    beside the vertex; if the wall is deleted it becomes a free point there.
   - An end **anchored** to a wall shows its coordinates but does not edit them.
     **Release** makes it a free point where it stands. An end anchored along a
     segment also takes a typed distance from the segment's start; a distance
@@ -1004,7 +1009,8 @@ Plan
                           # style (swing|double|sliding|bifold|double_bifold|pocket, S4), hinge, swing
   stairs: [Stairs]        # id, rect, direction
   labels: [Label]         # id, position, text, size, rotation_deg
-  dimensions: [Dimension] # id, p1, p2, offset
+  dimensions: [Dimension] # id, p1, p2, offset, anchor1/anchor2: null | vertex | face_end
+                          # | face_corner {wall, vertex, side, bevel_end} (v13) | segment
   devices: [Device]       # id, type, label, load_w override, notes,
                           # attachment (§4.2) | position+rotation (free-standing),
                           # footprint overrides (length_in, depth_in) for sized types

@@ -215,7 +215,9 @@ corners a wall's surfaces make at its own bends, a ring's vertices included; the
 corners at free ends stay on `ends`, since joints move them. A vertex on a
 straight run and a corner buried in another wall's body are left out. Past the
 mitre limit the convex side has two corners, the ends of its bevel, each on one
-segment; the concave side has none, its offset points lying inside the body.
+segment; the concave side has none, its offset points lying inside the body. A dimension
+end placed on one names its vertex (`face_corner`, ARCHITECTURE "Dimension
+anchors") and stays on it.
 
 A bend has no terminus to continue, so a wall started or ended there records a
 `tee` on one of the segments meeting there: the one whose surface the new wall
@@ -529,7 +531,8 @@ inserted there; `t` at either end is that end's vertex).
 - Dimension anchors (spec S8) follow the same way: a `vertex` anchor to the
   piece holding that vertex (the split vertex stays on the first piece), a
   `segment` anchor like an attachment, a `face_end` at the far end to the second
-  piece. A closed wall's anchors are renumbered from the cut.
+  piece, a `face_corner` to the piece holding its bend. At the split vertex itself
+  it becomes the `face_end` of the first piece. A closed wall's anchors are renumbered from the cut.
 - Refused: a cut through an opening (a pocket door's cavity counts) or a device
   footprint, which would re-clamp it; a vertex whose join bevels (past the 4×
   mitre limit) or doubles back, where two walls would leave visible cap lines
@@ -566,9 +569,9 @@ first; the second is removed.
 - When the far ends meet too, the result is a closed wall.
 - A point guide anchored at an end that disappears becomes a free guide on the
   same line, as deleting its wall would leave it. A dimension end anchored to a
-  face corner where the two walls met becomes a free point at that corner, for
-  the same reason, or on a straight run a point along the merged segment, still
-  on the wall; every other dimension anchor moves onto the merged wall,
+  face corner where the two walls met stays on it, now a bend of the merged wall
+  (`face_corner`), or on a straight run becomes a point along the merged segment;
+  every other dimension anchor moves onto the merged wall,
   flipped with the second wall when it was reversed.
 - Refused: different thickness or reference side; no shared corner; a third wall
   at that corner; a `square` corner (a single chain always mitres); another

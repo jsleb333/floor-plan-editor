@@ -65,14 +65,19 @@ even for additive changes.
    **with a default**. Every `PlanDocument` field must have one so older
    client payloads still validate during the autosave window where the SPA
    is outdated.
-5. **Mirror the frontend** — `frontend/src/types/plan.ts`: add the field to
-   the `PlanDocument` interface, and initialize it wherever new documents or
+5. **Mirror the frontend** — `frontend/src/schema/planDocumentSchema.ts`:
+   increment its `CURRENT_SCHEMA_VERSION` too and add the field with a default
+   (the types in `frontend/src/types/plan.ts` are inferred from it), and initialize it wherever new documents or
    elements are built (check `stores/editor.ts` and
    `frontend/tests/helpers/planFactory.ts`).
 6. **Tests** — `tests/core/test_plan_migrator.py`: add a `_v5_document()`
    builder and a test walking v5 → v6; the existing older-version tests
    already assert the walk ends at `CURRENT_SCHEMA_VERSION`, so they cover
-   the new step transitively.
+   the new step transitively. Update the shared corpus in
+   `tests/fixtures/plan_migration/` (its README has the rules): the version in
+   every `expected_document` and in the refused "above current" document, a
+   fixture entering at the old version, and the "already current" one showing
+   what is new.
 7. **Demo plan** — `backend/app/demo/basement_demo.json` is a version-5 document;
    it migrates on first read, so it only needs regenerating if you want it
    to exercise the new field.

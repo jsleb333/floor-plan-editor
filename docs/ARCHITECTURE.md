@@ -53,7 +53,7 @@ pure functions in `frontend/src/utils/geometry/`.
 | Wire `{from_device_id, to_device_id, control_points}` | Endpoint world positions, Bézier path |
 | Stairs `{origin, rotation_deg, width_in, length_in, direction}` | Corners, treads, direction arrow |
 | Label `{position, text, size_in, rotation_deg}` | Rotated text box corners (`labelCorners`), hit test, selection outline, content bounds |
-| Dimension `{p1, p2, offset_in, anchor1, anchor2}` — each end free, or anchored to a wall vertex, face corner or point along a segment | Where each anchored end is now, extension lines, ticks, live distance text |
+| Dimension `{p1, p2, offset_in, anchor1, anchor2}` — each end free, or anchored to a wall vertex, face corner (at an end or a bend) or point along a segment | Where each anchored end is now, extension lines, ticks, live distance text |
 
 Two consequences worth internalizing:
 
@@ -99,7 +99,7 @@ reloads the plan.
 raw document dicts forward one version at a time, using step functions keyed
 by the version they migrate *from* (`{1: _migrate_v1_to_v2, …}`). The current
 version lives in `backend/constants.py` (`CURRENT_SCHEMA_VERSION`, currently
-11). Migration happens lazily in `PlanService.get_plan`: the repository returns
+13). Migration happens lazily in `PlanService.get_plan`: the repository returns
 an *un-validated* `RawPlanRecord` (dict document), the migrator upgrades it,
 and only then is it validated into `PlanDocument`. If a migration ran, a
 pre-migration copy is written to the `document_backups` table
@@ -246,14 +246,15 @@ The wall render pipeline, in order (identical in canvas and export):
 A dimension (spec S8) measures between two ends, and each end is either a free
 point or **anchored** to the wall geometry it was snapped to, so the line and
 its number follow the walls. Anchors are parametric addresses like an opening's
-(REQUIREMENTS §4.2), never coordinates. Three kinds cover every wall point the
+(REQUIREMENTS §4.2), never coordinates. Four kinds cover every wall point the
 snap engine offers:
 
 | Kind | Stored | Resolves to | Recorded from the snap |
 |---|---|---|---|
 | `vertex` | `wall_id`, `vertex_index` | that reference-line vertex | endpoint |
 | `face_end` | `wall_id`, `end`, `side` | the corner that face makes at that end, read from the resolved network, so a mitre, butt or tee corner is the corner drawn | surface end |
-| `segment` | `wall_id`, `segment_index`, `t`, `side` | `t` inches along the segment's reference line (clamped to it), moved onto the `side` face, or left on the reference line when `side` is `null` | midpoint, projection, surface, inner corner at a bend |
+| `face_corner` | `wall_id`, `vertex_index`, `side`, `bevel_end` | the corner that face makes at a bend, or at any vertex of a closed wall | surface corner at a bend |
+| `segment` | `wall_id`, `segment_index`, `t`, `side` | `t` inches along the segment's reference line (clamped to it), moved onto the `side` face, or left on the reference line when `side` is `null` | midpoint, projection, surface |
 
 Rules, all in headless code:
 
@@ -265,11 +266,24 @@ Rules, all in headless code:
   dimension was last written (the engine refreshes it on every
   `addDimension`/`updateDimension`), the fallback if the anchor stops
   resolving.
+- **Corners at a bend.** `face_corner` is computed by `faceJoinAt`
+  (`network/faceCorners.ts`) with the join the wall's own faces are drawn with; no
+  joint moves it. Past the mitre limit the outer face is bevelled into two
+  corners, and `bevel_end` says which: the end of the segment `arriving` at the
+  vertex or the start of the one `departing`, in drawing order. At a mitre there
+  is one corner and `bevel_end` has no effect; placing records `arriving`. An end
+  whose corner is gone still has a place: on a straightened vertex, the point of
+  the face beside it; under another wall, the same point as before; on a vertex
+  that became a free end, the corner that end makes; and when the wall no longer
+  has the vertex, the stored `p1`/`p2`.
 - **Placing.** `useDimensionTool` records an anchor only for a wall snap
   (endpoint, surface, midpoint, projection markers), and only one that resolves
   back onto the snapped point (`dimensionAnchorAt`): anchoring never moves what
-  the user clicked. A face point past the end of its segment (the overhang of an
-  outer mitre, so the outer corner at a bend too), a guide crossing or a grid point stays free.
+  the user clicked. Where several fit, a vertex wins, then a corner at a wall end,
+  then one at a bend, then a point along a segment; so a corner lying on the
+  reference line anchors to the vertex, at a bend as at an end. A face point past
+  the end of its segment (the overhang of an outer mitre, short of its corner), a
+  guide crossing or a grid point stays free.
 - **Editing.** Selecting a dimension shows a handle on each end (filled when
   anchored). Dragging one snaps like the dimension tool and **re-anchors** to
   whatever wall geometry it lands on, or becomes a **free** point anywhere else;
@@ -284,9 +298,11 @@ Rules, all in headless code:
   of the displayed length. `dimensionEndHost` reads a clamped end where it is
   drawn, so typing that position back settles it, like `planAcceptClamp`.
 - **Integrity.** `splitWall` and `joinWalls` re-address every anchor to the
-  piece, vertex and segment that holds it (reversal flips `t` and `side`), so the
-  drawing is unchanged; a `face_end` on the corner a join dissolves becomes a
-  free point there, or a `segment` anchor when the join merges a straight run. Deleting a wall frees the ends anchored to it at their last
+  piece, vertex and segment that holds it (reversal flips `t`, `side` and
+  `bevel_end`), so the drawing is unchanged. A `face_corner` where a wall is cut
+  becomes the `face_end` of the first piece; a `face_end` where two walls are
+  joined becomes a `face_corner` of the merged wall, or a `segment` anchor when
+  the join merges a straight run. Deleting a wall frees the ends anchored to it at their last
   resolved position, in the same undo step; no dimension is deleted. Reading a
   document whose anchor names a missing wall frees that end at its stored point
   and reports an `orphaned_wall_reference` issue.
