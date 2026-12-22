@@ -3,6 +3,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import DeviceDefaultsPanel from '@/components/editor/DeviceDefaultsPanel.vue'
 import InspectorOverviewPanel from '@/components/editor/InspectorOverviewPanel.vue'
 import PlanSettingsPanel from '@/components/editor/PlanSettingsPanel.vue'
 import { useEditorStore } from '@/stores/editor'
@@ -30,6 +31,7 @@ describe('InspectorOverviewPanel', () => {
     const settings = wrapper.findComponent(PlanSettingsPanel)
     expect(settings.props('planName')).toBe('Basement')
     expect(settings.props('displayPrecisionIn')).toBe(0.25)
+    expect(wrapper.findComponent(DeviceDefaultsPanel).exists()).toBe(true)
     for (const label of ['Hide structure', 'Hide devices', 'Hide annotations']) {
       expect(wrapper.find(`[aria-label="${label}"]`).exists()).toBe(true)
     }

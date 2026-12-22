@@ -9,7 +9,7 @@ const GRID_SIZE_KEY = 'floor-plan:grid-size'
 const EXPANDED_SECTIONS_KEY = 'floor-plan:expanded-sections'
 
 /** The sections of the app that collapse; all start collapsed. */
-const SECTION_IDS = ['plan-defaults', 'archived-plans'] as const
+const SECTION_IDS = ['plan-defaults', 'archived-plans', 'device-defaults'] as const
 export type SectionId = (typeof SECTION_IDS)[number]
 
 type ExpandedSections = Partial<Record<SectionId, boolean>>

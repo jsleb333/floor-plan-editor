@@ -3,6 +3,7 @@ import { Download, Eye, EyeOff, Lock, LockOpen } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import AppPreferencesPanel from '@/components/editor/AppPreferencesPanel.vue'
+import DeviceDefaultsPanel from '@/components/editor/DeviceDefaultsPanel.vue'
 import PlanSettingsPanel from '@/components/editor/PlanSettingsPanel.vue'
 import { useEditorStore } from '@/stores/editor'
 import { useLayersStore } from '@/stores/layers'
@@ -72,6 +73,8 @@ function toggleUnderlay(): void {
       @update-description="emit('update-description', $event)"
       @set-display-precision="emit('set-display-precision', $event)"
     />
+
+    <DeviceDefaultsPanel />
 
     <section aria-label="Layers" class="border-line flex flex-col gap-2 border-t pt-4">
       <h3 class="text-ink text-sm font-semibold">Layers</h3>
