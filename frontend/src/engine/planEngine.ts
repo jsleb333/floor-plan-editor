@@ -1,5 +1,7 @@
 import { applyCommand, invertCommand } from '@/engine/commands'
 import type { EditorCommand } from '@/engine/commands'
+import { planApplyDeviceDefaultLoad, planSetDeviceDefaultLoad } from '@/engine/deviceDefaults'
+import type { DeviceDefaultPlan } from '@/engine/deviceDefaults'
 import { wireCircuitRefusal } from '@/engine/wireCircuits'
 import { planJoinWalls, planSplitWall } from '@/engine/wallSplitJoin'
 import type { WallEditPlan } from '@/engine/wallSplitJoin'
@@ -24,7 +26,7 @@ const RAD_TO_DEG = 180 / Math.PI
 /**
  * One primitive command as applied, with the command that reverts it. `null`
  * marks a command that is applied but never enters the undo history (viewport,
- * active tool and mode, plan settings).
+ * active tool and mode, plan settings other than the default loads).
  */
 export interface AppliedCommand {
   command: EditorCommand
@@ -193,6 +195,10 @@ function expand(run: Run, command: EditorCommand): boolean {
       return applyPlan(run, planSplitWall(run.document, command))
     case 'joinWalls':
       return applyPlan(run, planJoinWalls(run.document, command))
+    case 'setDeviceDefaultLoad':
+      return applyPlan(run, planSetDeviceDefaultLoad(run.document, command))
+    case 'applyDeviceDefaultLoad':
+      return applyPlan(run, planApplyDeviceDefaultLoad(run.document, command))
     case 'addDimension':
     case 'updateDimension':
       applyPrimitive(run, { ...command, dimension: withLiveEnds(run.document, command.dimension) })
@@ -229,11 +235,11 @@ function applyWireEdit(run: Run, command: EditorCommand, refusal: string | null)
 }
 
 /**
- * Applies a planned wall edit's primitives exactly as planned: a split or join
- * moves nothing that is drawn, so neither the constraint step nor the wire
- * reshaping has anything to do. A refused plan applies nothing and records why.
+ * Applies a planned edit's primitives exactly as planned: a split or join, or a
+ * change of default loads, moves nothing that is drawn, so neither the
+ * constraint step nor the wire reshaping has anything to do. A refused plan applies nothing and records why.
  */
-function applyPlan(run: Run, plan: WallEditPlan): boolean {
+function applyPlan(run: Run, plan: WallEditPlan | DeviceDefaultPlan): boolean {
   if (!plan.ok) {
     run.refusals.push(plan.reason)
     return false

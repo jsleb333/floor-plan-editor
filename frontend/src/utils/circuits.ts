@@ -1,4 +1,4 @@
-import { DEVICE_CATALOG, effectiveDeviceLoad, isSourceType } from '@/devices/catalog'
+import { effectiveDeviceLoad, isPoweredType, isSourceType } from '@/devices/catalog'
 import type {
   CircuitLoad,
   ControlLink,
@@ -71,12 +71,6 @@ export function pickNextCircuitColor(usedColors: Iterable<string>, count: number
   for (const color of usedColors) used.add(normalizeColor(color))
   const free = CIRCUIT_PALETTE.find((color) => !used.has(normalizeColor(color)))
   return free ?? CIRCUIT_PALETTE[count % CIRCUIT_PALETTE.length]
-}
-
-/** Whether a device type carries any electrical relevance (load or voltage, spec C5). */
-function isPoweredType(type: Device['type']): boolean {
-  const entry = DEVICE_CATALOG[type]
-  return entry.default_load_w > 0 || entry.voltage_v !== null
 }
 
 /** Partitions wires into valid ones and the ids of those referencing a missing entity. */

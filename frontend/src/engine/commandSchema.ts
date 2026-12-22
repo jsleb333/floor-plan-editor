@@ -5,6 +5,7 @@ import {
   circuitSchema,
   controlLinkSchema,
   deviceSchema,
+  deviceTypeSchema,
   dimensionSchema,
   guideSchema,
   jointSchema,
@@ -36,6 +37,16 @@ const commandUnion = z.discriminatedUnion('type', [
     type: z.literal('setPresetList'),
     name: presetListNameSchema,
     valuesIn: z.array(z.number()),
+  }),
+  z.object({
+    type: z.literal('setDeviceDefaultLoad'),
+    deviceType: deviceTypeSchema,
+    loadW: z.number().nonnegative().nullable(),
+  }),
+  z.object({
+    type: z.literal('applyDeviceDefaultLoad'),
+    deviceType: deviceTypeSchema,
+    fromLoadW: z.number().optional(),
   }),
   z.object({
     type: z.literal('addWall'),

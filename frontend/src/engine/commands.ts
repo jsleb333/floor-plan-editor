@@ -2,6 +2,7 @@ import type {
   Circuit,
   ControlLink,
   Device,
+  DeviceType,
   Dimension,
   Guide,
   Joint,
@@ -39,6 +40,18 @@ export type EditorCommand =
   | { type: 'setThicknessPresets'; presetsIn: number[] }
   | { type: 'setDisplayPrecision'; precisionIn: number | null }
   | { type: 'setPresetList'; name: PresetListName; valuesIn: number[] }
+  /**
+   * Sets the plan's default load for a device type in watts; `null` returns it
+   * to the catalog default (spec §5.9 tier 2). The plan engine
+   * (`planSetDeviceDefaultLoad`) keeps the load of every device already placed.
+   */
+  | { type: 'setDeviceDefaultLoad'; deviceType: DeviceType; loadW: number | null }
+  /**
+   * Gives the placed devices of a type its default load (spec §5.9 tier 2,
+   * "apply to existing"): those drawing `fromLoadW`, or all of them when it is
+   * absent. Expanded by the plan engine (`planApplyDeviceDefaultLoad`).
+   */
+  | { type: 'applyDeviceDefaultLoad'; deviceType: DeviceType; fromLoadW?: number }
   | { type: 'addWall'; wall: Wall; joints?: Joint[]; index?: number }
   | { type: 'addJoints'; joints: Joint[] }
   | { type: 'removeJoints'; jointIds: string[] }
@@ -134,6 +147,12 @@ export function applyCommand(document: PlanDocument, command: EditorCommand): Pl
         ...document,
         preset_lists: { ...document.preset_lists, [command.name]: [...command.valuesIn] },
       }
+    case 'setDeviceDefaultLoad': {
+      const defaults = { ...document.catalog_defaults }
+      if (command.loadW === null) delete defaults[command.deviceType]
+      else defaults[command.deviceType] = command.loadW
+      return { ...document, catalog_defaults: defaults }
+    }
     case 'addWall':
       return {
         ...document,
@@ -158,6 +177,7 @@ export function applyCommand(document: PlanDocument, command: EditorCommand): Pl
       }
     case 'splitWall':
     case 'joinWalls':
+    case 'applyDeviceDefaultLoad':
       // Compound edits with no primitive reading: only `executeCommand`
       // expands them, into the primitive commands that history records.
       return document
@@ -242,7 +262,8 @@ export function applyCommand(document: PlanDocument, command: EditorCommand): Pl
 /**
  * Inverse of `command` against the document it is ABOUT to be applied to.
  * `null` marks a valid but non-undoable command (viewport, active mode/tool
- * and plan-settings changes save but never enter the history, spec E3/P4/§5.9);
+ * and most plan-settings changes save but never enter the history, spec
+ * E3/P4/§5.9; a default load does, since it can rewrite devices);
  * `undefined` marks a no-op whose target is missing, which the caller must
  * skip entirely.
  */
@@ -263,6 +284,12 @@ export function invertCommand(
       return null
     case 'setPresetList':
       return null
+    case 'setDeviceDefaultLoad':
+      return {
+        type: 'setDeviceDefaultLoad',
+        deviceType: command.deviceType,
+        loadW: document.catalog_defaults[command.deviceType] ?? null,
+      }
     case 'addWall':
       return { type: 'removeWall', wallId: command.wall.id }
     case 'addJoints':
@@ -288,6 +315,7 @@ export function invertCommand(
     }
     case 'splitWall':
     case 'joinWalls':
+    case 'applyDeviceDefaultLoad':
       // Never applied as primitives (see `applyCommand`), so there is nothing to undo.
       return undefined
     case 'addGuide':

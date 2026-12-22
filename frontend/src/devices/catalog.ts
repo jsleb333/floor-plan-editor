@@ -288,6 +288,12 @@ export function isSourceType(type: DeviceType): boolean {
   return DEVICE_CATALOG[type].is_source === true
 }
 
+/** Whether a device type carries any electrical relevance (load or voltage, spec C5). */
+export function isPoweredType(type: DeviceType): boolean {
+  const entry = DEVICE_CATALOG[type]
+  return entry.default_load_w > 0 || entry.voltage_v !== null
+}
+
 /**
  * The catalog default footprint of a device type in inches, or `null` when the
  * type is symbolic and has no real size (spec D2).

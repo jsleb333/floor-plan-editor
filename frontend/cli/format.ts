@@ -289,6 +289,8 @@ function commandTarget(command: EditorCommand): string {
       return command.linkId
     case 'setPresetList':
       return command.name
+    case 'setDeviceDefaultLoad':
+      return `${command.deviceType} ${command.loadW === null ? '(catalog default)' : `${command.loadW} W`}`
     default:
       return ''
   }
