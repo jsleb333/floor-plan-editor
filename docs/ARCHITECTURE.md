@@ -417,6 +417,16 @@ before the click (the rules are in
 in the command (`newWallId`), as a reconnect's bridge wire ids do, so the
 engine stays deterministic.
 
+Segment lengths and locks (spec S3b) are whole-wall `updateWall` commands, and
+`engine/wallSegments.ts` holds the rule that builds them: `editSegmentLength`
+parses a typed length and runs `setSegmentLength`, returning the edited wall or
+a worded refusal with the locks in the way; `setSegmentLock` and
+`setAllSegmentLocks` return the same wall object when nothing changes, so
+callers record no empty undo step. `WallInspector.vue`, the canvas typing in
+`useSelectTool` and `WallSegmentMenu.vue` all go through it. Refusals from the
+Inspector and the canvas meet in `useSegmentRefusal.ts`, which shows the message
+in the Inspector and flashes the locks on the canvas.
+
 Undo/redo is **command-based with inverses computed at apply time** (not
 snapshots): each history entry stores the applied commands and their
 inverses; undo replays inverses in reverse. History is capped at 100 entries
@@ -499,6 +509,10 @@ Three pieces:
    `preview`. Tools never touch the store; `commit` is wired to
    `editorStore.mutate` by the page. (`useSelectTool` is the exception — it
    drives drags/transactions through a narrow `SelectToolStore` interface.
+   It also owns the active segment (S3b), session state that a typed length and
+   the segment menu act on: the segment last pressed on the sole selected wall,
+   reset by a synchronous watcher when the selection, the wall's vertex count or
+   its closedness changes, since any of these renumbers segments.
    Its Ctrl/Cmd-drag duplicate (D3) opens the drag's transaction, adds the
    copies made by `copyDevice` in `engine/deviceCopy.ts`, which paste and
    Ctrl+D also use, then runs the ordinary device drag on them; aborting that

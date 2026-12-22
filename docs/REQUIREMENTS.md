@@ -302,8 +302,16 @@ follow their devices; only interior control points are absolute.
   finishes the wall, no Enter needed; starting _on_ a wall does not.
 - **S3b Locks and exact-dimension editing** — Each wall segment has a
   **locked/free** flag (padlock toggle in the properties panel and context
-  menu; lock-all/unlock-all per chain). Selecting a free segment and typing a
-  length sets it exactly: the edit propagates by translating neighbouring
+  menu; lock-all/unlock-all per chain). Pressing a wall with the Select tool
+  also makes the pressed segment the **active** one, highlighted on the canvas
+  (a wall of one segment needs no press). Typing a length shows the text at
+  that segment; Enter sets it, Backspace edits it, and Esc drops it before
+  anything else. A refused length stays typed so it can be corrected, and a
+  locked segment refuses typing. The context menu opens on right-clicking a
+  wall with the Select tool, selects that wall, and holds lock/unlock segment,
+  lock all and unlock all; elsewhere the right-click stays the browser's.
+  Setting a length exactly works the same from the canvas and the properties
+  panel: the edit propagates by translating neighbouring
   segments parallel to themselves (angles always preserved, same machinery as
   segment drag) until absorbed by the first _free_ segment parallel to the
   edit direction. **Locked segments never move or change length** — they are
@@ -576,7 +584,10 @@ floor to the storey below. They carry no load on this plan — their load overri
 - **E3** — Full undo/redo (Ctrl+Z / Ctrl+Shift+Z) across every mutating
   action, including property edits, with a practical history depth (≥100).
 - **E4** — Esc cancels the in-progress action (except a wall chain, which Esc
-  finishes, S1); Delete removes the selection whatever tool is armed (a
+  finishes, S1) and clears a typed length before the selection; Delete or
+  Backspace removes the selection whatever tool is armed, except that
+  Backspace edits a length being typed, and holding it past the last character
+  deletes nothing (a
   placement tool keeps what it just placed selected, E8); arrow keys nudge the
   selection by 1" (Shift = 12") with the Select tool armed.
 - **E5 Viewport** — 60 fps interaction target on plans of realistic size
@@ -592,6 +603,7 @@ floor to the storey below. They carry no load on this plan — their load overri
   | Wheel                                  | Zoom to cursor.                                                                                                       |
   | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + wheel | Zoom to cursor, whatever the scroll mode.                                                                             |
   | Trackpad pinch                         | Zoom to cursor (arrives as <kbd>Ctrl</kbd> + wheel).                                                                  |
+  | Right-click on a wall (Select tool)    | Open the segment menu (S3b), which a pan or zoom closes.                                                              |
   | Top bar / status bar                   | Zoom to fit, 100 % zoom, scroll mode.                                                                                 |
 
   Whether an unmodified scroll zooms or pans follows the **scroll mode**, a
