@@ -28,7 +28,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G14 | Inspector progressive disclosure: rarely used fields behind a "More" expander | §6.2 | S | done | A device's load override and notes; the collapsed line names what is set |
 | G15 | Export can leave out structure and devices | X4 | S | done | Two checkboxes in the export dialog; `--no-structure` and `--no-devices` on `plan render` |
 | G16 | Inspector editing for dimension endpoints | §5.9 tier 3 | S | done | X and Y of a free end; Release and distance along the segment for an anchored one |
-| G17 | Free PNG export scale and custom label size | X3, S7 | S | todo | |
+| G17 | Free PNG export scale and custom label size | X3, S7 | S | done | Any scale from 1 to 600 pixels per foot, with the image size shown; any label size from 1 to 120 inches |
 | G18 | Esc finishes a wall chain instead of cancelling it | S1, E4 (D2) | S | done | Esc commits the placed vertices like Enter; the first Esc still clears a typed length |
 | G19 | The tape measure is available in every mode, Electrical included | E10 (D3) | S | todo | |
 | G20 | The wire tool refuses to put a device on a second circuit (data and low-voltage pseudo-circuits keep their exception) | C3 (D7) | M | done | Engine refuses a second circuit of any kind (sources exempt); wire tool shows why before the click |
@@ -71,6 +71,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-22 · **G17 done.** The PNG export takes a typed scale, shows the image size, and refuses an image over 16 megapixels before the click, giving the largest scale that fits. The label Inspector takes a typed size next to the presets. Left over: untested in a browser, a real PNG at a custom scale included; a very long, thin sheet could still pass a browser's limit on one side.
 - 2026-12-22 · **G16 done.** A free dimension end takes a typed X or Y; an end anchored to a wall can be released, and one anchored along a segment takes a distance from its start. Values off the segment or giving a zero length are refused. Left over: untested in a browser; nothing on the canvas shows which end is P1 or P2, or where a segment starts.
 - 2026-12-22 · **G15 done.** SVG and PNG exports can leave out structure (walls, openings, stairs) or devices, and the legend follows. The plan keeps its place and scale, so SVG sheets of different layers overlay; default exports are unchanged. Left over: dialog untested in a browser; CLI PNGs are fitted to `--width`, so they overlay reliably only with `--no-legend`; legend gap logged as G34.
 - 2026-12-22 · **G14 done.** A device's load override and notes sit behind "More", which names what is set while collapsed ("Load 1000 W · notes") and stays as last left. The other inspectors had no clearly rare field and are unchanged. Left over: untested in a browser; a baseboard wattage that isn't a preset is now typed behind "More"; a device following the default no longer shows that load until "More" is opened.
