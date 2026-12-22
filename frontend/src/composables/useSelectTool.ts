@@ -1,8 +1,10 @@
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import type { ComputedRef, Ref, ShallowRef } from 'vue'
 
 import type { EditorCommand } from '@/engine/commands'
 import { copyDevice } from '@/engine/deviceCopy'
+import { editSegmentLength, lockedSegmentRefusal } from '@/engine/wallSegments'
+import type { SegmentEditRefusal } from '@/engine/wallSegments'
 import { UNDERLAY_ELEMENT_ID } from '@/stores/editor'
 import type { ElementRef, SelectionMode } from '@/stores/editor'
 import type {
@@ -55,6 +57,7 @@ import {
   wireEndpoint,
   wireHitDistance,
   sampleWirePoints,
+  segmentCountOf,
 } from '@/utils/geometry'
 import type {
   Bounds,
@@ -83,7 +86,7 @@ import {
   underlayRotationHandleWorld,
   underlayToWorld,
 } from '@/utils/underlay'
-import { formatFeetInches, parseFeetInches } from '@/utils/units'
+import { DEFAULT_DISPLAY_PRECISION_IN, formatFeetInches, parseFeetInches } from '@/utils/units'
 
 import { dimensionEndFor } from './useDimensionTool'
 import { gridSizeOf, useSnapping } from './useSnapping'
@@ -181,6 +184,17 @@ export interface UseSelectToolOptions {
   snapSettings: SnapSettings
   /** Display precision for the drag dimension chips (spec §5.9 tier 2); 1/8" when omitted. */
   displayPrecisionIn?: Ref<number> | ComputedRef<number>
+  /**
+   * Told the outcome of a length typed for the active segment (spec S3b): why
+   * it was refused, or null once applied. The host shows it and flashes the locks.
+   */
+  onSegmentEdit?: (refusal: SegmentEditRefusal | null) => void
+}
+
+/** The wall segment a typed length or the segment menu acts on (spec S3b). */
+export interface ActiveSegment {
+  wallId: string
+  segmentIndex: number
 }
 
 /** Transient refusal highlight for locked segments (spec S3b). */
@@ -210,12 +224,19 @@ export interface SelectToolPreview {
   /** Drag-to-rotate handle of the selected, unlocked underlay (spec U3). */
   underlayRotationHandle: { anchor: Point; point: Point } | null
   chips: DimensionChip[]
+  /** The active segment with the length typed for it so far, null when none is (spec S3b). */
+  activeSegment: (ActiveSegment & { typed: string | null }) | null
   lockFlash: LockFlash | null
   dragging: boolean
 }
 
 export interface UseSelectToolReturn {
   preview: ComputedRef<SelectToolPreview>
+  /**
+   * The segment last pressed on the sole selected wall, or the only segment of
+   * a one-segment wall (spec S3b). Session state: it never enters the document.
+   */
+  activeSegment: ComputedRef<ActiveSegment | null>
   inputBuffer: Ref<string>
   isDragging: ComputedRef<boolean>
   /** Whether the live drag moves copies of the pressed devices (spec D3). */
@@ -228,6 +249,7 @@ export interface UseSelectToolReturn {
    * Escape (cancel drag / clear selection), Alt, Tab and the typed-dimension
    * buffer during segment drags, device slides and drags of a vertex standing
    * on a host wall — the last also taking A to cycle the active chip's anchor.
+   * With nothing in progress, the buffer is the active segment's length (S3b).
    */
   handleKey: (key: string) => boolean
   setAlt: (held: boolean) => void
@@ -451,6 +473,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
   const lockFlashState = shallowRef<LockFlash | null>(null)
   let lockFlashTimer: ReturnType<typeof setTimeout> | null = null
   let lastWorld: Point | null = null
+  const pressedSegment = shallowRef<ActiveSegment | null>(null)
 
   const draggedWallId = computed(() =>
     state.value.mode === 'vertexDrag' ? state.value.wallId : null,
@@ -497,6 +520,40 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
   )
 
   const isDuplicating = computed(() => duplicationOf(state.value) !== null)
+
+  const soleSelectedWall = computed<Wall | null>(() => {
+    if (store.selection.size !== 1 || !isKindEditable('wall')) return null
+    const [entry] = store.selection.values()
+    return entry.kind === 'wall' ? wallById(entry.id) : null
+  })
+
+  /**
+   * What the pressed segment's index means something for: it changes with the
+   * selection, and when the wall gains or loses segments, or a loop opens
+   * (which renumbers them).
+   */
+  const segmentNumbering = computed(() => {
+    const wall = soleSelectedWall.value
+    return wall && `${wall.id}:${wall.closed}:${wall.vertices.length}`
+  })
+
+  const activeSegment = computed<ActiveSegment | null>(() => {
+    const wall = soleSelectedWall.value
+    if (!wall) return null
+    if (pressedSegment.value?.wallId === wall.id) return pressedSegment.value
+    return segmentCountOf(wall.vertices.length, wall.closed) === 1
+      ? { wallId: wall.id, segmentIndex: 0 }
+      : null
+  })
+
+  // Sync, so that no key can reach a segment the edit just renumbered.
+  watch(segmentNumbering, resetActiveSegment, { flush: 'sync' })
+
+  function resetActiveSegment(): void {
+    pressedSegment.value = null
+    // The buffer of a live drag is its typed gap, which is the drag's to clear.
+    if (!isDragging.value) inputBuffer.value = ''
+  }
 
   function duplicationOf(current: PointerState): Duplication | null {
     return current.mode === 'deviceSlide' || current.mode === 'bodyDrag'
@@ -719,6 +776,10 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     return projectPointOnPolyline(point, ring)?.segmentIndex ?? 0
   }
 
+  function segmentAt(wall: Wall, point: Point): ActiveSegment {
+    return { wallId: wall.id, segmentIndex: segmentIndexAt(wall, point) }
+  }
+
   function flashLock(wallId: string, segments: number[]): void {
     lockFlashState.value = { wallId, segments: [...segments] }
     if (lockFlashTimer) clearTimeout(lockFlashTimer)
@@ -731,6 +792,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
   function onPointerDown(world: Point, modifiers: PressModifiers): void {
     if (state.value.mode !== 'idle') return
     lastWorld = { ...world }
+    inputBuffer.value = ''
 
     const handle = vertexHandleAt(world)
     if (handle) {
@@ -789,6 +851,8 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
         return
       }
       if (!store.isSelected(hit)) store.select([hit], 'replace')
+      const wall = soleSelectedWall.value
+      if (wall) pressedSegment.value = segmentAt(wall, world)
       state.value = {
         mode: 'pending',
         intent: modifiers.ctrl && hit.kind === 'device' ? duplicateIntent() : intentFor(hit, world),
@@ -1674,6 +1738,49 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     state.value = { mode: 'idle' }
   }
 
+  /**
+   * Types the exact length of the active segment (spec S3b). Only length
+   * characters are taken, plus Backspace and Enter once something is typed, so
+   * every other key keeps its meaning under Select (E4, E10).
+   */
+  function handleSegmentLengthKey(key: string): boolean {
+    const active = activeSegment.value
+    const wall = soleSelectedWall.value
+    if (!active || !wall) return false
+    if (key === 'Enter' && inputBuffer.value !== '') {
+      applyTypedLength(wall, active.segmentIndex)
+      return true
+    }
+    if (!isBufferKey(key)) return false
+    if (inputBuffer.value === '') {
+      if (key === 'Backspace' || key === ' ') return false
+      if (wall.locked_segments.includes(active.segmentIndex)) {
+        options.onSegmentEdit?.(lockedSegmentRefusal(active.segmentIndex))
+        return true
+      }
+    }
+    inputBuffer.value =
+      key === 'Backspace' ? inputBuffer.value.slice(0, -1) : inputBuffer.value + key
+    return true
+  }
+
+  /** A refused length stays typed, so it can be corrected. */
+  function applyTypedLength(wall: Wall, segmentIndex: number): void {
+    const edit = editSegmentLength(
+      wall,
+      segmentIndex,
+      inputBuffer.value,
+      options.displayPrecisionIn?.value ?? DEFAULT_DISPLAY_PRECISION_IN,
+    )
+    if (!edit.ok) {
+      options.onSegmentEdit?.(edit.refusal)
+      return
+    }
+    inputBuffer.value = ''
+    if (edit.wall !== wall) store.mutate({ type: 'updateWall', wallId: wall.id, wall: edit.wall })
+    options.onSegmentEdit?.(null)
+  }
+
   function handleKey(key: string): boolean {
     if (key === 'Alt') {
       setAlt(true)
@@ -1681,6 +1788,10 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     }
     if (key === 'Escape') {
       if (cancelDrag()) return true
+      if (inputBuffer.value !== '') {
+        inputBuffer.value = ''
+        return true
+      }
       if (store.selection.size > 0) {
         store.clearSelection()
         return true
@@ -1688,6 +1799,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       return false
     }
     const current = state.value
+    if (current.mode === 'idle') return handleSegmentLengthKey(key)
     if (current.mode === 'vertexDrag') {
       const gaps = currentVertexGaps(current)
       if (!gaps && inputBuffer.value === '') return false
@@ -1917,6 +2029,10 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       dimensionHandles,
       underlayRotationHandle: underlayRotationHandle(),
       chips,
+      activeSegment: activeSegment.value && {
+        ...activeSegment.value,
+        typed: current.mode === 'idle' && inputBuffer.value !== '' ? inputBuffer.value : null,
+      },
       lockFlash: lockFlashState.value,
       dragging: isDragging.value,
     }
@@ -1924,7 +2040,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
 
   function deactivate(): void {
     cancelDrag()
-    inputBuffer.value = ''
+    resetActiveSegment()
     altHeld.value = false
     lastWorld = null
     if (lockFlashTimer) {
@@ -1936,6 +2052,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
 
   return {
     preview,
+    activeSegment,
     inputBuffer,
     isDragging,
     isDuplicating,

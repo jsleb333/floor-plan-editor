@@ -396,6 +396,7 @@ const selectTool = useSelectTool({
   deviceGlyphScale,
   snapSettings,
   displayPrecisionIn,
+  onSegmentEdit: (refusal) => reportSegmentEdit(refusal),
 })
 
 /** Picks where the selected wall splits on the canvas (spec S3), armed from the Inspector or K. */
@@ -1103,6 +1104,8 @@ function handleHistoryKey(event: KeyboardEvent): boolean {
 
 function handleDeleteKey(event: KeyboardEvent): boolean {
   if (event.key !== 'Delete' && event.key !== 'Backspace') return false
+  // A Backspace held to clear a typed length must not go on to the selection.
+  if (event.key === 'Backspace' && event.repeat) return false
   if (editorStore.selection.size === 0) return false
   editorStore.deleteSelection()
   return true
@@ -1261,7 +1264,8 @@ function onWindowKeyDown(event: KeyboardEvent): void {
     event.stopPropagation()
     return
   }
-  if (event.key === 'Escape' && splitArmedWallId.value !== null) {
+  // A length typed for the active segment goes first (S3b), then the pick.
+  if (event.key === 'Escape' && splitArmedWallId.value !== null && selectInputBuffer.value === '') {
     splitPick.disarm()
     event.preventDefault()
     event.stopPropagation()

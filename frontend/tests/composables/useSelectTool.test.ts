@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { useSelectTool } from '@/composables/useSelectTool'
 import type { UseSelectToolReturn } from '@/composables/useSelectTool'
 import type { SnapSettings } from '@/composables/useSnapping'
+import type { SegmentEditRefusal } from '@/engine/wallSegments'
 import { getPlan, savePlanDocument } from '@/persistence/plans'
 import { UNDERLAY_ELEMENT_ID, useEditorStore } from '@/stores/editor'
 import type { Guide, PlanDocument, Point, Wall } from '@/types/plan'
@@ -32,6 +33,7 @@ const CTRL = { shift: false, alt: false, ctrl: true }
 
 describe('useSelectTool', () => {
   let snapSettings: SnapSettings
+  const onSegmentEdit = vi.fn<(refusal: SegmentEditRefusal | null) => void>()
 
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -70,6 +72,7 @@ describe('useSelectTool', () => {
       underlayImageSize: ref(imageSize),
       pixelsPerInch: ref(2),
       snapSettings,
+      onSegmentEdit,
     })
     return { store, tool }
   }
@@ -1169,6 +1172,220 @@ describe('useSelectTool', () => {
       { x: 40, y: 30 },
       { x: 80, y: 30 },
     ])
+  })
+
+  describe('active segment and typed lengths (spec S3b)', () => {
+    /** Three segments: 120 east, 96 south, 120 west. */
+    const uWall = (overrides: Partial<Wall> = {}): Wall =>
+      makeWall({
+        id: 'u',
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 120, y: 0 },
+          { x: 120, y: 96 },
+          { x: 0, y: 96 },
+        ],
+        ...overrides,
+      })
+
+    function type(tool: UseSelectToolReturn, keys: string): boolean[] {
+      return [...keys].map((key) => tool.handleKey(key))
+    }
+
+    it('makes the pressed segment active, and follows the next press', async () => {
+      const { tool } = await setup([uWall()])
+
+      click(tool, 60, 0.5)
+      expect(tool.preview.value.activeSegment).toEqual({
+        wallId: 'u',
+        segmentIndex: 0,
+        typed: null,
+      })
+
+      click(tool, 120, 50)
+      expect(tool.activeSegment.value).toEqual({ wallId: 'u', segmentIndex: 1 })
+    })
+
+    it('sets the active segment to the typed length on Enter, as one undo step', async () => {
+      const { store, tool } = await setup([uWall()])
+      click(tool, 120, 50)
+
+      expect(type(tool, "9'0 1/2")).not.toContain(false)
+      expect(tool.preview.value.activeSegment?.typed).toBe("9'0 1/2")
+      expect(store.canUndo).toBe(false)
+      expect(tool.handleKey('Enter')).toBe(true)
+
+      const [, b, c] = store.document?.walls[0].vertices ?? []
+      expect(c.y - b.y).toBeCloseTo(108.5)
+      expect(tool.inputBuffer.value).toBe('')
+      expect(onSegmentEdit).toHaveBeenLastCalledWith(null)
+      expect(tool.activeSegment.value?.segmentIndex).toBe(1)
+      store.undo()
+      expect(store.document?.walls[0].vertices).toEqual(uWall().vertices)
+      expect(store.canUndo).toBe(false)
+    })
+
+    it('records no undo step for the length the segment already has', async () => {
+      const { store, tool } = await setup([uWall()])
+      click(tool, 60, 0)
+      type(tool, '120')
+      tool.handleKey('Enter')
+      expect(store.canUndo).toBe(false)
+    })
+
+    it('needs no press on a wall of a single segment', async () => {
+      const { store, tool } = await setup([makeWall({ id: 'a' })])
+      store.select([{ kind: 'wall', id: 'a' }])
+
+      type(tool, '150')
+      tool.handleKey('Enter')
+
+      expect(store.document?.walls[0].vertices[1]).toEqual({ x: 150, y: 0 })
+    })
+
+    it('leaves typing alone until a segment of a longer wall is pressed', async () => {
+      const { store, tool } = await setup([uWall()])
+      store.select([{ kind: 'wall', id: 'u' }])
+      expect(tool.activeSegment.value).toBeNull()
+      expect(tool.handleKey('5')).toBe(false)
+    })
+
+    it('edits the typed text with Backspace, which is free again once it is empty', async () => {
+      const { tool } = await setup([uWall()])
+      click(tool, 60, 0)
+
+      type(tool, '12')
+      expect(tool.handleKey('Backspace')).toBe(true)
+      expect(tool.inputBuffer.value).toBe('1')
+      expect(tool.handleKey('Backspace')).toBe(true)
+      expect(tool.handleKey('Backspace')).toBe(false)
+    })
+
+    it('leaves Enter, a leading Space, Tab, Delete and letters to the editor', async () => {
+      const { tool } = await setup([uWall()])
+      click(tool, 60, 0)
+      for (const key of ['Enter', ' ', 'Tab', 'Delete', 'k', 'j', 'w', 'ArrowLeft']) {
+        expect(tool.handleKey(key), key).toBe(false)
+      }
+    })
+
+    it('drops the typed text on the first Esc and the selection on the second', async () => {
+      const { store, tool } = await setup([uWall()])
+      click(tool, 60, 0)
+      type(tool, '12')
+
+      expect(tool.handleKey('Escape')).toBe(true)
+      expect(tool.inputBuffer.value).toBe('')
+      expect(store.selectedWallIds.size).toBe(1)
+
+      tool.handleKey('Escape')
+      expect(store.selectedWallIds.size).toBe(0)
+      expect(tool.activeSegment.value).toBeNull()
+    })
+
+    it('refuses typing on a locked segment and says why', async () => {
+      const { tool } = await setup([uWall({ locked_segments: [0] })])
+      click(tool, 60, 0)
+
+      expect(tool.handleKey('5')).toBe(true)
+
+      expect(tool.inputBuffer.value).toBe('')
+      expect(onSegmentEdit).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining('Segment 1 is locked'),
+          blockingSegments: [0],
+        }),
+      )
+    })
+
+    it('reports blocking locks and keeps the text so it can be corrected', async () => {
+      const { store, tool } = await setup([uWall({ locked_segments: [0, 2] })])
+      click(tool, 120, 50)
+      type(tool, '50')
+      tool.handleKey('Enter')
+
+      expect(onSegmentEdit).toHaveBeenLastCalledWith(
+        expect.objectContaining({ blockingSegments: [0, 2] }),
+      )
+      expect(tool.inputBuffer.value).toBe('50')
+      expect(store.document?.walls[0].vertices).toEqual(uWall().vertices)
+    })
+
+    it('drops the active segment and the typed text when the selection changes', async () => {
+      const { store, tool } = await setup([
+        uWall(),
+        makeWall({
+          id: 'b',
+          vertices: [
+            { x: 0, y: 300 },
+            { x: 120, y: 300 },
+          ],
+        }),
+      ])
+      click(tool, 60, 0)
+      type(tool, '5')
+
+      click(tool, 60, 300, true)
+      expect(tool.activeSegment.value).toBeNull()
+      expect(tool.inputBuffer.value).toBe('')
+
+      store.select([{ kind: 'wall', id: 'u' }])
+      expect(tool.activeSegment.value).toBeNull()
+    })
+
+    it('drops them when the wall opens, splits or is undone into other segments', async () => {
+      const { store, tool } = await setup([uWall({ closed: true })])
+      click(tool, 120, 50)
+      type(tool, '5')
+
+      // Opening the loop keeps its id and segment count but renumbers the segments.
+      store.mutate({ type: 'splitWall', wallId: 'u', at: { vertex_index: 2 }, newWallId: 'n' })
+      expect(store.document?.walls[0].closed).toBe(false)
+      expect(tool.activeSegment.value).toBeNull()
+      expect(tool.inputBuffer.value).toBe('')
+
+      click(tool, 120, 50)
+      expect(tool.activeSegment.value).not.toBeNull()
+      store.undo()
+      expect(tool.activeSegment.value).toBeNull()
+    })
+
+    it('drops them when the tool is put away', async () => {
+      const { tool } = await setup([uWall()])
+      click(tool, 60, 0)
+      type(tool, '5')
+      tool.deactivate()
+      expect(tool.activeSegment.value).toBeNull()
+      expect(tool.inputBuffer.value).toBe('')
+    })
+
+    it('starts over on a press, and keeps typed gaps for the drag', async () => {
+      const { tool } = await setup([uWall()])
+      click(tool, 60, 0)
+      type(tool, '5')
+
+      tool.onPointerDown({ x: 60, y: 0 }, NO_MODIFIERS)
+      expect(tool.inputBuffer.value).toBe('')
+      tool.onPointerMove({ x: 60, y: 20 })
+      type(tool, '7')
+      expect(tool.inputBuffer.value).toBe('7')
+      expect(tool.preview.value.activeSegment?.typed).toBeNull()
+    })
+
+    it('has no active segment while the wall layer cannot be edited (spec E7)', async () => {
+      const editable = ref(true)
+      const { store, tool } = await setupDocument(
+        { walls: [makeWall({ id: 'a' })] },
+        null,
+        () => editable.value,
+      )
+      store.select([{ kind: 'wall', id: 'a' }])
+      expect(tool.activeSegment.value).not.toBeNull()
+
+      editable.value = false
+      expect(tool.activeSegment.value).toBeNull()
+      expect(tool.handleKey('5')).toBe(false)
+    })
   })
 
   describe('Ctrl-drag duplicates devices (spec D3)', () => {

@@ -62,10 +62,11 @@ describe('ShortcutOverlay', () => {
     wrapper.unmount()
   })
 
-  it('lists the wall split and join keys of the Select tool (spec S3)', () => {
+  it('lists the wall keys of the Select tool (specs S3/S3b)', () => {
     const wrapper = mount(ShortcutOverlay)
 
     expect(groupRows('Walls (Select)')).toEqual({
+      'Set the exact length of the active segment': '0–9+Enter',
       'Split the selected wall at a point': 'K',
       'Join the two selected walls': 'J',
     })

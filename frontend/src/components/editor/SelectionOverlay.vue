@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import ActiveSegmentOverlay from '@/components/editor/ActiveSegmentOverlay.vue'
 import TempDimensionChips from '@/components/editor/TempDimensionChips.vue'
 import type { LockFlash, SelectToolPreview } from '@/composables/useSelectTool'
 import { useEditorStore } from '@/stores/editor'
+import type { Wall } from '@/types/plan'
 
 const HANDLE_HALF_PX = 3.5
 
@@ -16,6 +18,12 @@ const props = defineProps<{
 }>()
 
 const editorStore = useEditorStore()
+
+const activeWall = computed<Wall | null>(() => {
+  void editorStore.documentVersion
+  const wallId = props.preview.activeSegment?.wallId
+  return editorStore.document?.walls.find((wall) => wall.id === wallId) ?? null
+})
 
 interface FlashLine {
   key: string
@@ -55,6 +63,14 @@ const flashLines = computed<FlashLine[]>(() => {
       class="fill-accent/10 stroke-accent"
       :stroke-width="hairline"
       :stroke-dasharray="`${4 * hairline} ${4 * hairline}`"
+    />
+
+    <ActiveSegmentOverlay
+      v-if="activeWall && preview.activeSegment"
+      :wall="activeWall"
+      :segment-index="preview.activeSegment.segmentIndex"
+      :typed="preview.activeSegment.typed"
+      :hairline="hairline"
     />
 
     <line
