@@ -1,7 +1,7 @@
 import type { FlushParty, Joint, Point, Wall, WallEnd } from '@/types/plan'
 
 import { EPSILON, add, cross, distance, dot, normalize, perpendicular, scale, sub } from '../vec'
-import { wallFaceOffsets } from '../wallOutline'
+import { refoldVertices, unfoldRing, wallFaceOffsets } from '../wallOutline'
 import { spineToSurface } from './flushPlacement'
 import { isEndRef, wallIdsOf } from './wallGraph'
 
@@ -281,10 +281,12 @@ function neighbourOf(wall: Wall, end: WallEnd): Point | null {
   return end === 'start' ? wall.vertices[1] : wall.vertices[wall.vertices.length - 2]
 }
 
+/** The wall with one end moved; the ends of a wall ending where it starts are one, and move together. */
 function withVertex(wall: Wall, end: WallEnd, point: Point): Wall {
-  const vertices = wall.vertices.map((vertex) => ({ ...vertex }))
-  vertices[end === 'start' ? 0 : vertices.length - 1] = { ...point }
-  return { ...wall, vertices }
+  const ring = unfoldRing(wall)
+  const vertices = ring.vertices.map((vertex) => ({ ...vertex }))
+  vertices[end === 'start' || ring !== wall ? 0 : vertices.length - 1] = { ...point }
+  return { ...wall, vertices: refoldVertices(wall, vertices) }
 }
 
 /**

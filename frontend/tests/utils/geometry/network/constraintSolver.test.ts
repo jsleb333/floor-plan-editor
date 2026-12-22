@@ -107,6 +107,41 @@ describe('solveConstraints', () => {
     }
   })
 
+  it('moves both ends of a wall ending where it starts, so the ring stays closed', () => {
+    const ring = wall(
+      'ring',
+      [
+        { x: 0, y: 0 },
+        { x: 100, y: 0 },
+        { x: 100, y: 100 },
+        { x: 0, y: 0 },
+      ],
+      6,
+    )
+    const spur = wall(
+      'spur',
+      [
+        { x: -10, y: -5 },
+        { x: -80, y: 0 },
+      ],
+      6,
+    )
+    const corner: Joint = {
+      id: 'j',
+      kind: 'corner',
+      ends: [
+        { wall_id: 'ring', end: 'start' },
+        { wall_id: 'spur', end: 'start' },
+      ],
+      rule: 'miter',
+    }
+
+    const { vertices } = solved([ring, spur], [corner], ['spur'], 'ring')
+
+    expect(vertices[0]).toEqual({ x: -10, y: -5 })
+    expect(vertices[3]).toEqual(vertices[0])
+  })
+
   describe('tee', () => {
     /** 12" host running south on x = 0: surfaces at x = +6 and x = -6. */
     const host = wall(
