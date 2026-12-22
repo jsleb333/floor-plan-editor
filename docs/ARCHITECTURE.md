@@ -287,7 +287,7 @@ Rules, all in headless code:
 - **Integrity.** `splitWall` and `joinWalls` re-address every anchor to the
   piece, vertex and segment that holds it (reversal flips `t` and `side`), so the
   drawing is unchanged; a `face_end` on the corner a join dissolves becomes a
-  free point there. Deleting a wall frees the ends anchored to it at their last
+  free point there, or a `segment` anchor when the join merges a straight run. Deleting a wall frees the ends anchored to it at their last
   resolved position, in the same undo step; no dimension is deleted. Reading a
   document whose anchor names a missing wall frees that end at its stored point
   and reports an `orphaned_wall_reference` issue.
@@ -425,7 +425,9 @@ Two commands have no primitive reading at all: `splitWall` and `joinWalls`
 anchors are re-addressed to the piece and segment that contain them, relations and guides naming the wall are rewritten
 with ids re-derived from their new parties, and the split point gets the corner
 the coincidence pass would derive there, so the commit-time adoption finds
-nothing to add. A plan that would change the drawing is refused with a reason
+nothing to add. A join on a straight run also drops the vertex the walls met at
+(`engine/wallStraightening.ts`), so it undoes a split, unless something depends
+on that vertex. A plan that would change the drawing is refused with a reason
 instead, which the engine reports in `EngineResult.refusals` and the UI shows
 before the click (the rules are in
 [WALL_NETWORK.md](WALL_NETWORK.md#12-split-and-join)). The new wall's id rides

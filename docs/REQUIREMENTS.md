@@ -100,7 +100,7 @@ Consequences, by design:
 - Moving, stretching or exact-dimensioning a wall carries its decorations
   with it — no re-placement, ever.
 - Splitting a wall reassigns each attachment to whichever new segment contains
-  its position.
+  its position; joining walls gives it back its place on the merged one.
 - Shrinking a segment below an attachment's position **clamps** the attachment
   to the segment end and flags it in a validation list — nothing is silently
   deleted or left floating. The clamp only affects what is drawn: the stored
@@ -282,7 +282,10 @@ follow their devices; only interior control points are absolute.
   pending point, which is what lets a chip be clicked; **A** cycles the
   active chip's anchor from the keyboard (the only way during a drag).
 - **S3 Editing** — Walls can be selected, moved, split, joined; connected
-  walls stay connected. **Vertex drag preserves angles by default**: candidate
+  walls stay connected. Neither a split nor a join changes the drawing, and
+  joining the two pieces of a split segment gives back the one segment, unless
+  something depends on the point between them (a lock on one piece only, a
+  dimension measured to it, an element clamped there). **Vertex drag preserves angles by default**: candidate
   positions are constrained so both adjacent segments stay on allowed
   0°/45°/90° directions (the vertex snaps to intersections of allowed
   direction lines through its neighbours); hold **Alt** to drag freely.
