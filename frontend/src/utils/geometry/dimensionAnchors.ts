@@ -1,7 +1,7 @@
 import type { Dimension, DimensionAnchor, Point, Wall, WallSide } from '@/types/plan'
 
 import type { ResolvedNetwork } from './network'
-import { wallSegmentCount, wallSegmentSpan } from './openings'
+import { clampSegmentT, wallSegmentCount, wallSegmentSpan } from './openings'
 import { add, distance, dot, normalize, perpendicular, scale, sub } from './vec'
 import { wallFaceOffsets } from './wallOutline'
 
@@ -55,7 +55,7 @@ function pointAlong(
   if (!span) return null
   if (span.lengthIn <= 0) return { ...span.a }
   const u = normalize(sub(span.b, span.a))
-  const along = add(span.a, scale(u, Math.max(0, Math.min(t, span.lengthIn))))
+  const along = add(span.a, scale(u, clampSegmentT(t, span.lengthIn)))
   return add(along, scale(perpendicular(u), faceOffset(wall, side)))
 }
 
@@ -171,7 +171,7 @@ function segmentAnchorAt(point: Point, wall: Wall, side: WallSide | null): Dimen
     const u = normalize(sub(span.b, span.a))
     const t = dot(sub(point, span.a), u)
     if (t < -ANCHOR_TOLERANCE_IN || t > span.lengthIn + ANCHOR_TOLERANCE_IN) continue
-    const clamped = Math.max(0, Math.min(t, span.lengthIn))
+    const clamped = clampSegmentT(t, span.lengthIn)
     const resolved = pointAlong(wall, segmentIndex, clamped, side)
     if (resolved && distance(resolved, point) <= ANCHOR_TOLERANCE_IN) {
       return { kind: 'segment', wall_id: wall.id, segment_index: segmentIndex, t: clamped, side }

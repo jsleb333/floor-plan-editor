@@ -125,6 +125,7 @@ export {
   DEFAULT_WINDOW_WIDTH_IN,
   DOOR_DASH_IN,
   clampOpeningT,
+  clampSegmentT,
   doorFigure,
   doorSymbol,
   openingJambs,

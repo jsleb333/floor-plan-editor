@@ -97,6 +97,11 @@ export const DEFAULT_DOOR_WIDTH_IN = 30
 /** Default window width (spec S5). */
 export const DEFAULT_WINDOW_WIDTH_IN = 36
 
+/** Clamps a position along a segment onto it, as every point attachment is drawn (spec §4.2). */
+export function clampSegmentT(t: number, segmentLengthIn: number): number {
+  return Math.max(0, Math.min(t, segmentLengthIn))
+}
+
 /**
  * Clamps an opening centre so the whole opening stays within its segment
  * (spec §4.2: attachments clamp, nothing floats). A segment shorter than the

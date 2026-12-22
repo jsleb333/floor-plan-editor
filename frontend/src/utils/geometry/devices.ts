@@ -3,7 +3,7 @@ import { PICTOGRAM_CENTER, pictogramBaselineY } from '@/devices/pictograms'
 import type { Device, Point, Wall } from '@/types/plan'
 
 import { add, angleOf, distance, normalize, perpendicular, scale, sub } from './vec'
-import { wallSegmentSpan } from './openings'
+import { clampSegmentT, wallSegmentSpan } from './openings'
 import { hostOffsetGaps } from './tempDimensions'
 import { wallFaceOffsets } from './wallOutline'
 
@@ -102,11 +102,6 @@ export interface DeviceGaps {
   right: DeviceGap | null
 }
 
-/** Clamps a device's along-segment position to the segment span. */
-function clampT(t: number, lengthIn: number): number {
-  return Math.max(0, Math.min(t, lengthIn))
-}
-
 /** The four corners of a box centred at `centre`, half-extents `hx`/`hy`, in frame `ex`/`ey`. */
 function boxCorners(centre: Point, hx: number, hy: number, ex: Point, ey: Point): Point[] {
   return [
@@ -166,7 +161,7 @@ export function deviceWorldPlacement(
     const side = device.attachment.side
     const [leftOffset, rightOffset] = wallFaceOffsets(wall.reference, wall.thickness_in)
     const faceOffset = side === 'left' ? leftOffset : rightOffset
-    const t = clampT(device.attachment.t, span.lengthIn)
+    const t = clampSegmentT(device.attachment.t, span.lengthIn)
     const basePoint = add(span.a, scale(u, t))
     const position = add(basePoint, scale(perp, faceOffset))
     // Outward normal points into the room (beyond the near face).
@@ -176,8 +171,8 @@ export function deviceWorldPlacement(
 
     if (footprint) {
       const half = footprint.along_in / 2
-      const lo = clampT(t - half, span.lengthIn)
-      const hi = clampT(t + half, span.lengthIn)
+      const lo = clampSegmentT(t - half, span.lengthIn)
+      const hi = clampSegmentT(t + half, span.lengthIn)
       const faceLo = add(add(span.a, scale(u, lo)), scale(perp, faceOffset))
       const faceHi = add(add(span.a, scale(u, hi)), scale(perp, faceOffset))
       const depth = scale(outward, footprint.across_in)
@@ -347,7 +342,13 @@ export function deviceWallGaps(
   return hostOffsetGaps(
     host,
     segmentIndex,
-    { t: clampT(t, span.lengthIn), side, direction: null, thicknessIn: 0, reference: 'center' },
+    {
+      t: clampSegmentT(t, span.lengthIn),
+      side,
+      direction: null,
+      thicknessIn: 0,
+      reference: 'center',
+    },
     walls,
   )
 }

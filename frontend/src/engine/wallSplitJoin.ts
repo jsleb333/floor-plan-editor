@@ -22,6 +22,7 @@ import {
   EPSILON,
   add,
   clampOpeningT,
+  clampSegmentT,
   cornerJointId,
   cross,
   distance,
@@ -283,7 +284,7 @@ export function planSplitWall(document: PlanDocument, command: SplitWallCommand)
           const onCut = location.cut?.segment === anchor.segment_index
           const placement = place(
             anchor.segment_index,
-            onCut ? clamp(anchor.t, span.lengthIn) : anchor.t,
+            onCut ? clampSegmentT(anchor.t, span.lengthIn) : anchor.t,
           )
           return {
             ...anchor,
@@ -496,7 +497,7 @@ export function planJoinWalls(document: PlanDocument, command: JoinWallsCommand)
         case 'segment': {
           const span = wallSegmentSpan(source, anchor.segment_index)
           if (!span) return null
-          const t = flipped ? clamp(anchor.t, span.lengthIn) : anchor.t
+          const t = flipped ? clampSegmentT(anchor.t, span.lengthIn) : anchor.t
           return {
             ...anchor,
             wall_id: first.id,
@@ -602,7 +603,7 @@ function deviceSpan(wall: Wall, device: Device): { lo: number; hi: number } {
   const footprint = effectiveDeviceFootprint(device)
   if (!footprint) return { lo: t, hi: t }
   const half = footprint.along_in / 2
-  return { lo: clamp(t - half, lengthIn), hi: clamp(t + half, lengthIn) }
+  return { lo: clampSegmentT(t - half, lengthIn), hi: clampSegmentT(t + half, lengthIn) }
 }
 
 /** An opening's centre as drawn: clamped so the whole opening stays on its segment. */
@@ -613,11 +614,7 @@ function openingCentre(wall: Wall, opening: Opening): number {
 /** A device's position along its segment as drawn: clamped onto the segment. */
 function deviceAnchorT(wall: Wall, device: Device): number {
   const segment = device.attachment?.segment_index ?? -1
-  return clamp(device.attachment?.t ?? 0, segmentLength(wall, segment))
-}
-
-function clamp(t: number, lengthIn: number): number {
-  return Math.max(0, Math.min(t, lengthIn))
+  return clampSegmentT(device.attachment?.t ?? 0, segmentLength(wall, segment))
 }
 
 function segmentLength(wall: Wall, segment: number): number {
