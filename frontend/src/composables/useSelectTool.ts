@@ -1608,6 +1608,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
         t: host.contact.t,
         side: host.side,
         direction: host.direction,
+        offsetIn: host.contact.offsetIn,
         thicknessIn: host.wall.thickness_in,
         reference: host.wall.reference,
       },

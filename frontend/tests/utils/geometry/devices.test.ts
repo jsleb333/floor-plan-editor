@@ -402,6 +402,48 @@ describe('deviceWallGaps', () => {
     expect(gaps.left?.to).toEqual({ x: 50, y: -2 })
   })
 
+  it.each([
+    { reference: 'center', left: [103, 143], right: [97, 137] },
+    { reference: 'left', left: [100, 140], right: [94, 134] },
+    { reference: 'right', left: [106, 146], right: [100, 140] },
+  ] as const)(
+    'reads to the corner of the surface the device is on, reference $reference',
+    ({ reference, left, right }) => {
+      const room = makeWall({
+        id: 'room',
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 240, y: 0 },
+          { x: 240, y: 120 },
+          { x: 0, y: 120 },
+        ],
+        thickness_in: 6,
+        reference,
+        closed: true,
+      })
+
+      for (const [side, expected] of [['left', left] as const, ['right', right] as const]) {
+        const gaps = deviceWallGaps(room, 0, 100, side, [room])
+        expect(gaps.left?.distanceIn).toBeCloseTo(expected[0], 9)
+        expect(gaps.right?.distanceIn).toBeCloseTo(expected[1], 9)
+      }
+    },
+  )
+
+  it('never reads a negative distance for a device inside the corner of two walls', () => {
+    const chain = makeWall({
+      id: 'chain',
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 120, y: 0 },
+        { x: 120, y: 90 },
+      ],
+      thickness_in: 6,
+    })
+
+    expect(deviceWallGaps(chain, 0, 119, 'right', [chain]).right?.distanceIn).toBeCloseTo(1, 9)
+  })
+
   it('falls back to the segment end corners when no wall crosses', () => {
     const host = makeWall({
       id: 'host',

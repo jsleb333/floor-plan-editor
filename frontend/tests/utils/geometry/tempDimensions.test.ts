@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 
 import type { Wall } from '@/types/plan'
 import {
+  deriveJoints,
   hostContactAt,
   hostOffsetGaps,
   hostOffsetT,
   nextDimensionAnchor,
   parallelFaceGaps,
+  resolveWallNetwork,
 } from '@/utils/geometry'
 import type { GapSubject, HostOffsetSubject } from '@/utils/geometry'
 import { makeWall } from '../../helpers/planFactory'
@@ -306,6 +308,174 @@ describe('hostOffsetGaps', () => {
     expect(gaps.left?.featureT).toBe(0)
     expect(gaps.left?.distanceIn).toBeCloseTo(100)
     expect(gaps.right?.distanceIn).toBeCloseTo(140)
+  })
+})
+
+describe('hostOffsetGaps at the corners of the host', () => {
+  /** Readings from x = 100 to where the host's surface ends, for a subject with no thickness. */
+  function readings(host: Wall, side: 'left' | 'right', walls: readonly Wall[] = [host]) {
+    const [a, b] = host.vertices
+    const t = Math.abs(100 - a.x)
+    const gaps = hostOffsetGaps(host, 0, subjectAt(t, { side, thicknessIn: 0 }), walls)
+    const [toStart, toEnd] = [gaps.left?.distanceIn, gaps.right?.distanceIn]
+    return a.x < b.x ? { west: toStart, east: toEnd } : { west: toEnd, east: toStart }
+  }
+
+  // A 6" room drawn on (0,0)-(240,120), measured along its top wall. Drawn
+  // eastward the outside is the left of travel; drawn westward, the right.
+  it.each([
+    { drawn: 'east', reference: 'center', outside: [-3, 243], inside: [3, 237] },
+    { drawn: 'east', reference: 'left', outside: [0, 240], inside: [6, 234] },
+    { drawn: 'east', reference: 'right', outside: [-6, 246], inside: [0, 240] },
+    { drawn: 'west', reference: 'center', outside: [-3, 243], inside: [3, 237] },
+    { drawn: 'west', reference: 'left', outside: [-6, 246], inside: [0, 240] },
+    { drawn: 'west', reference: 'right', outside: [0, 240], inside: [6, 234] },
+  ] as const)(
+    'reads the outside and inside of a room drawn $drawn, reference $reference',
+    ({ drawn, reference, outside, inside }) => {
+      const corners = [
+        { x: 0, y: 0 },
+        { x: 240, y: 0 },
+        { x: 240, y: 120 },
+        { x: 0, y: 120 },
+      ]
+      const [nw, ne, se, sw] = corners
+      const room = makeWall({
+        id: 'room',
+        vertices: drawn === 'east' ? corners : [ne, nw, sw, se],
+        thickness_in: 6,
+        reference,
+        closed: true,
+      })
+      const [outer, inner] =
+        drawn === 'east' ? (['left', 'right'] as const) : (['right', 'left'] as const)
+
+      const out = readings(room, outer)
+      expect(out.west).toBeCloseTo(100 - outside[0])
+      expect(out.east).toBeCloseTo(outside[1] - 100)
+      const within = readings(room, inner)
+      expect(within.west).toBeCloseTo(100 - inside[0])
+      expect(within.east).toBeCloseTo(inside[1] - 100)
+    },
+  )
+
+  it.each([
+    { reference: 'center', drawn: 'away', outside: 245, inside: 235 },
+    { reference: 'center', drawn: 'toward', outside: 245, inside: 235 },
+    // Drawn downward its left of travel is east, so the body grows west, into the inside.
+    { reference: 'left', drawn: 'away', outside: 240, inside: 230 },
+    { reference: 'right', drawn: 'away', outside: 250, inside: 240 },
+    { reference: 'left', drawn: 'toward', outside: 250, inside: 240 },
+    { reference: 'right', drawn: 'toward', outside: 240, inside: 230 },
+  ] as const)(
+    'reads to a separate 10" wall at the corner, reference $reference, drawn $drawn',
+    ({ reference, drawn, outside, inside }) => {
+      const corner = { x: 240, y: 0 }
+      const far = { x: 240, y: 100 }
+      const other = makeWall({
+        id: 'other',
+        vertices: drawn === 'away' ? [corner, far] : [far, corner],
+        thickness_in: 10,
+        reference,
+      })
+      const reversed = { ...HOST, vertices: [...HOST.vertices].reverse() }
+
+      expect(readings(HOST, 'left', [HOST, other]).east).toBeCloseTo(outside - 100)
+      expect(readings(HOST, 'right', [HOST, other]).east).toBeCloseTo(inside - 100)
+      expect(readings(reversed, 'right', [reversed, other]).east).toBeCloseTo(outside - 100)
+      expect(readings(reversed, 'left', [reversed, other]).east).toBeCloseTo(inside - 100)
+    },
+  )
+
+  it('measures from the near face of a wall with thickness to the outside corner', () => {
+    const chain = makeWall({
+      id: 'chain',
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 240, y: 0 },
+        { x: 240, y: 120 },
+      ],
+      thickness_in: 6,
+    })
+
+    const gaps = hostOffsetGaps(chain, 0, subjectAt(100), [chain])
+
+    expect(gaps.right?.distanceIn).toBeCloseTo(243 - 101.75)
+    expectPointClose(gaps.right?.to ?? { x: NaN, y: NaN }, { x: 243, y: -3 })
+    expect(gaps.left?.distanceIn).toBeCloseTo(98.25)
+  })
+
+  it.each([
+    { name: 'a square corner', arms: [{ x: 240, y: 90 }] },
+    { name: 'an open 45° corner', arms: [{ x: 300, y: 60 }] },
+    { name: 'an acute 45° corner', arms: [{ x: 180, y: 60 }] },
+    {
+      name: 'three walls',
+      arms: [
+        { x: 240, y: 90 },
+        { x: 300, y: -60 },
+      ],
+    },
+    {
+      name: 'a wall straight on and one across',
+      arms: [
+        { x: 330, y: 0 },
+        { x: 240, y: -90 },
+      ],
+    },
+  ])('ends where the drawn surface ends: $name', ({ arms }) => {
+    const others = arms.map((far, index) =>
+      makeWall({
+        id: `arm-${index}`,
+        vertices: [{ x: 240, y: 0 }, far],
+        thickness_in: 4 + 3 * index,
+        reference: index === 0 ? 'center' : 'left',
+      }),
+    )
+    const walls = [HOST, ...others]
+    const drawn = resolveWallNetwork(walls, deriveJoints(walls)).walls.get('host')
+
+    for (const side of ['left', 'right'] as const) {
+      expect(readings(HOST, side, walls).east).toBeCloseTo((drawn?.[side].at(-1)?.x ?? NaN) - 100)
+    }
+  })
+
+  it('passes over a wall that stops at the measured surface from behind', () => {
+    // The host's left face is its reference line, where the partition from below ends.
+    const host = { ...HOST, reference: 'left' as const }
+    const behind = makeWall({
+      id: 'behind',
+      vertices: [
+        { x: 150, y: 90 },
+        { x: 150, y: 0 },
+      ],
+    })
+
+    expect(readings(host, 'left', [host, behind]).east).toBeCloseTo(140)
+    expect(readings(host, 'right', [host, behind]).east).toBeCloseTo(48.25)
+  })
+
+  it('reads a slanted partition where it meets the measured surface', () => {
+    const slanted = makeWall({
+      id: 'slanted',
+      vertices: [
+        { x: 160, y: -3 },
+        { x: 260, y: -103 },
+      ],
+      thickness_in: 4,
+    })
+
+    expect(readings(HOST, 'left', [HOST, slanted]).east).toBeCloseTo(60 - 2 * Math.SQRT2)
+  })
+
+  it('measures a slanted wall standing on the reference line from where it leaves the surface', () => {
+    // From (120, 0) at 45° it comes out of the face y = -3 at x = 123.
+    const subject = subjectAt(120, { direction: { x: 1, y: -1 }, offsetIn: 0 })
+
+    const gaps = hostOffsetGaps(HOST, 0, subject, [HOST])
+
+    expect(gaps.left?.distanceIn).toBeCloseTo(123 - 1.75 * Math.SQRT2)
+    expect(gaps.left && hostOffsetT(gaps.left, gaps.left.distanceIn)).toBeCloseTo(120)
   })
 })
 

@@ -1,8 +1,9 @@
 import type { Point, Wall } from '@/types/plan'
 
 import { lineIntersection } from './lines'
+import { COINCIDENCE_TOLERANCE_IN } from './network/coincidence'
 import { add, cross, distance, dot, normalize, perpendicular, scale, sub } from './vec'
-import { wallFaceOffsets } from './wallOutline'
+import { MITRE_LIMIT_FACTOR, wallFaceOffsets } from './wallOutline'
 import type { WallReference } from './wallOutline'
 
 /** Unit-vector cross products below this magnitude count as parallel. */
@@ -13,7 +14,7 @@ const MIN_OVERLAP_IN = 0.5
 const MIN_GAP_IN = 1e-6
 /** How far off a host line a point may sit and still count as on it, in inches. */
 const CONTACT_TOLERANCE_IN = 1e-3
-/** Slack for a feature wall to count as reaching the host face, or meeting it within its span. */
+/** Slack for a feature wall to count as standing out of the host face, or meeting it within its extent. */
 const FEATURE_REACH_TOLERANCE_IN = 1e-3
 /** Below this the subject runs along the host and has no extent across it. */
 const ALONG_HOST_TOLERANCE = 1e-9
@@ -175,6 +176,12 @@ export interface HostOffsetSubject {
    * when it is not drawn yet, taken as leaving the host square into `side`.
    */
   direction: Point | null
+  /**
+   * Signed offset, positive left of the host's travel, of the host line `t` was
+   * taken on; the face it stands on when omitted. It matters to a wall leaving
+   * at an angle, which crosses the face elsewhere than the reference line.
+   */
+  offsetIn?: number
   /** Zero for a point subject (a device), which has no faces. */
   thicknessIn: number
   reference: WallReference
@@ -218,12 +225,13 @@ export interface SegmentRef {
  * Temporary dimensions along a host segment (spec S2a): from the subject to
  * the nearest perpendicular feature on each side — a crossing or butting
  * wall's facing face, the host's own adjacent wall at a corner, or failing
- * those the segment's end — measured face to face by default.
+ * those the end of the host face itself — measured face to face by default.
  *
  * A feature only counts when it reaches the host face the subject stands on:
  * a partition butting the far face is behind the host, out of the tape's
- * reach. Along the host, the subject's faces sit where they cross the host
- * line, so a wall arriving at 45° is measured where it actually lands.
+ * reach. Everything is read on that face, as a tape laid along it would: a wall
+ * arriving at 45° is measured where it lands on it, and at a corner turning away
+ * the face runs on past the reference line's end to the outside corner.
  *
  * @param host The host wall.
  * @param segmentIndex The host segment the subject stands on.
@@ -249,16 +257,21 @@ export function hostOffsetGaps(
   const anchors = options.anchors ?? NEAR_FACE_ANCHORS
   const onFace = (t: number): Point => add(add(a, scale(u, t)), scale(hostLeft, faceOffset))
 
-  const [first, second] = subjectFaces(subject, u, hostLeft)
+  const [first, second] = subjectFaces(subject, u, hostLeft, faceOffset)
   const lo = first.shift <= second.shift ? first : second
   const hi = lo === first ? second : first
   const hasFaces = hi.shift - lo.shift > MIN_GAP_IN
+  const referenceShift = faceShift(subject, u, hostLeft, faceOffset)
+  const subjectT = subject.t + referenceShift
 
-  let leftT = 0
-  let rightT = lengthIn
-  for (const feature of hostFeatures(host, segmentIndex, subject.side, walls, options.exclude)) {
-    if (feature.hi <= subject.t) leftT = Math.max(leftT, feature.hi)
-    else if (feature.lo >= subject.t) rightT = Math.min(rightT, feature.lo)
+  const extent = hostFaceExtent(host, segmentIndex, subject.side, walls, options.exclude)
+  // A subject inside the body of a corner has no face to read to: the segment's end stands in.
+  let leftT = extent.start <= subjectT ? extent.start : 0
+  let rightT = extent.end >= subjectT ? extent.end : lengthIn
+  const features = hostFeatures(host, segmentIndex, subject.side, extent, walls, options.exclude)
+  for (const feature of features) {
+    if (feature.hi <= subjectT) leftT = Math.max(leftT, feature.hi)
+    else if (feature.lo >= subjectT) rightT = Math.min(rightT, feature.lo)
   }
 
   const gap = (side: 'left' | 'right', featureT: number): HostOffsetGap => {
@@ -266,7 +279,7 @@ export function hostOffsetGaps(
     const near = side === 'left' ? lo : hi
     const far = side === 'left' ? hi : lo
     const face = anchor === 'reference' ? null : anchor === 'near' ? near : far
-    const anchorShiftIn = face?.shift ?? 0
+    const anchorShiftIn = face?.shift ?? referenceShift
     const anchorT = subject.t + anchorShiftIn
     return {
       side,
@@ -402,49 +415,196 @@ export function hostContactLine(contact: HostContact): { a: Point; b: Point } {
   return { a: add(a, across), b: add(b, across) }
 }
 
-/** The subject's two faces as along-host shifts from where its reference line meets the host. */
+/**
+ * Along-host shift from `subject.t` to where the subject's reference line
+ * crosses the measured host face: zero unless `t` was taken on another host
+ * line and the subject leaves at an angle.
+ */
+function faceShift(
+  subject: HostOffsetSubject,
+  u: Point,
+  hostLeft: Point,
+  faceOffset: number,
+): number {
+  if (!subject.direction || subject.offsetIn === undefined) return 0
+  const direction = normalize(subject.direction)
+  const across = dot(direction, hostLeft)
+  if (Math.abs(across) <= ALONG_HOST_TOLERANCE) return 0
+  return ((faceOffset - subject.offsetIn) * dot(direction, u)) / across
+}
+
+/** The subject's two faces as along-host shifts from `subject.t` to where they cross the host face. */
 function subjectFaces(
   subject: HostOffsetSubject,
   u: Point,
   hostLeft: Point,
+  faceOffset: number,
 ): [{ face: 'left'; shift: number }, { face: 'right'; shift: number }] {
   const direction = subject.direction ?? (subject.side === 'left' ? hostLeft : scale(hostLeft, -1))
   // A face at signed offset `o` from the subject's reference line meets the
-  // host line `o / (u·n)` along it, `n` being the subject's left normal.
+  // host face `o / (u·n)` along it, `n` being the subject's left normal.
   const across = dot(u, perpendicular(normalize(direction)))
   const [offsetLeft, offsetRight] = wallFaceOffsets(subject.reference, subject.thicknessIn)
+  const base = faceShift(subject, u, hostLeft, faceOffset)
   const shift = (offset: number): number =>
-    Math.abs(across) <= ALONG_HOST_TOLERANCE ? 0 : offset / across
+    base + (Math.abs(across) <= ALONG_HOST_TOLERANCE ? 0 : offset / across)
   return [
     { face: 'left', shift: shift(offsetLeft) },
     { face: 'right', shift: shift(offsetRight) },
   ]
 }
 
+/** Where a host face starts and ends, in inches along the host segment's reference line. */
+interface FaceExtent {
+  start: number
+  end: number
+}
+
 /**
- * Along-host intervals `[lo, hi]` covered by the walls standing across the
- * host segment on `side`: every non-parallel segment whose reference line meets
- * the host's within its span and that reaches the host face on that side.
+ * How far the host face on `side` runs. At a corner it is mitred with the next
+ * wall round that side (spec S1b): it stops short of the reference line's end
+ * where the corner turns toward the side, and runs past it where the corner
+ * turns away. Elsewhere it ends with the reference line.
  */
-function hostFeatures(
+function hostFaceExtent(
   host: Wall,
   segmentIndex: number,
   side: 'left' | 'right',
   walls: readonly Wall[],
   exclude: readonly SegmentRef[] = [],
+): FaceExtent {
+  const a = host.vertices[segmentIndex]
+  const b = host.vertices[(segmentIndex + 1) % host.vertices.length]
+  const u = normalize(sub(b, a))
+  const outward = side === 'left' ? perpendicular(u) : scale(perpendicular(u), -1)
+  const face = outwardOffset(host, side)
+  const startArms = cornerArms(host, segmentIndex, 'start', walls, exclude)
+  const endArms = cornerArms(host, segmentIndex, 'end', walls, exclude)
+  return {
+    start: cornerInset(startArms, u, outward, face),
+    end: distance(a, b) - cornerInset(endArms, scale(u, -1), outward, face),
+  }
+}
+
+/** A wall segment leaving a corner. */
+interface CornerArm {
+  /** Unit direction away from the corner. */
+  direction: Point
+  /** Distances from its reference line to its faces, on the left and right of `direction`. */
+  leftIn: number
+  rightIn: number
+}
+
+/**
+ * The segments sharing the corner at one end of a host segment: the host's own
+ * next segment at a bend, or every wall ending there at an end of the host.
+ */
+function cornerArms(
+  host: Wall,
+  segmentIndex: number,
+  end: 'start' | 'end',
+  walls: readonly Wall[],
+  exclude: readonly SegmentRef[],
+): CornerArm[] {
+  const n = host.vertices.length
+  const cornerIndex = end === 'start' ? segmentIndex : (segmentIndex + 1) % n
+  const arms: CornerArm[] = []
+  const addArm = (wall: Wall, index: number, from: 'start' | 'end'): void => {
+    if (wall.id === host.id && index === segmentIndex) return
+    if (exclude.some((ref) => ref.wallId === wall.id && ref.segmentIndex === index)) return
+    const va = wall.vertices[index]
+    const vb = wall.vertices[(index + 1) % wall.vertices.length]
+    if (distance(va, vb) <= 0) return
+    const travel = normalize(sub(vb, va))
+    const [left, right] = wallFaceOffsets(wall.reference, wall.thickness_in)
+    arms.push(
+      from === 'start'
+        ? { direction: travel, leftIn: left, rightIn: -right }
+        : { direction: scale(travel, -1), leftIn: -right, rightIn: left },
+    )
+  }
+
+  if (host.closed || (cornerIndex > 0 && cornerIndex < n - 1)) {
+    if (end === 'start') addArm(host, (segmentIndex - 1 + n) % n, 'end')
+    else addArm(host, cornerIndex, 'start')
+    return arms
+  }
+  const corner = host.vertices[cornerIndex]
+  for (const wall of walls) {
+    if (wall.closed || wall.vertices.length < 2) continue
+    const last = wall.vertices.length - 1
+    if (distance(wall.vertices[0], corner) <= COINCIDENCE_TOLERANCE_IN) addArm(wall, 0, 'start')
+    if (distance(wall.vertices[last], corner) <= COINCIDENCE_TOLERANCE_IN) {
+      addArm(wall, last - 1, 'end')
+    }
+  }
+  return arms
+}
+
+/**
+ * How far from a corner, along the host segment, its face meets the face of the
+ * first arm round the measured side. Negative past the corner; zero with no
+ * arm, with one straight on, and past the mitre limit, where the corner bevels.
+ *
+ * @param inward Unit direction of the host segment away from the corner.
+ * @param outward Unit normal of the host segment, toward the measured side.
+ * @param face Distance from the host's reference line to the measured face.
+ */
+function cornerInset(
+  arms: readonly CornerArm[],
+  inward: Point,
+  outward: Point,
+  face: number,
+): number {
+  let nearest: { arm: CornerArm; turn: number } | null = null
+  for (const arm of arms) {
+    const angle = Math.atan2(dot(arm.direction, outward), dot(arm.direction, inward))
+    const turn = angle <= 0 ? angle + 2 * Math.PI : angle
+    if (!nearest || turn < nearest.turn) nearest = { arm, turn }
+  }
+  if (!nearest) return 0
+  const { arm, turn } = nearest
+  const sin = Math.sin(turn)
+  if (Math.abs(sin) < PARALLEL_TOLERANCE) return 0
+  // The arm's face looking back at the host across the measured side.
+  const facing = sub(scale(inward, sin), scale(outward, Math.cos(turn)))
+  const armFace = dot(perpendicular(arm.direction), facing) > 0 ? arm.leftIn : arm.rightIn
+  const inset = (armFace + face * Math.cos(turn)) / sin
+  const mitreLimit = MITRE_LIMIT_FACTOR * Math.max(face, armFace)
+  return turn > Math.PI && Math.hypot(inset, face) > mitreLimit + MIN_GAP_IN ? 0 : inset
+}
+
+/** Distance from a wall's reference line to its face on `side`; never negative. */
+function outwardOffset(wall: Wall, side: 'left' | 'right'): number {
+  const [left, right] = wallFaceOffsets(wall.reference, wall.thickness_in)
+  return side === 'left' ? left : -right
+}
+
+/**
+ * Intervals `[lo, hi]` covered by the walls standing out of the host face on
+ * `side`, read on that face: every non-parallel segment that crosses the face
+ * within its extent and goes on beyond it. One that comes from behind and stops
+ * at the face is under the tape, not in its way.
+ */
+function hostFeatures(
+  host: Wall,
+  segmentIndex: number,
+  side: 'left' | 'right',
+  extent: FaceExtent,
+  walls: readonly Wall[],
+  exclude: readonly SegmentRef[] = [],
 ): { lo: number; hi: number }[] {
   const a = host.vertices[segmentIndex]
   const b = host.vertices[(segmentIndex + 1) % host.vertices.length]
-  const lengthIn = distance(a, b)
   const u = normalize(sub(b, a))
   const outward = side === 'left' ? perpendicular(u) : scale(perpendicular(u), -1)
-  const [hostLeft, hostRight] = wallFaceOffsets(host.reference, host.thickness_in)
-  const face = side === 'left' ? hostLeft : -hostRight
+  const face = outwardOffset(host, side)
+  const faceStart = add(a, scale(outward, face))
 
   const features: { lo: number; hi: number }[] = []
   for (const wall of walls) {
     const segmentCount = wall.closed ? wall.vertices.length : wall.vertices.length - 1
-    const [faceLeft, faceRight] = wallFaceOffsets(wall.reference, wall.thickness_in)
+    const offsets = wallFaceOffsets(wall.reference, wall.thickness_in)
     for (let j = 0; j < segmentCount; j++) {
       if (wall.id === host.id && j === segmentIndex) continue
       if (exclude.some((ref) => ref.wallId === wall.id && ref.segmentIndex === j)) continue
@@ -453,24 +613,21 @@ function hostFeatures(
       if (distance(va, vb) <= 0) continue
       const uc = normalize(sub(vb, va))
       if (Math.abs(cross(u, uc)) < PARALLEL_TOLERANCE) continue
-      const meet = lineIntersection(a, u, va, uc)
-      if (!meet) continue
-      const tMeet = dot(sub(meet, a), u)
-      if (tMeet < -FEATURE_REACH_TOLERANCE_IN || tMeet > lengthIn + FEATURE_REACH_TOLERANCE_IN) {
-        continue
-      }
-      // It must reach the host face on the measured side, from neither behind nor beyond.
       const ha = dot(sub(va, a), outward)
       const hb = dot(sub(vb, a), outward)
       if (Math.min(ha, hb) > face + FEATURE_REACH_TOLERANCE_IN) continue
-      if (Math.max(ha, hb) < face - FEATURE_REACH_TOLERANCE_IN) continue
+      if (Math.max(ha, hb) <= face + FEATURE_REACH_TOLERANCE_IN) continue
 
       const faceTs: number[] = []
-      for (const offset of [faceLeft, faceRight]) {
-        const hit = lineIntersection(a, u, add(va, scale(perpendicular(uc), offset)), uc)
+      for (const offset of offsets) {
+        const hit = lineIntersection(faceStart, u, add(va, scale(perpendicular(uc), offset)), uc)
         if (hit) faceTs.push(dot(sub(hit, a), u))
       }
-      if (faceTs.length === 2) features.push({ lo: Math.min(...faceTs), hi: Math.max(...faceTs) })
+      if (faceTs.length < 2) continue
+      const [lo, hi] = [Math.min(...faceTs), Math.max(...faceTs)]
+      if (hi < extent.start - FEATURE_REACH_TOLERANCE_IN) continue
+      if (lo > extent.end + FEATURE_REACH_TOLERANCE_IN) continue
+      features.push({ lo, hi })
     }
   }
   return features

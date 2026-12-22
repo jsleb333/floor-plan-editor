@@ -4,7 +4,7 @@ import { lineIntersection } from './lines'
 import { EPSILON, add, cross, distance, dot, normalize, perpendicular, scale, sub } from './vec'
 
 /** Mitre joins farther than this many times the offset distance from the vertex fall back to a bevel. */
-const MITRE_LIMIT_FACTOR = 4
+export const MITRE_LIMIT_FACTOR = 4
 
 /**
  * Which face of the wall the drawn polyline is (spec S1a), relative to the

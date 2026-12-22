@@ -269,7 +269,9 @@ follow their devices; only interior control points are absolute.
   corner, a junction). These measure **face to face** by default — from the
   neighbouring wall's facing face to the _near face of the wall about to be
   drawn_ (its thickness and reference side are known from the tool presets) —
-  because that is what a tape measure gives. Typing a value (e.g. `12'5`) sets
+  because that is what a tape measure gives. Everything is read on the host
+  surface the wall stands on: at a corner that turns away from that surface, the
+  dimension runs to the outside corner. Typing a value (e.g. `12'5`) sets
   the highlighted dimension exactly and locks the point; **Tab** switches
   which side's dimension the typed value applies to, and the dimension chip
   can be clicked to cycle its anchor (near face / reference line / far face)
