@@ -27,6 +27,7 @@ vi.mock('@/persistence/plans')
 const SWITCH_AT: Point = { x: 100, y: 200 }
 const LIGHT_AT: Point = { x: 200, y: 200 }
 const OUTLET_AT: Point = { x: 300, y: 200 }
+const WALL_AT: Point = { x: 60, y: 0 }
 const EMPTY_AT: Point = { x: 200, y: 320 }
 const NO_MODIFIERS = { shift: false, alt: false, ctrl: false }
 
@@ -168,8 +169,9 @@ describe('EditorPage control-link arcs on hover (spec D6)', () => {
   })
 
   it('ignores the linked devices a drag passes over', async () => {
-    await press(OUTLET_AT)
+    await press(WALL_AT)
     await hover(LIGHT_AT)
+    expect(useEditorStore().document?.walls[0].vertices[0].y).not.toBe(0)
     expect(arcs()).toEqual([])
 
     canvas().vm.$emit('canvas-release', LIGHT_AT)
