@@ -490,7 +490,11 @@ Three pieces:
    `handleKey(key): boolean`, `setAlt`, `deactivate`, and a computed
    `preview`. Tools never touch the store; `commit` is wired to
    `editorStore.mutate` by the page. (`useSelectTool` is the exception — it
-   drives drags/transactions through a narrow `SelectToolStore` interface.)
+   drives drags/transactions through a narrow `SelectToolStore` interface.
+   Its Ctrl/Cmd-drag duplicate (D3) opens the drag's transaction, adds the
+   copies made by `copyDevice` in `engine/deviceCopy.ts`, which paste and
+   Ctrl+D also use, then runs the ordinary device drag on them; aborting that
+   transaction is what removes them.)
 3. **Composition root** — `frontend/src/pages/EditorPage.vue` instantiates
    every tool, holds `activeTool`, and dispatches canvas events to the active
    composable (`switch (activeTool.value)` in `handleCanvasPress` etc.).

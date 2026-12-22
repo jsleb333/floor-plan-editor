@@ -475,7 +475,15 @@ floor to the storey below. They carry no load on this plan — their load overri
   into the room — starting from their catalog footprint and editable both before
   placement and after selection; their outline is drawn at true scale from those
   dimensions. Baseboards also have a wattage.
-- **D3** — Devices can be copied/pasted and duplicated by drag+modifier.
+- **D3** — Devices can be copied/pasted (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+C / +V),
+  duplicated slightly offset (+D), and duplicated by dragging with <kbd>Ctrl</kbd>
+  (<kbd>Cmd</kbd> on macOS) held at the press: the original stays put with its
+  wires and control links, and a copy that has neither moves as a plain device
+  drag would, ending up selected. Only devices are copied: the rest of a mixed
+  selection stays where it is, and the drag acts as if the devices alone were
+  selected (in a group, wall-mounted ones neither move nor copy). Without a
+  drag, the press selects like a plain click. The gesture is one undo step; Esc,
+  or dropping the copy back exactly on its original, leaves nothing behind.
 - **D4** — Device pictograms stay readable at every zoom: their on-screen size
   follows the zoom only damped (40x more zoom grows them ~3x, not 40x) and never
   drops below a minimum screen size. A device display size, set from the status
