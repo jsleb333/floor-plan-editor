@@ -20,7 +20,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G6 | Layer locks for structure, devices and annotations; hidden or locked layers can't be selected | E7 | M | done | Lock buttons beside the eyes in the overview, guides included; locks last for the session |
 | G7 | App-wide preferences: display precision, grid size, panel collapsed states; the creation card seeds from them | §5.9 tier 1, P5 | M | done | App preferences section in the Inspector overview; a new plan follows the precision preference unless one is picked |
 | G8 | Per-plan device catalog defaults: edit default load per type, with "apply to existing" | §5.9 tier 2 | M | done | "Default device loads" in the Inspector overview; placed devices keep their load until the default is applied to them |
-| G9 | Duplicate by dragging with a modifier held | D3 | S | todo | |
+| G9 | Duplicate by dragging with a modifier held | D3 | S | done | Ctrl (Cmd on macOS) + drag moves a copy; the original keeps its wires and links |
 | G10 | Control-link arcs show on hover, not only on selection | D6 | S | todo | |
 | G11 | Exact-length typing on the canvas for a selected segment; a context menu with the segment padlock | S3b | M | todo | |
 | G12 | Attachments clamped by a shrunk segment are flagged in a validation list | §4.2 | M | todo | |
@@ -67,6 +67,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-21 · **G9 done.** Ctrl/Cmd-dragging a device drags a copy, as one undo step; Esc, or dropping it back on the original, leaves nothing. In a group only free and ceiling devices are copied, since a plain group drag doesn't move wall-mounted ones either. Paste, duplicate and arrow nudges are now ignored during a drag. Left over: untested in a browser, Cmd on macOS included.
 - 2026-12-21 · **G8 done.** A plan's default load per device type can be changed or reset. Placed devices that followed the old default keep it as their own load, so circuit totals don't move; "Apply to existing" is offered per load now in use, with counts. Each action is one undo step, shared with the CLI. Left over: untested in a browser; a load kept this way can't be told apart from one typed by hand; a locked Devices layer doesn't disable the apply buttons; the creation card is unchanged (D11).
 - 2026-12-21 · **G7 done.** Display precision and grid size (1 to 12 inches, drawn and snapped alike) are browser-wide preferences, and the "Defaults" and "Archived plans" sections remember whether they are open. Plans without their own precision follow the preference, exports included; existing documents are unchanged. Left over: untested in a browser; editable only with a plan open; the plan CLI can't see the preference and renders those plans at 1/8"; other open tabs pick up a change on reload.
 - 2026-12-21 · **G6 done.** Structure, devices (wires included), annotations and guides can be locked. Hidden or locked elements can't be clicked, band-selected, nudged, dragged or deleted, and leave the selection; a lock also disables the layer's placement tools. Left over: untested in a browser; a lock doesn't stop indirect changes (deleting a wall removes its devices, circuit edits, undo); per-circuit hidden devices logged as G30.
