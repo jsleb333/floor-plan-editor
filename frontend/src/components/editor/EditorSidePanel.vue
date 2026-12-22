@@ -23,6 +23,7 @@ import WallToolOptions from '@/components/editor/WallToolOptions.vue'
 import type { ModeId, ToolId } from '@/components/editor/tools'
 import type { DeviceDraft } from '@/composables/useDeviceTool'
 import { DEVICE_CATALOG, placesOnce } from '@/devices/catalog'
+import type { SegmentEditRefusal } from '@/engine/wallSegments'
 import type { ElementKind } from '@/stores/editor'
 import type {
   Circuit,
@@ -184,6 +185,8 @@ const props = defineProps<{
   splitArmed: boolean
   /** Why the split point under the cursor would be refused, or null. */
   splitRefusal: string | null
+  /** Why the last edit of the inspected wall's segments was refused (specs S3b/S3c), or null. */
+  segmentRefusal: SegmentEditRefusal | null
   /**
    * Whether the two selected walls can be joined (spec S3), with what joining
    * them changes or why it is refused; null unless exactly two walls are selected.
@@ -229,7 +232,8 @@ const emit = defineEmits<{
   /** Opens the export options dialog from the Inspector overview (spec X4/§6.1). */
   export: []
   'delete-selection': []
-  'flash-segments': [wallId: string, segments: number[]]
+  /** Outcome of a segment length typed in the wall inspector (spec S3b); null once applied. */
+  'segment-refusal': [refusal: SegmentEditRefusal | null]
   /** Toggles picking a split point for the inspected wall on the canvas (spec S3). */
   'arm-split': []
   'split-at-vertex': [wallId: string, vertexIndex: number]
@@ -533,10 +537,11 @@ const showModeOverview = computed(() => props.activeTool === 'select' && !hasIns
           :thickness-presets-in="wallThicknessPresetsIn"
           :split-armed="splitArmed"
           :split-refusal="splitRefusal"
+          :segment-refusal="segmentRefusal"
           @update-wall="emit('update-wall', $event)"
           @preview-wall="emit('preview-wall', $event)"
           @delete-wall="emit('delete-selection')"
-          @flash-segments="emit('flash-segments', inspectedWall.id, $event)"
+          @segment-refusal="emit('segment-refusal', $event)"
           @arm-split="emit('arm-split')"
           @split-at-vertex="emit('split-at-vertex', inspectedWall.id, $event)"
           @preview-split-vertex="emit('preview-split-vertex', inspectedWall.id, $event)"

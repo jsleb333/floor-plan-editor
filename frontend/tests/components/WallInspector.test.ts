@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import WallInspector from '@/components/editor/WallInspector.vue'
+import type { SegmentEditRefusal } from '@/engine/wallSegments'
 import type { Wall } from '@/types/plan'
 import { EXTERIOR_WALL_COLOR } from '@/utils/wallColors'
 import { makeWall } from '../helpers/planFactory'
@@ -15,7 +16,7 @@ function mountInspector(
   },
 ): VueWrapper {
   return mount(WallInspector, {
-    props: { wall, thicknessPresetsIn: [12, 4.5, 3.5], ...split },
+    props: { wall, thicknessPresetsIn: [12, 4.5, 3.5], segmentRefusal: null, ...split },
   })
 }
 
@@ -180,6 +181,64 @@ describe('WallInspector colour (spec S1f)', () => {
     expect(mountInspector(makeWall()).get('[aria-label="Wall colour"]').text()).toContain('Default')
     expect(mountInspector(makeWall({ thickness_in: 12 })).text()).toContain('exterior')
     expect(mountInspector(makeWall()).text()).toContain('interior')
+  })
+})
+
+describe('WallInspector segment lengths and locks (spec S3b)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  async function typeLength(wrapper: VueWrapper, segment: number, text: string): Promise<void> {
+    const input = wrapper.get<HTMLInputElement>(`[aria-label="Exact length of segment ${segment}"]`)
+    await input.setValue(text)
+    await input.trigger('keydown', { key: 'Enter' })
+  }
+
+  it('applies a typed length as one update, clears the field and retires a past refusal', async () => {
+    const wrapper = mountInspector(makeWall())
+
+    await typeLength(wrapper, 1, "12'6")
+
+    expect(wrapper.emitted('update-wall')).toHaveLength(1)
+    expect(lastEmitted<Wall>(wrapper, 'update-wall').vertices[1]).toEqual({ x: 150, y: 0 })
+    expect(lastEmitted(wrapper, 'segment-refusal')).toBeNull()
+    expect(
+      wrapper.get<HTMLInputElement>('[aria-label="Exact length of segment 1"]').element.value,
+    ).toBe('')
+  })
+
+  it('reports a blocked length instead of changing the wall, and shows the refusal given back', async () => {
+    const wrapper = mountInspector(
+      makeWall({
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 120, y: 0 },
+          { x: 120, y: 96 },
+          { x: 0, y: 96 },
+        ],
+        locked_segments: [0, 2],
+      }),
+    )
+
+    await typeLength(wrapper, 2, '50')
+
+    expect(wrapper.emitted('update-wall')).toBeUndefined()
+    const refusal = lastEmitted<SegmentEditRefusal>(wrapper, 'segment-refusal')
+    expect(refusal.blockingSegments).toEqual([0, 2])
+
+    await wrapper.setProps({ segmentRefusal: refusal })
+    expect(wrapper.get('[role="alert"]').text()).toBe('Blocked by locked segments 1, 3.')
+  })
+
+  it('toggles one padlock, or all of them', async () => {
+    const wrapper = mountInspector(makeWall())
+    await wrapper.get('[aria-label="Lock segment 1"]').trigger('click')
+    expect(lastEmitted<Wall>(wrapper, 'update-wall').locked_segments).toEqual([0])
+
+    await wrapper.setProps({ wall: makeWall({ locked_segments: [0] }) })
+    await buttonByText(wrapper, 'Unlock all').trigger('click')
+    expect(lastEmitted<Wall>(wrapper, 'update-wall').locked_segments).toEqual([])
   })
 })
 

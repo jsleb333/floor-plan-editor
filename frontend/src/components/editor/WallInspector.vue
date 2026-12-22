@@ -6,15 +6,21 @@ import WallColorControl from '@/components/editor/WallColorControl.vue'
 import WallReferenceControl from '@/components/editor/WallReferenceControl.vue'
 import { useDisplayPrecision } from '@/composables/useDisplayPrecision'
 import { splittableVertices } from '@/composables/useWallSplitPick'
+import {
+  areAllSegmentsLocked,
+  editSegmentLength,
+  setAllSegmentLocks,
+  setSegmentLock,
+} from '@/engine/wallSegments'
+import type { SegmentEditRefusal } from '@/engine/wallSegments'
 import type { Wall } from '@/types/plan'
-import { distance, segmentCountOf, setSegmentLength } from '@/utils/geometry'
+import { distance, segmentCountOf } from '@/utils/geometry'
 import type { WallReference } from '@/utils/geometry'
 import { formatFeetInches, parseFeetInches } from '@/utils/units'
 import { defaultWallColor, wallRoleOf } from '@/utils/wallColors'
 
 const THICKNESS_TOLERANCE_IN = 1e-9
 const EIGHTHS_PER_INCH = 8
-const NOTICE_TIMEOUT_MS = 6000
 
 const props = defineProps<{
   wall: Wall
@@ -23,14 +29,16 @@ const props = defineProps<{
   splitArmed: boolean
   /** Why the split point under the cursor would be refused, or null. */
   splitRefusal: string | null
+  /** Why the last segment edit was refused, typed here or on the canvas (specs S3b/S3c), or null. */
+  segmentRefusal: SegmentEditRefusal | null
 }>()
 
 const emit = defineEmits<{
   /** Whole-wall replacement — the page dispatches ONE updateWall (one undo step). */
   'update-wall': [wall: Wall]
   'delete-wall': []
-  /** Blocking locked segments to flash on the canvas (spec S3b). */
-  'flash-segments': [segments: number[]]
+  /** Outcome of a typed segment length: why it was refused, or null once applied (spec S3b). */
+  'segment-refusal': [refusal: SegmentEditRefusal | null]
   /**
    * Transient would-be wall for the live canvas preview while hovering the
    * reference-side options or swap button; null releases it (spec S1a). Never
@@ -47,13 +55,9 @@ const emit = defineEmits<{
 
 const precisionIn = useDisplayPrecision()
 
-type Notice = { kind: 'error' | 'info'; text: string } | null
-
 const customThicknessText = ref('')
 const customThicknessError = ref(false)
 const lengthDrafts = ref<Record<number, string>>({})
-const notice = ref<Notice>(null)
-let noticeTimer: ReturnType<typeof setTimeout> | null = null
 
 interface SegmentRow {
   index: number
@@ -87,9 +91,7 @@ const totalLengthLabel = computed(() =>
 
 const splitVertices = computed(() => splittableVertices(props.wall))
 
-const allLocked = computed(
-  () => segments.value.length > 0 && segments.value.every((row) => row.locked),
-)
+const allLocked = computed(() => areAllSegmentsLocked(props.wall))
 
 function greatestCommonDivisor(a: number, b: number): number {
   return b === 0 ? a : greatestCommonDivisor(b, a % b)
@@ -108,18 +110,6 @@ function inchesLabel(valueIn: number): string {
 
 function isThicknessSelected(presetIn: number): boolean {
   return Math.abs(presetIn - props.wall.thickness_in) < THICKNESS_TOLERANCE_IN
-}
-
-function setNotice(next: Notice): void {
-  notice.value = next
-  if (noticeTimer) clearTimeout(noticeTimer)
-  noticeTimer = null
-  if (next) {
-    noticeTimer = setTimeout(() => {
-      noticeTimer = null
-      notice.value = null
-    }, NOTICE_TIMEOUT_MS)
-  }
 }
 
 const role = computed(() => wallRoleOf(props.wall.thickness_in, props.thicknessPresetsIn))
@@ -210,70 +200,27 @@ function splitAtVertex(vertexIndex: number): void {
   emit('split-at-vertex', vertexIndex)
 }
 
-function toggleLock(index: number): void {
-  const locked = new Set(props.wall.locked_segments)
-  if (locked.has(index)) {
-    locked.delete(index)
-  } else {
-    locked.add(index)
-  }
-  emit('update-wall', { ...props.wall, locked_segments: [...locked].sort((a, b) => a - b) })
-}
-
-function setAllLocks(locked: boolean): void {
-  emit('update-wall', {
-    ...props.wall,
-    locked_segments: locked ? segments.value.map((row) => row.index) : [],
-  })
+function commitWall(wall: Wall): void {
+  if (wall !== props.wall) emit('update-wall', wall)
 }
 
 function applySegmentLength(index: number): void {
   const draft = lengthDrafts.value[index]
   if (draft === undefined || draft.trim() === '') return
-  const targetIn = parseFeetInches(draft)
-  if (targetIn === null || targetIn <= 0) {
-    setNotice({ kind: 'error', text: "Enter a length like 12'6 or 9'0 1/8." })
+  const edit = editSegmentLength(props.wall, index, draft, precisionIn.value)
+  if (!edit.ok) {
+    emit('segment-refusal', edit.refusal)
     return
   }
-  const result = setSegmentLength(
-    {
-      vertices: props.wall.vertices,
-      closed: props.wall.closed,
-      lockedSegments: props.wall.locked_segments,
-    },
-    index,
-    targetIn,
-  )
-  if (result.status === 'ok') {
-    lengthDrafts.value = { ...lengthDrafts.value, [index]: '' }
-    setNotice(null)
-    emit('update-wall', { ...props.wall, vertices: result.vertices })
-    return
-  }
-  if (result.status === 'blocked') {
-    const list = result.blockingSegments.map((segment) => segment + 1).join(', ')
-    setNotice({
-      kind: 'error',
-      text:
-        result.blockingSegments.length > 0
-          ? `Blocked by locked segment${result.blockingSegments.length > 1 ? 's' : ''} ${list}.`
-          : 'This edit cannot be applied.',
-    })
-    emit('flash-segments', result.blockingSegments)
-    return
-  }
-  setNotice({
-    kind: 'info',
-    text: `Loop closes with ${formatFeetInches(result.misclosureIn, precisionIn.value)} left over on this wall — geometry left unchanged.`,
-  })
-  if (result.blockingSegments.length > 0) emit('flash-segments', result.blockingSegments)
+  lengthDrafts.value = { ...lengthDrafts.value, [index]: '' }
+  emit('segment-refusal', null)
+  commitWall(edit.wall)
 }
 
 watch(
   () => props.wall.id,
   () => {
     lengthDrafts.value = {}
-    setNotice(null)
     customThicknessText.value = ''
     customThicknessError.value = false
   },
@@ -386,21 +333,23 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="text-ink-muted hover:text-ink underline-offset-2 hover:underline"
-          @click="setAllLocks(!allLocked)"
+          @click="commitWall(setAllSegmentLocks(wall, !allLocked))"
         >
           {{ allLocked ? 'Unlock all' : 'Lock all' }}
         </button>
       </div>
 
       <p
-        v-if="notice"
+        v-if="segmentRefusal"
         role="alert"
         class="mb-2 rounded-md px-2 py-1.5 leading-snug"
         :class="
-          notice.kind === 'error' ? 'bg-danger-soft text-danger' : 'bg-accent-soft text-accent'
+          segmentRefusal.severity === 'error'
+            ? 'bg-danger-soft text-danger'
+            : 'bg-accent-soft text-accent'
         "
       >
-        {{ notice.text }}
+        {{ segmentRefusal.message }}
       </p>
 
       <ul class="flex flex-col gap-1" aria-label="Wall segments">
@@ -426,7 +375,7 @@ onBeforeUnmount(() => {
             :aria-label="`${row.locked ? 'Unlock' : 'Lock'} segment ${row.index + 1}`"
             class="rounded p-1 transition-colors"
             :class="row.locked ? 'text-accent' : 'text-ink-faint hover:text-ink'"
-            @click="toggleLock(row.index)"
+            @click="commitWall(setSegmentLock(wall, row.index, !row.locked))"
           >
             <Lock v-if="row.locked" :size="13" aria-hidden="true" />
             <LockOpen v-else :size="13" aria-hidden="true" />

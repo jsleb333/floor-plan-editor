@@ -233,7 +233,7 @@ export interface UseSelectToolReturn {
   setAlt: (held: boolean) => void
   /** Nudges the selection by one step as a single undo step; true when handled (spec E4). */
   nudge: (dx: number, dy: number, big: boolean) => boolean
-  /** Flashes a locked-segment refusal (also used by the Inspector's blocked edits). */
+  /** Flashes a locked-segment refusal (also used by refused length edits). */
   flashLock: (wallId: string, segments: number[]) => void
   /** Cancels any in-flight interaction and clears modifier state (on tool switch). */
   deactivate: () => void

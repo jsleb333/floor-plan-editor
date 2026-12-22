@@ -50,6 +50,7 @@ import type { DeviceDraft } from '@/composables/useDeviceTool'
 import { useDimensionTool } from '@/composables/useDimensionTool'
 import { useOpeningTool } from '@/composables/useOpeningTool'
 import { useOutsideChangeWatch } from '@/composables/useOutsideChangeWatch'
+import { useSegmentRefusal } from '@/composables/useSegmentRefusal'
 import { useSelectTool } from '@/composables/useSelectTool'
 import { useDeviceDisplaySize } from '@/composables/useDeviceDisplaySize'
 import { nextScrollMode, useScrollMode } from '@/composables/useScrollMode'
@@ -405,6 +406,11 @@ const { armedWallId: splitArmedWallId, target: splitTarget } = splitPick
 const soleSelectedWallId = computed<string | null>(() => {
   const refs = [...editorStore.selection.values()]
   return refs.length === 1 && refs[0].kind === 'wall' ? refs[0].id : null
+})
+
+const { refusal: segmentRefusal, report: reportSegmentEdit } = useSegmentRefusal({
+  wallId: soleSelectedWallId,
+  flash: selectTool.flashLock,
 })
 
 /** Two selected walls, in selection order, when they are the whole selection (spec S3). */
@@ -1043,10 +1049,6 @@ function handleRecalibrate(): void {
 
 function handleDeleteSelection(): void {
   editorStore.deleteSelection()
-}
-
-function handleFlashSegments(wallId: string, segments: number[]): void {
-  selectTool.flashLock(wallId, segments)
 }
 
 function toggleSnap(id: SnapToggleId): void {
@@ -1704,6 +1706,7 @@ onBeforeUnmount(() => {
         :catalog-defaults="catalogDefaults"
         :split-armed="splitArmedWallId !== null"
         :split-refusal="splitTarget?.refusal ?? null"
+        :segment-refusal="segmentRefusal"
         :join-offer="joinOffer"
         @rename="handleRename"
         @update-description="handleUpdateDescription"
@@ -1738,7 +1741,7 @@ onBeforeUnmount(() => {
         @recalibrate="handleRecalibrate"
         @export="showExportDialog = true"
         @delete-selection="handleDeleteSelection"
-        @flash-segments="handleFlashSegments"
+        @segment-refusal="reportSegmentEdit"
         @arm-split="toggleSplitPick"
         @split-at-vertex="handleSplitAtVertex"
         @preview-split-vertex="handlePreviewSplitVertex"

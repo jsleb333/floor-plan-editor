@@ -73,6 +73,7 @@ function baseProps() {
     catalogDefaults: {},
     splitArmed: false,
     splitRefusal: null,
+    segmentRefusal: null,
     joinOffer: null,
   }
 }
