@@ -254,7 +254,7 @@ snap engine offers:
 |---|---|---|---|
 | `vertex` | `wall_id`, `vertex_index` | that reference-line vertex | endpoint |
 | `face_end` | `wall_id`, `end`, `side` | the corner that face makes at that end, read from the resolved network, so a mitre, butt or tee corner is the corner drawn | surface end |
-| `segment` | `wall_id`, `segment_index`, `t`, `side` | `t` inches along the segment's reference line (clamped to it), moved onto the `side` face, or left on the reference line when `side` is `null` | midpoint, projection, surface |
+| `segment` | `wall_id`, `segment_index`, `t`, `side` | `t` inches along the segment's reference line (clamped to it), moved onto the `side` face, or left on the reference line when `side` is `null` | midpoint, projection, surface, inner corner at a bend |
 
 Rules, all in headless code:
 
@@ -270,7 +270,7 @@ Rules, all in headless code:
   (endpoint, surface, midpoint, projection markers), and only one that resolves
   back onto the snapped point (`dimensionAnchorAt`): anchoring never moves what
   the user clicked. A face point past the end of its segment (the overhang of an
-  outer mitre), a guide crossing or a grid point stays free.
+  outer mitre, so the outer corner at a bend too), a guide crossing or a grid point stays free.
 - **Editing.** Selecting a dimension shows a handle on each end (filled when
   anchored). Dragging one snaps like the dimension tool and **re-anchors** to
   whatever wall geometry it lands on, or becomes a **free** point anywhere else;
@@ -540,8 +540,10 @@ The full add-a-tool checklist is in
 ### Snapping and typed input
 
 `useSnapping` is the shared snap engine (pure): priority is chain-close →
-wall endpoint → wall midpoint → projection onto a wall reference line
-(producing the attachment used for T-junctions) → 45° angle constraint →
+the nearest wall point (endpoint, visible face corner at a wall end or a bend,
+midpoint, guide crossing) → guide line → wall surface → projection onto a wall
+reference line (producing the attachment used for T-junctions) → alignment
+guides → 45° angle constraint →
 grid (the `gridSizeIn` preference, 10 px threshold). Alt disables only angle +
 grid. The tools that round their own lengths and offsets read the same pitch
 through `gridSizeOf`, and `ViewportCanvas` draws it. Results

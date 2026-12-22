@@ -111,6 +111,7 @@ spine they measure along is now honest.
 | -------------------- | ---------------------------------------------------------------------------------------------------- |
 | `wallGraph.ts`       | Builds the incidence graph from `walls` + `joints`; queries (joints at a wall end, walls at a joint) |
 | `joinResolver.ts`    | One joint + its parties → the local face geometry. The case table below, and nothing else            |
+| `faceCorners.ts`     | The corners a wall's surfaces make at its own bends, and which segment a wall leaving one butts against |
 | `networkGeometry.ts` | `resolveWallNetwork(walls, joints) → ResolvedNetwork`                                                |
 | `coincidence.ts`     | Derives joints from geometry (bootstrap / heal / migration)                                          |
 
@@ -150,6 +151,8 @@ interface ResolvedWall {
   /** Closed rings for fill — what the renderer paints. */
   rings: Point[][];
   ends: { start: ResolvedEnd; end: ResolvedEnd };
+  /** Visible corners at the wall's own bends (§6). */
+  corners: readonly FaceCorner[];
 }
 
 interface ResolvedNetwork {
@@ -200,6 +203,28 @@ The one genuine wrinkle: at the **first** vertex the wall's direction is not yet
 known, so which side is `left` cannot be decided. Resolution: the pending point
 rides the surface, and the joint's `side` is fixed on the second click, when the
 direction exists. No guessing, no post-hoc correction.
+
+**Corners at a bend.** `ResolvedWall.corners` (`faceCorners.ts`) lists the
+corners a wall's surfaces make at its own bends, a ring's vertices included; the
+corners at free ends stay on `ends`, since joints move them. A vertex on a
+straight run and a corner buried in another wall's body are left out. Past the
+mitre limit the convex side has two corners, the ends of its bevel, each on one
+segment; the concave side has none, its offset points lying inside the body.
+
+A bend has no terminus to continue, so a wall started or ended there records a
+`tee` on one of the segments meeting there: the one whose surface the new wall
+faces most squarely, known once its direction is (`cornerHostSegment`). The
+endpoint is exactly on the corner and the T holds from the start. What the T does
+not say is that the end belongs at the CORNER: when the host slides along that
+surface, or thickens, the end keeps its place along it, like any other T. A wall
+facing neither surface (along one, or back through the body) records nothing.
+
+An end at an inner corner is equally near both segments, so the coincidence pass
+may name the other one. Adoption (`adoptRelations`) therefore skips a derived T
+when the end already has a T on that host that holds and that it still stands on;
+two would pull the end two ways and tilt the wall. An end at an OUTER corner is
+past the extent of both segments, so re-deriving joints from geometry alone (§9)
+does not find that T.
 
 **Editing.** The select tool's vertex and segment drags create and maintain
 joints through the same solver. Today they drop attachments entirely

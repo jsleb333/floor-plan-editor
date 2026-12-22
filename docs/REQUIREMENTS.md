@@ -295,7 +295,11 @@ follow their devices; only interior control points are absolute.
   **on that surface** and records a T; landing on a wall end records a corner;
   landing on the terminus of a surface **continues that wall flush**, offsetting
   the new wall so its own surface carries on the captured one, so walls of
-  unequal thickness read as one wall. Point targets outrank line targets, and
+  unequal thickness read as one wall. The visible corners include both face
+  corners at every bend of a wall and at every vertex of a closed one; there
+  the new wall stands on whichever of the two surfaces it faces most squarely,
+  recorded as a T on that segment, or is left unattached when it faces neither.
+  The end then follows that surface, not the corner itself. Point targets outrank line targets, and
   among the points the nearest wins — the visible corner and the spine end of a
   thick wall are half a thickness apart, and a fixed order would make whichever
   lost unreachable. Every relation is stored on the document and re-satisfied
@@ -411,6 +415,8 @@ follow their devices; only interior control points are absolute.
     that point** at the dragged angle, constrained to 0°/45°/90° unless Alt
     is held (S1 angle conventions); typing a value sets the angle in degrees
     exactly. Anchored to the point: it follows the corner through edits.
+    A corner at a **bend** of a wall is measured from exactly, but the guide
+    placed there is free: only wall ends can be anchored to.
   - **Click an existing guide's line, drag, click** — measures **from that
     guide** and places one **parallel** to it: the chip reads the distance
     between them and typing a value sets it exactly. The new guide inherits
