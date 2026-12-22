@@ -17,7 +17,13 @@ import {
   type UnderlayEmbed,
 } from '@/export/svgExport'
 import type { DoorStyle, Guide, PlanDocument, Point } from '@/types/plan'
-import { DOOR_DASH_IN, deviceWorldPlacement, doorFigure, wallOutline } from '@/utils/geometry'
+import {
+  DOOR_DASH_IN,
+  deviceWorldPlacement,
+  doorFigure,
+  labelBounds,
+  wallOutline,
+} from '@/utils/geometry'
 import { doorStrokeToPath, ringsToPath } from '@/utils/svgPath'
 import { EXTERIOR_WALL_COLOR, INTERIOR_WALL_COLOR } from '@/utils/wallColors'
 
@@ -439,6 +445,19 @@ describe('buildPlanSvg', () => {
     expect(turned).toContain('transform="rotate(90 30 40)"')
     expect(flat).not.toContain('rotate(0')
     expect(flat).not.toMatch(/<text x="30" y="40"[^>]*transform/)
+  })
+
+  it('S7: a label of any size is exported at that size, on a sheet that encloses it', () => {
+    const label = makeLabel({ position: { x: 0, y: 0 }, size_in: 35, rotation_deg: 90 })
+    const document = makeDocument({ labels: [label] })
+    const bounds = labelBounds(label)
+    const box = planViewBox(document)
+
+    expect(buildPlanSvg(document)).toContain('font-size="50"')
+    expect(box.minY).toBeLessThan(bounds.minY)
+    expect(box.minX).toBeLessThan(bounds.minX)
+    expect(box.minX + box.width).toBeGreaterThan(bounds.maxX)
+    expect(box.minY + box.height).toBeGreaterThan(bounds.maxY)
   })
 
   it('S7: content bounds grow to enclose a rotated label', () => {

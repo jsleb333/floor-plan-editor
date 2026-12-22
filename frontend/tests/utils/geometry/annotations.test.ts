@@ -136,3 +136,17 @@ describe('labelAtPoint on a rotated label', () => {
     expect(labelAtPoint({ x: 150, y: 96 }, [label])).toBeNull()
   })
 })
+
+describe('labelAtPoint on a custom size', () => {
+  it('follows the size of a rotated label', () => {
+    const at = { position: { x: 100, y: 100 }, text: 'Room', rotation_deg: 90 }
+    const small = makeLabel({ ...at, size_in: 3.5 })
+    const large = makeLabel({ ...at, size_in: 37.5 })
+
+    // Text runs downward from the anchor, its cap height reaching out to +x.
+    const beyondSmall = { x: 130, y: 150 }
+    expect(labelAtPoint(beyondSmall, [small])).toBeNull()
+    expect(labelAtPoint(beyondSmall, [large])).toBe(large)
+    expect(labelAtPoint({ x: 140, y: 150 }, [large])).toBeNull()
+  })
+})
