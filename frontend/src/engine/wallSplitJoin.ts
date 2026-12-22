@@ -112,7 +112,7 @@ interface SplitLocation {
  * locked segment cut in two leaves both halves locked). A closed wall becomes
  * ONE open wall that starts and ends at the split point: it still draws as a
  * ring, since its ends coincide, and a second split leaves two walls. Openings and devices move to the piece and segment that contain them
- * (spec §4.2), relations, guides and dimension anchors naming the wall to the
+ * (spec §4.2), one drawn clamped staying clamped there, relations, guides and dimension anchors naming the wall to the
  * piece that holds their end, vertex or segment, and wires follow their devices
  * on their own.
  *
@@ -166,9 +166,14 @@ export function planSplitWall(document: PlanDocument, command: SplitWallCommand)
       ? { wallId: wall.id, segmentIndex: segment }
       : { wallId: newWallId, segmentIndex: segment - k }
   }
-  const place = (segment: number, t: number): Placement => {
-    const moved = throughCut(location, segment, t)
-    return { ...pieceOf(moved.segment), t: moved.t }
+  /**
+   * The place on the pieces of what is stored at `storedT` and drawn at `drawnT`.
+   * The piece that draws it holds it, and a clamped position stays as far past
+   * the end it is clamped at (spec §4.2).
+   */
+  const place = (segment: number, drawnT: number, storedT = drawnT): Placement => {
+    const moved = throughCut(location, segment, drawnT)
+    return { ...pieceOf(moved.segment), t: moved.t + (storedT - drawnT) }
   }
   const locksOf = (wallId: string): number[] =>
     sortedUnique(
@@ -236,7 +241,8 @@ export function planSplitWall(document: PlanDocument, command: SplitWallCommand)
   for (const opening of document.openings) {
     if (opening.wall_id !== wall.id) continue
     const onCut = location.cut?.segment === opening.segment_index
-    const placement = place(opening.segment_index, onCut ? openingCentre(wall, opening) : opening.t)
+    const drawnT = onCut ? openingCentre(wall, opening) : opening.t
+    const placement = place(opening.segment_index, drawnT, opening.t)
     const next: Opening = {
       ...opening,
       wall_id: placement.wallId,
@@ -251,10 +257,8 @@ export function planSplitWall(document: PlanDocument, command: SplitWallCommand)
     const attachment = device.attachment
     if (attachment?.wall_id !== wall.id) continue
     const onCut = location.cut?.segment === attachment.segment_index
-    const placement = place(
-      attachment.segment_index,
-      onCut ? deviceAnchorT(wall, device) : attachment.t,
-    )
+    const drawnT = onCut ? deviceAnchorT(wall, device) : attachment.t
+    const placement = place(attachment.segment_index, drawnT, attachment.t)
     const next: Device = {
       ...device,
       attachment: {
@@ -289,10 +293,8 @@ export function planSplitWall(document: PlanDocument, command: SplitWallCommand)
           const span = wallSegmentSpan(wall, anchor.segment_index)
           if (!span) return null
           const onCut = location.cut?.segment === anchor.segment_index
-          const placement = place(
-            anchor.segment_index,
-            onCut ? clampSegmentT(anchor.t, span.lengthIn) : anchor.t,
-          )
+          const drawnT = onCut ? clampSegmentT(anchor.t, span.lengthIn) : anchor.t
+          const placement = place(anchor.segment_index, drawnT, anchor.t)
           return {
             ...anchor,
             wall_id: placement.wallId,
@@ -461,14 +463,12 @@ export function planJoinWalls(document: PlanDocument, command: JoinWallsCommand)
         }
       }
       case 'segment': {
-        const span = wallSegmentSpan(source, anchor.segment_index)
-        if (!span) return null
-        const t = flipped ? clampSegmentT(anchor.t, span.lengthIn) : anchor.t
+        if (!wallSegmentSpan(source, anchor.segment_index)) return null
         return {
           ...anchor,
           wall_id: first.id,
           segment_index: segmentOf(anchor.wall_id, anchor.segment_index),
-          t: tOf(anchor.wall_id, anchor.segment_index, t),
+          t: tOf(anchor.wall_id, anchor.segment_index, anchor.t),
           side: flipped && anchor.side ? oppositeSide(anchor.side) : anchor.side,
         }
       }

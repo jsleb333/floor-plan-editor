@@ -1261,6 +1261,142 @@ describe('joining across a straight run (spec S3)', () => {
   })
 })
 
+describe('clamped attachments through a split or a join (spec §4.2)', () => {
+  /** What is listed as clamped, and by how much its stored position misses the drawn one. */
+  function shifts(document: PlanDocument): [string, number][] {
+    return findClampedAttachments(document).map(({ target, storedT, drawnT }) => [
+      target.id,
+      Math.abs(storedT - drawnT),
+    ])
+  }
+
+  /**
+   * A 10' wall with a door, an outlet and a dimension end each placed 1' past
+   * where it still fits, beyond the end of the wall or before its start.
+   */
+  function clampedDocument(past: 'end' | 'start', wallId = 'u'): PlanDocument {
+    const doorT = past === 'end' ? 120 - 16 + 12 : 16 - 12
+    const t = past === 'end' ? 132 : -12
+    return makeDocument({
+      walls: [makeWall({ id: wallId })],
+      openings: [makeOpening({ id: 'door', wall_id: wallId, t: doorT })],
+      devices: [
+        makeDevice({
+          id: 'outlet',
+          attachment: { wall_id: wallId, segment_index: 0, t, side: 'left' },
+        }),
+      ],
+      dimensions: [
+        makeDimension({
+          id: 'dimension',
+          p1: { x: 0, y: -40 },
+          anchor2: { kind: 'segment', wall_id: wallId, segment_index: 0, t, side: 'left' },
+        }),
+      ],
+    })
+  }
+
+  const allShifted: [string, number][] = [
+    ['door', 12],
+    ['outlet', 12],
+    ['dimension', 12],
+  ]
+  const split: EditorCommand = {
+    type: 'splitWall',
+    wallId: 'u',
+    at: { segment_index: 0, t: 60 },
+    newWallId: 'u2',
+  }
+
+  it.each(['end', 'start'] as const)(
+    'a split of the segment keeps what is clamped at its %s clamped, by as much',
+    (past) => {
+      const before = clampedDocument(past)
+      expect(shifts(before)).toEqual(allShifted)
+
+      const after = run(before, split)
+
+      expect(after.devices[0].attachment?.wall_id).toBe(past === 'end' ? 'u2' : 'u')
+      expect(shifts(after)).toEqual(allShifted)
+      expectSameAttachmentDrawing(before, after)
+      expect(run(after, { type: 'joinWalls', wallId: 'u', otherWallId: 'u2' })).toEqual({
+        ...before,
+        dimensions: after.dimensions.map((dimension) => ({
+          ...dimension,
+          anchor2: before.dimensions[0].anchor2,
+        })),
+      })
+    },
+  )
+
+  it('lengthening the piece brings back what the split wall had clamped', () => {
+    const after = run(clampedDocument('end'), split)
+    const piece = wallOf(after, 'u2')
+    const longer = run(after, {
+      type: 'updateWall',
+      wallId: 'u2',
+      wall: { ...piece, vertices: [piece.vertices[0], { x: 160, y: 0 }] },
+    })
+
+    expect(findClampedAttachments(longer)).toEqual([])
+    expect(longer.openings[0].t).toBe(56)
+    expect(longer.devices[0].attachment?.t).toBe(72)
+  })
+
+  it.each(['end', 'start'] as const)(
+    'a join reversing the wall keeps what is clamped at its %s clamped, by as much',
+    (past) => {
+      const document = clampedDocument(past, 'back')
+      const before = healed({
+        ...document,
+        walls: [
+          ...document.walls,
+          makeWall({
+            id: 'first',
+            vertices: [
+              { x: 120, y: 90 },
+              { x: 120, y: 0 },
+            ],
+          }),
+        ],
+      })
+      const after = run(before, { type: 'joinWalls', wallId: 'first', otherWallId: 'back' })
+
+      expect(after.walls).toHaveLength(1)
+      expect(shifts(after)).toEqual(allShifted)
+      expectSameWallDrawing(before, after)
+      expectSameAttachmentDrawing(before, after)
+    },
+  )
+
+  it('a join reversing a straight run keeps the vertex a dimension end is clamped at', () => {
+    const document = clampedDocument('end', 'back')
+    const before = healed({
+      ...document,
+      openings: [],
+      devices: [],
+      walls: [
+        ...document.walls,
+        makeWall({
+          id: 'first',
+          vertices: [
+            { x: 200, y: 0 },
+            { x: 120, y: 0 },
+          ],
+        }),
+      ],
+    })
+    const join: EditorCommand = { type: 'joinWalls', wallId: 'first', otherWallId: 'back' }
+    const after = run(before, join)
+
+    expect(wallOf(after, 'first').vertices).toHaveLength(3)
+    expect(shifts(after)).toEqual([['dimension', 12]])
+    expectSameAttachmentDrawing(before, after)
+    const result = executeCommand(before, join)
+    expect(canonical(revert(result.document, result.applied))).toEqual(canonical(before))
+  })
+})
+
 describe('dimension anchors through a split or a join (spec S8)', () => {
   /** `document` plus the given dimensions, each end's stored point where its anchor resolves. */
   function withDimensions(

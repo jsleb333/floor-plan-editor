@@ -458,7 +458,9 @@ inserted there; `t` at either end is that end's vertex).
   vertex handle, which moves both (spec S3). Two walls from one click would
   need a second cut point the user never gave.
 - Openings and devices move to the piece and segment that contain their drawn
-  position (`t` clamped as drawn, then re-measured from the new segment start).
+  position, with `t` re-measured from the new segment start. A clamped one keeps
+  its overshoot: the piece that draws it also has the end it is clamped at, so it
+  is drawn in the same place and stays listed (REQUIREMENTS §4.2).
   Tees and flush body parties hosted on the wall move to the piece their butting
   end lands on; relations at the wall's far end follow it to the second piece;
   surface and point guides follow their segment or end. Ids are re-derived from
@@ -479,7 +481,9 @@ first; the second is removed.
 - The second is reversed first when it was drawn the other way. Everything
   measured along it flips with it: `t` from the other end, attachment sides and
   flush sides swap, a door's hinge and swing mirror, the reference side mirrors
-  (so `left` drawn east joins `right` drawn west — the same physical side).
+  (so `left` drawn east joins `right` drawn west — the same physical side). A `t`
+  past the end of its segment, drawn clamped there, comes out below 0 and is
+  still clamped at the same end.
 - The merged wall keeps the first wall's id and **colour**, even when the second
   had a different override; the Inspector says so before the join. Refusing
   would only make the user recolour one wall first.
