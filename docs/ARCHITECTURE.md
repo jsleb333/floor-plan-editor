@@ -370,7 +370,8 @@ as it does the wires of an excluded circuit, so `planViewBox` keeps the plan in
 place and exports of different layers overlay.
 
 `legend.ts` adds an optional `#legend` panel (X5): `planLegend` derives what
-the sheet actually carries — the exported circuits with their ratings, the
+the sheet actually carries — the exported circuits that draw a wire (`wireEnds`,
+the test the wire groups use) with their ratings, the
 device types placed with their counts, the wall colours drawn — and
 `legendSize` measures the panel from character counts alone (no DOM), so
 `planViewBox` can reserve its column before anything is serialized and PNG

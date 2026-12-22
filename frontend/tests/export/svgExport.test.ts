@@ -423,6 +423,10 @@ describe('buildPlanSvg', () => {
   it('legends in the requested language, and only the circuits it exported (spec X5)', () => {
     const document = makeRichDocument({
       circuits: [makeCircuit({ id: 'c1' }), makeCircuit({ id: 'c2', name: 'Réseau' })],
+      wires: [
+        makeWire({ id: 'power', circuit_id: 'c1' }),
+        makeWire({ id: 'network', circuit_id: 'c2' }),
+      ],
     })
 
     const svg = buildPlanSvg(document, {
@@ -432,6 +436,7 @@ describe('buildPlanSvg', () => {
     })
 
     expect(svg).toContain('>Légende<')
+    expect(svg).toContain('>Circuit 1 — 15 A · 120 V<')
     expect(svg).toContain('>Appareils<')
     expect(svg).not.toContain('Réseau')
   })

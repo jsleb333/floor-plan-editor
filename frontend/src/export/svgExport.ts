@@ -38,7 +38,7 @@ import {
   resolveWallNetwork,
   wallIdsOf,
   windowSymbol,
-  wireEndpoint,
+  wireEnds,
   wirePathData,
 } from '@/utils/geometry'
 import type { Bounds, GuideLine, ResolvedNetwork } from '@/utils/geometry'
@@ -288,11 +288,10 @@ function circuitWireGroup(
   const devicesById = new Map(document.devices.map((device) => [device.id, device]))
   const paths: string[] = []
   for (const wire of wires) {
-    const from = wireEndpoint(devicesById.get(wire.from_device_id), document.walls)
-    const to = wireEndpoint(devicesById.get(wire.to_device_id), document.walls)
-    if (!from || !to) continue
+    const ends = wireEnds(wire, devicesById, document.walls)
+    if (!ends) continue
     paths.push(
-      `<path d="${wirePathData(from, wire.control_points, to)}" fill="none" stroke="${circuit.color}" stroke-width="${WIRE_STROKE_IN}" stroke-linecap="round" />`,
+      `<path d="${wirePathData(ends.from, wire.control_points, ends.to)}" fill="none" stroke="${circuit.color}" stroke-width="${WIRE_STROKE_IN}" stroke-linecap="round" />`,
     )
   }
   if (paths.length === 0) return ''
@@ -442,9 +441,8 @@ function contentBounds(
   }
   const devicesById = new Map(document.devices.map((device) => [device.id, device]))
   for (const wire of document.wires) {
-    const from = wireEndpoint(devicesById.get(wire.from_device_id), document.walls)
-    const to = wireEndpoint(devicesById.get(wire.to_device_id), document.walls)
-    if (from && to) bounds = mergeBounds(bounds, [from, ...wire.control_points, to])
+    const ends = wireEnds(wire, devicesById, document.walls)
+    if (ends) bounds = mergeBounds(bounds, [ends.from, ...wire.control_points, ends.to])
   }
   if (options.includeLabels) {
     for (const label of document.labels) {

@@ -1,4 +1,4 @@
-import type { Device, Point, Wall } from '@/types/plan'
+import type { Device, Point, Wall, Wire } from '@/types/plan'
 
 import { deviceWorldPlacement } from './devices'
 import { projectPointOnSegment } from './lines'
@@ -46,6 +46,17 @@ export function wireEndpoint(device: Device | undefined, walls: readonly Wall[])
   if (!device) return null
   const placement = deviceWorldPlacement(device, walls)
   return placement ? placement.position : null
+}
+
+/** Both ends of a wire, or `null` when either device is unresolved and the wire cannot be drawn. */
+export function wireEnds(
+  wire: Wire,
+  devicesById: ReadonlyMap<string, Device>,
+  walls: readonly Wall[],
+): WireEnds | null {
+  const from = wireEndpoint(devicesById.get(wire.from_device_id), walls)
+  const to = wireEndpoint(devicesById.get(wire.to_device_id), walls)
+  return from && to ? { from, to } : null
 }
 
 /**

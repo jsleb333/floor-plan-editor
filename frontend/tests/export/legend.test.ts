@@ -5,9 +5,33 @@ import { legendSize, planLegend, renderLegend } from '@/export/legend'
 import type { LegendSection, LegendSize } from '@/export/legend'
 import { EXTERIOR_WALL_COLOR, INTERIOR_WALL_COLOR } from '@/utils/wallColors'
 
-import { makeCircuit, makeDevice, makeDocument, makeWall } from '../helpers/planFactory'
+import type { Circuit, Device, PlanDocument, Wire } from '@/types/plan'
 
-/** A plan with two circuits, three devices of two types and both wall roles. */
+import { makeCircuit, makeDevice, makeDocument, makeWall, makeWire } from '../helpers/planFactory'
+
+function freeDevice(id: string, type: Device['type'], x: number): Device {
+  return makeDevice({ id, type, attachment: null, position: { x, y: 60 } })
+}
+
+function wireOn(circuitId: string, from: string, to: string): Wire {
+  return makeWire({
+    id: `${circuitId}:${from}-${to}`,
+    circuit_id: circuitId,
+    from_device_id: from,
+    to_device_id: to,
+  })
+}
+
+/** A plan of one wired circuit and nothing else but its two outlets. */
+function wiredCircuit(circuit: Circuit): PlanDocument {
+  return makeDocument({
+    devices: [freeDevice('o1', 'outlet', 0), freeDevice('o2', 'outlet', 40)],
+    circuits: [circuit],
+    wires: [wireOn(circuit.id, 'o1', 'o2')],
+  })
+}
+
+/** A plan with two wired circuits, three devices of two types and both wall roles. */
 function makeLegendDocument() {
   return makeDocument({
     walls: [
@@ -16,14 +40,15 @@ function makeLegendDocument() {
       makeWall({ id: 'partition-b' }),
     ],
     devices: [
-      makeDevice({ id: 'o1', type: 'outlet' }),
-      makeDevice({ id: 'o2', type: 'outlet' }),
-      makeDevice({ id: 's1', type: 'switch' }),
+      freeDevice('o1', 'outlet', 0),
+      freeDevice('o2', 'outlet', 40),
+      freeDevice('s1', 'switch', 80),
     ],
     circuits: [
       makeCircuit({ id: 'c1', name: 'Prises sous-sol', color: '#2563eb' }),
       makeCircuit({ id: 'c2', name: 'Réseau', color: '#475569', kind: 'data' }),
     ],
+    wires: [wireOn('c1', 'o1', 'o2'), wireOn('c2', 'o2', 's1')],
   })
 }
 
@@ -64,6 +89,31 @@ describe('planLegend', () => {
     const sections = planLegend(makeLegendDocument(), { language: 'en', circuitIds: ['c2'] })
 
     expect(labelsOf(sections, 'Circuits')).toEqual(['Réseau — Data'])
+  })
+
+  it('leaves out a circuit with no wire on the sheet, even when it is selected', () => {
+    const document = makeLegendDocument()
+    document.circuits.push(makeCircuit({ id: 'spare', name: 'Spare' }))
+
+    expect(labelsOf(planLegend(document, { language: 'en' }), 'Circuits')).toHaveLength(2)
+    expect(
+      sectionTitles(planLegend(document, { language: 'en', circuitIds: ['spare'] })),
+    ).not.toContain('Circuits')
+  })
+
+  it('leaves out a circuit whose only wire cannot be drawn, an end naming no device', () => {
+    const document = makeLegendDocument()
+    document.wires = [wireOn('c1', 'o1', 'o2'), wireOn('c2', 'o2', 'gone')]
+
+    expect(labelsOf(planLegend(document, { language: 'en' }), 'Circuits')).toEqual([
+      'Prises sous-sol — 15 A · 120 V',
+    ])
+  })
+
+  it('lists a circuit for its wires when the devices are left out', () => {
+    const sections = planLegend(makeLegendDocument(), { language: 'en', includeDevices: false })
+
+    expect(labelsOf(sections, 'Circuits')).toHaveLength(2)
   })
 
   it('counts each device type once, in catalog order', () => {
@@ -135,10 +185,10 @@ describe('legendSize', () => {
 
   it('widens for a long circuit name rather than clipping it', () => {
     const long = planLegend(
-      makeDocument({ circuits: [makeCircuit({ name: 'Éclairage extérieur et garage détaché' })] }),
+      wiredCircuit(makeCircuit({ name: 'Éclairage extérieur et garage détaché' })),
       { language: 'fr' },
     )
-    const short = planLegend(makeDocument({ circuits: [makeCircuit({ name: 'A' })] }), {
+    const short = planLegend(wiredCircuit(makeCircuit({ name: 'A' })), {
       language: 'fr',
     })
 
@@ -162,10 +212,9 @@ describe('renderLegend', () => {
   })
 
   it('escapes user text so a circuit named with markup cannot break the file', () => {
-    const sections = planLegend(
-      makeDocument({ circuits: [makeCircuit({ name: 'A & <b>B</b>' })] }),
-      { language: 'en' },
-    )
+    const sections = planLegend(wiredCircuit(makeCircuit({ name: 'A & <b>B</b>' })), {
+      language: 'en',
+    })
     const size = sizeOf(sections, 'en')
 
     const svg = renderLegend(sections, size, 'en', 0, 0)

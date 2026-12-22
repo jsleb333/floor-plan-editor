@@ -212,6 +212,7 @@ export {
   followEndpoints,
   sampleWirePoints,
   wireEndpoint,
+  wireEnds,
   wireHitDistance,
   wirePathData,
 } from './wires'

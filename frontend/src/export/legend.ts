@@ -1,6 +1,7 @@
 import { DEVICE_CATALOG, DEVICE_TYPES } from '@/devices/catalog'
 import { DEVICE_PICTOGRAMS, PICTOGRAM_CENTER } from '@/devices/pictograms'
 import type { Circuit, DeviceType, PlanDocument } from '@/types/plan'
+import { wireEnds } from '@/utils/geometry'
 import { wallColor, wallRoleOf } from '@/utils/wallColors'
 import type { WallRole } from '@/utils/wallColors'
 
@@ -20,7 +21,7 @@ import { escapeXml, num, renderPictogramShape } from './svgPrimitives'
  * The legend block of an exported plan (spec X5): what each colour and each
  * pictogram on the sheet means, in English or Québec French.
  *
- * The legend is DERIVED from the document — only circuits actually exported,
+ * The legend is DERIVED from the document — only circuits with a wire on the sheet,
  * only device types actually placed, only wall colours actually drawn — so a
  * printed sheet can never advertise a symbol it does not carry. Everything is
  * measured and drawn in real world inches, like the rest of the export, which
@@ -61,7 +62,7 @@ export interface LegendSection {
 /** What the legend needs to know about the export it is describing. */
 export interface LegendOptions {
   language: ExportLanguage
-  /** Circuits included in the export, or `'all'` — the legend lists only those. */
+  /** Circuits included in the export, or `'all'`; those with a wire drawn are listed. */
   circuitIds?: 'all' | readonly string[]
   /** Whether the export draws the structure; its walls are legended only then. Defaults to true. */
   includeStructure?: boolean
@@ -117,13 +118,24 @@ function deviceName(type: DeviceType, language: ExportLanguage): string {
   return language === 'fr' ? entry.legendFr : entry.label
 }
 
+/**
+ * The exported circuits, each by a sample of its wires: one that draws no wire
+ * is left out, since its line would stand for nothing on the sheet. A device can
+ * still take the colour of a circuit left out this way.
+ */
 function circuitSection(document: PlanDocument, options: LegendOptions): LegendSection | null {
   const allowed =
     options.circuitIds === undefined || options.circuitIds === 'all'
       ? null
       : new Set(options.circuitIds)
+  const devicesById = new Map(document.devices.map((device) => [device.id, device]))
+  const wired = new Set(
+    document.wires
+      .filter((wire) => wireEnds(wire, devicesById, document.walls) !== null)
+      .map((wire) => wire.circuit_id),
+  )
   const entries = document.circuits
-    .filter((circuit) => !allowed || allowed.has(circuit.id))
+    .filter((circuit) => wired.has(circuit.id) && (!allowed || allowed.has(circuit.id)))
     .map<LegendEntry>((circuit) => ({
       kind: 'line',
       color: circuit.color,
@@ -177,7 +189,7 @@ function wallSection(document: PlanDocument, options: LegendOptions): LegendSect
 }
 
 /**
- * The legend of a plan: the circuits it exports, the device types it places and
+ * The legend of a plan: the circuits whose wires it draws, the device types it places and
  * the wall colours it draws, in that order. Sections with nothing to say, or
  * whose layer the export leaves out, are dropped, so an empty plan legends to
  * no sections at all — and then `legendSize` reserves nothing.

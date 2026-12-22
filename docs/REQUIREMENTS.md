@@ -756,10 +756,12 @@ floor to the storey below. They carry no load on this plan — their load overri
   `#legend` group, in a column right of the plan, growing the sheet rather
   than covering it). It is derived from the sheet itself, so it can never
   advertise a symbol the plan does not carry: the circuits included in this
-  export with their colour and rating (breaker/voltage, or the kind for a
-  data/low-voltage pseudo-circuit), the device types actually placed with
+  export that draw at least one wire on it, with their colour and rating
+  (breaker/voltage, or the kind for a data/low-voltage pseudo-circuit), the device types actually placed with
   their pictogram and count, and the wall colours actually drawn with their
   role. Devices or structure left out of the export (X4) leave the legend too.
+  A circuit's row is a sample of its wire, so a circuit left out of the export
+  has none, even where a device on the sheet still shows its colour (C2).
   Available in **English** and **Québec French** — the editor's own
   words are translated (device names come from the catalog's French legend
   column, §5.4), user text (circuit names, room labels) never is. The dialog
