@@ -449,7 +449,14 @@ What follows from it:
   not make it jump.
 - Thickness and reference side edits keep every relation the solver can restore.
 - Splits, joins and deletions drop nothing by this rule: the first two do not move
-  anything, and a deleted wall takes its joints with it, as before.
+  anything, and a deleted wall takes its joints with it.
+- Deleting one wall of a corner of three or more leaves the others a smaller corner,
+  same `rule`, in the same place in the list, unless they already have one. Only
+  walls that still meet get it, so a corner already apart is not brought back. Tees
+  and flush relations naming the deleted wall go, a wall standing on it included.
+  This is the engine's rule (`releaseRelations`): it is recorded as `removeJoints`
+  and `addJoints` before a `removeWall` with nothing left to drop, so undo, redo and
+  a CLI inverse file replay it exactly, order included.
 - A flush relation is about one surface line, so ends pulled apart ALONG it stay
   related: sideways moves still carry both walls.
 

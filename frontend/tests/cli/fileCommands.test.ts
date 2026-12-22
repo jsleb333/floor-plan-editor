@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import type { EditorCommand } from '@/engine/commands'
 import type { Joint, PlanDocument, Wall } from '@/types/plan'
+import { cornerJointId } from '@/utils/geometry'
 
 import { writePlanFile } from '../../cli/planStore'
 import {
@@ -182,6 +183,46 @@ describe('plan CLI on a plan file', () => {
     const moved = await readPlanFileDocument(planFile)
     expect(moved.walls).toEqual(place(60))
     expect(moved.joints).toEqual(joints)
+    expect((await runCli(['apply', planFile, inverse])).status).toBe(0)
+    expect(await readPlanFileDocument(planFile)).toEqual(original)
+  })
+
+  it('restores the relations of a deleted wall exactly from its inverse', async () => {
+    const ids = ['north', 'east', 'south']
+    const far = [
+      { x: 0, y: -100 },
+      { x: 100, y: 0 },
+      { x: 0, y: 100 },
+    ]
+    const corner = (...names: string[]): Joint => {
+      const ends = names.map((id) => ({ wall_id: id, end: 'start' as const }))
+      return { id: cornerJointId(ends), kind: 'corner', ends, rule: 'miter' }
+    }
+    const tee: Joint = {
+      id: 'tee:post:start>north#0',
+      kind: 'tee',
+      end: { wall_id: 'post', end: 'start' },
+      host: { wall_id: 'north', segment_index: 0 },
+    }
+    const walls = [
+      ...ids.map((id, i) => makeWall({ id, vertices: [{ x: 0, y: 0 }, far[i]] })),
+      makeWall({
+        id: 'post',
+        vertices: [
+          { x: -1.75, y: -50 },
+          { x: -80, y: -50 },
+        ],
+      }),
+    ]
+    await writePlanFile(planFile, 'Star', makeDocument({ walls, joints: [corner(...ids), tee] }))
+    const original = await readPlanFileDocument(planFile)
+    const batch = await writeBatch('delete.json', [{ type: 'removeWall', wallId: 'east' }])
+    const inverse = path.join(directory, 'undo.json')
+
+    const removed = await runCli(['apply', planFile, batch, '--force', '--inverse-out', inverse])
+
+    expect(removed.status).toBe(0)
+    expect((await readPlanFileDocument(planFile)).joints).toEqual([corner('north', 'south'), tee])
     expect((await runCli(['apply', planFile, inverse])).status).toBe(0)
     expect(await readPlanFileDocument(planFile)).toEqual(original)
   })

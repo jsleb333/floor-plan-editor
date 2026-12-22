@@ -1246,8 +1246,12 @@ describe('useEditorStore wall joints', () => {
     expect(store.document?.joints).toEqual([unrelated])
 
     store.undo()
-    expect(store.document?.joints).toEqual([unrelated, tee])
+    expect(store.document?.joints).toEqual([tee, unrelated])
     expect(store.document?.walls.map((wall) => wall.id)).toEqual(['host', 'partition', 'third'])
+    expect(store.canUndo).toBe(false)
+
+    store.redo()
+    expect(store.document?.joints).toEqual([unrelated])
   })
 
   it('derives connectivity when a loaded plan has walls but no relations', async () => {

@@ -11,6 +11,7 @@ import {
 } from '@/engine/planEngine'
 import type { AppliedCommand } from '@/engine/planEngine'
 import type {
+  CornerJoint,
   Device,
   FlushJoint,
   Joint,
@@ -20,7 +21,7 @@ import type {
   TeeJoint,
   Wall,
 } from '@/types/plan'
-import { wireEndpoint } from '@/utils/geometry'
+import { cornerJointId, wireEndpoint } from '@/utils/geometry'
 import {
   makeCircuit,
   makeControlLink,
@@ -799,6 +800,134 @@ describe('relations an edit breaks (spec S3)', () => {
 
       expect(after.joints).toHaveLength(3)
       expect(after.joints).toEqual(document.joints.filter((joint) => after.joints.includes(joint)))
+    })
+  })
+
+  describe('when a wall of a corner of three or more is deleted', () => {
+    const CENTRE = { x: 0, y: 0 }
+    const arm = (id: string, far: Point, overrides: Partial<Wall> = {}): Wall =>
+      wallBetween(id, CENTRE, far, overrides)
+    const cornerOf = (
+      ids: readonly string[],
+      overrides: Partial<CornerJoint> = {},
+    ): CornerJoint => {
+      const ends = ids.map((id) => ({ wall_id: id, end: 'start' as const }))
+      return { id: cornerJointId(ends), kind: 'corner', ends, rule: 'miter', ...overrides }
+    }
+    const ARMS = [
+      arm('north', { x: 0, y: -100 }),
+      arm('east', { x: 100, y: 0 }),
+      arm('south', { x: 0, y: 100 }),
+    ]
+    const HOST_TEE: TeeJoint = {
+      id: 'tee:stub:start>east#0',
+      kind: 'tee',
+      end: { wall_id: 'stub', end: 'start' },
+      host: { wall_id: 'east', segment_index: 0 },
+    }
+    const NEAR_TEE: TeeJoint = {
+      id: 'tee:post:start>north#0',
+      kind: 'tee',
+      end: { wall_id: 'post', end: 'start' },
+      host: { wall_id: 'north', segment_index: 0 },
+    }
+    /** Three walls meeting at the origin, a stub on the east one and a post on the north one. */
+    const star = (corner = cornerOf(['north', 'east', 'south'])): PlanDocument =>
+      makeDocument({
+        walls: [
+          ...ARMS,
+          wallBetween('stub', { x: 50, y: 1.75 }, { x: 50, y: 80 }),
+          wallBetween('post', { x: -1.75, y: -50 }, { x: -80, y: -50 }),
+        ],
+        joints: [HOST_TEE, corner, NEAR_TEE],
+      })
+    const remove = (document: PlanDocument, ...ids: string[]) =>
+      applyBatch(
+        document,
+        ids.map((wallId) => ({ type: 'removeWall', wallId })),
+      )
+    const northMoved = arm(
+      'north',
+      { x: 0, y: -100 },
+      {
+        vertices: [
+          { x: 9, y: 7 },
+          { x: 0, y: -100 },
+        ],
+      },
+    )
+
+    it('keeps the others joined, so a later edit of one still brings the other', () => {
+      const { document } = remove(star(), 'east')
+
+      expect(document.joints).toEqual([cornerOf(['north', 'south']), NEAR_TEE])
+      expect(verticesOf(edit(document, northMoved), 'south')[0]).toEqual({ x: 9, y: 7 })
+    })
+
+    it('restores the relations exactly on undo and redo, order included', () => {
+      const document = star()
+
+      const removed = remove(document, 'east')
+
+      const undone = revert(removed.document, removed.applied)
+      expect(undone).toEqual(document)
+      expect(replayCommands(undone, commandsOf(removed.applied)).document).toEqual(removed.document)
+    })
+
+    it('keeps no corner once a single wall is left, and undoes both deletions', () => {
+      const document = star()
+
+      const removed = remove(document, 'east', 'south')
+
+      expect(removed.document.joints).toEqual([NEAR_TEE])
+      expect(revert(removed.document, removed.applied)).toEqual(document)
+    })
+
+    it.each(['corner:north:start|south:start', 'named-otherwise'])(
+      'adds none when the others already have one (%s)',
+      (id) => {
+        const pair = cornerOf(['south', 'north'], { id })
+        const document = { ...star(), joints: [pair, ...star().joints] }
+
+        expect(remove(document, 'east').document.joints).toEqual([pair, NEAR_TEE])
+      },
+    )
+
+    it('keeps a square corner square', () => {
+      const document = star(cornerOf(['north', 'east', 'south'], { rule: 'square' }))
+
+      expect(remove(document, 'east').document.joints[0]).toEqual(
+        cornerOf(['north', 'south'], { rule: 'square' }),
+      )
+    })
+
+    it('does not join walls that had already come apart', () => {
+      const apart = star()
+      const document = {
+        ...apart,
+        walls: apart.walls.map((wall) =>
+          wall.id === 'south' ? wallBetween('south', { x: 30, y: 30 }, { x: 0, y: 100 }) : wall,
+        ),
+      }
+
+      const after = remove(document, 'east').document
+
+      expect(after.joints).toEqual([NEAR_TEE])
+      expect(verticesOf(edit(after, northMoved), 'south')[0]).toEqual({ x: 30, y: 30 })
+    })
+
+    it('keeps them joined when the deleted wall was moved first, in the same batch', () => {
+      const { document } = applyBatch(star(), [
+        {
+          type: 'updateWall',
+          wallId: 'east',
+          wall: wallBetween('east', { x: 20, y: 10 }, { x: 100, y: 0 }),
+        },
+        { type: 'removeWall', wallId: 'east' },
+      ])
+
+      expect(verticesOf(document, 'south')[0]).toEqual({ x: 20, y: 10 })
+      expect(verticesOf(edit(document, northMoved), 'south')[0]).toEqual({ x: 9, y: 7 })
     })
   })
 

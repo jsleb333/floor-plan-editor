@@ -10,6 +10,7 @@ import type { Dimension, Guide, Joint, PlanDocument, Point, TeeJoint, Wall } fro
 import {
   COINCIDENCE_TOLERANCE_IN,
   EPSILON,
+  cornerJointId,
   cross,
   deriveJoints,
   followEndpoints,
@@ -323,7 +324,8 @@ function applyPlan(run: Run, plan: WallEditPlan | DeviceDefaultPlan): boolean {
  * floats); the devices go together through the device cascade, so their wires
  * are deleted or, across all of them, reconnected (spec W5).
  * Guides and dimension ends anchored to the wall are the exception: they
- * degrade instead of dying with it.
+ * degrade instead of dying with it, and so do the corners of three walls or more
+ * it was part of.
  */
 function expandRemoveWall(
   run: Run,
@@ -350,8 +352,61 @@ function expandRemoveWall(
   for (const dimension of freedDimensions) {
     applyPrimitive(run, { type: 'updateDimension', dimensionId: dimension.id, dimension })
   }
+  const related = releaseRelations(run, command.wallId)
   applyPrimitive(run, { type: 'removeWall', wallId: command.wallId })
-  return compound
+  return compound || related
+}
+
+/**
+ * Takes a wall about to be deleted out of its relations: they go, except that
+ * the other walls of a corner keep a smaller one where they still meet, so they
+ * go on following each other. It takes the old one's place in the list, which
+ * the solver reads in order, and undo restores that order. Returns whether the
+ * wall had any relation.
+ */
+function releaseRelations(run: Run, wallId: string): boolean {
+  const { joints } = run.document
+  const released = joints.filter((joint) => wallIdsOf(joint).includes(wallId))
+  if (released.length === 0) return false
+  const walls = wallsById(run.document)
+  const known = new Set(joints.filter((joint) => !released.includes(joint)).map(relationIdOf))
+  const added: Joint[] = []
+  const positions: number[] = []
+  let position = 0
+  for (const joint of joints) {
+    if (!released.includes(joint)) {
+      position += 1
+      continue
+    }
+    for (const part of partsWithout(joint, wallId, walls)) {
+      if (known.has(part.id)) continue
+      known.add(part.id)
+      added.push(part)
+      positions.push(position)
+      position += 1
+    }
+  }
+  applyPrimitive(run, { type: 'removeJoints', jointIds: released.map((joint) => joint.id) })
+  if (added.length > 0) applyPrimitive(run, { type: 'addJoints', joints: added, positions })
+  return true
+}
+
+/** What `joint` still relates without `wallId`: the corners of the other walls that meet there. */
+function partsWithout(
+  joint: Joint,
+  wallId: string,
+  walls: ReadonlyMap<string, Wall>,
+): readonly Joint[] {
+  if (joint.kind !== 'corner') return []
+  const ends = joint.ends.filter((ref) => ref.wall_id !== wallId)
+  return standingParts({ ...joint, id: cornerJointId(ends), ends }, walls).filter(
+    (part) => new Set(wallIdsOf(part)).size > 1,
+  )
+}
+
+/** The id a corner's parties give it, whatever it is recorded under; others keep their own. */
+function relationIdOf(joint: Joint): string {
+  return joint.kind === 'corner' ? cornerJointId(joint.ends) : joint.id
 }
 
 /**
