@@ -3,6 +3,7 @@ import { Link2, Trash2, X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 
 import DeviceGlyph from '@/components/editor/DeviceGlyph.vue'
+import InspectorMore from '@/components/editor/InspectorMore.vue'
 import {
   BASEBOARD_WATTAGE_PRESETS,
   catalogEntry,
@@ -72,6 +73,16 @@ const loadPlaceholder = computed(() => {
   if (!info) return ''
   const prefix = info.source === 'plan' ? 'plan default' : 'default'
   return `${prefix} ${info.value} W`
+})
+
+/** What the collapsed "More" must still tell (spec §6.2). */
+const rareValuesSet = computed<string[]>(() => {
+  const device = single.value
+  if (!device) return []
+  const values: string[] = []
+  if (device.load_w !== null) values.push(`Load ${device.load_w} W`)
+  if (device.notes?.trim()) values.push('notes')
+  return values
 })
 
 /** The size the device actually occupies (spec D2); `null` for symbolic types. */
@@ -223,28 +234,6 @@ watch(
       />
     </label>
 
-    <label class="block">
-      <span class="text-ink font-semibold">Load override</span>
-      <div class="mt-1 flex items-center gap-2">
-        <input
-          v-model="loadDraft"
-          type="number"
-          min="0"
-          :placeholder="loadPlaceholder"
-          class="border-line focus:border-accent w-full rounded-md border px-2 py-1 outline-none"
-          aria-label="Load override in watts"
-          @keydown.enter.prevent="applyLoad"
-          @blur="applyLoad"
-        />
-        <span class="text-ink-muted">W</span>
-      </div>
-      <p class="text-ink-faint mt-1">Leave blank to use the {{ loadPlaceholder }}.</p>
-      <p v-if="isSource" class="text-ink-faint mt-1">
-        This device feeds circuits rather than drawing from them, so its load is documentary here —
-        it never counts toward a circuit total on this plan.
-      </p>
-    </label>
-
     <div v-if="footprint" aria-label="Device dimensions">
       <h4 class="text-ink mb-1 font-semibold">Dimensions</h4>
       <div class="flex items-start gap-2">
@@ -364,17 +353,41 @@ watch(
       </button>
     </div>
 
-    <label class="block">
-      <span class="text-ink font-semibold">Notes</span>
-      <textarea
-        v-model="notesDraft"
-        rows="2"
-        placeholder="Optional notes"
-        class="border-line focus:border-accent mt-1 w-full resize-y rounded-md border px-2 py-1 outline-none"
-        aria-label="Device notes"
-        @blur="applyNotes"
-      />
-    </label>
+    <InspectorMore :set-values="rareValuesSet">
+      <label class="block">
+        <span class="text-ink font-semibold">Load override</span>
+        <div class="mt-1 flex items-center gap-2">
+          <input
+            v-model="loadDraft"
+            type="number"
+            min="0"
+            :placeholder="loadPlaceholder"
+            class="border-line focus:border-accent w-full rounded-md border px-2 py-1 outline-none"
+            aria-label="Load override in watts"
+            @keydown.enter.prevent="applyLoad"
+            @blur="applyLoad"
+          />
+          <span class="text-ink-muted">W</span>
+        </div>
+        <p class="text-ink-faint mt-1">Leave blank to use the {{ loadPlaceholder }}.</p>
+        <p v-if="isSource" class="text-ink-faint mt-1">
+          This device feeds circuits rather than drawing from them, so its load is documentary here
+          — it never counts toward a circuit total on this plan.
+        </p>
+      </label>
+
+      <label class="block">
+        <span class="text-ink font-semibold">Notes</span>
+        <textarea
+          v-model="notesDraft"
+          rows="2"
+          placeholder="Optional notes"
+          class="border-line focus:border-accent mt-1 w-full resize-y rounded-md border px-2 py-1 outline-none"
+          aria-label="Device notes"
+          @blur="applyNotes"
+        />
+      </label>
+    </InspectorMore>
 
     <button
       type="button"

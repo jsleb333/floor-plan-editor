@@ -35,6 +35,7 @@ function mountInspector(devices: readonly Device[]): VueWrapper {
 
 describe('DeviceInspector', () => {
   beforeEach(() => {
+    window.localStorage.clear()
     setActivePinia(createPinia())
   })
 
@@ -125,6 +126,36 @@ describe('DeviceInspector', () => {
     ])
     expect(wrapper.text()).toContain('documentary')
     expect(mountInspector([outlet('a')]).text()).not.toContain('documentary')
+  })
+
+  it('puts only the load override and the notes behind "More"', () => {
+    const heater: Device = { ...outlet('bb'), type: 'baseboard_heater' }
+    const fields = mountInspector([heater])
+      .get('details')
+      .findAll('input, textarea, button')
+      .map((field) => field.attributes('aria-label'))
+
+    expect(fields).toEqual(['Load override in watts', 'Device notes'])
+  })
+
+  it.each([
+    [{}, 'More'],
+    [{ load_w: 1000 }, 'More (Load 1000 W)'],
+    [{ load_w: 0 }, 'More (Load 0 W)'],
+    [{ notes: 'Behind the sofa' }, 'More (notes)'],
+    [{ notes: '  ' }, 'More'],
+    [{ load_w: 1000, notes: 'Behind the sofa' }, 'More (Load 1000 W · notes)'],
+  ])('says what is set behind the collapsed "More" for %j', (patch, expected) => {
+    const wrapper = mountInspector([{ ...outlet('a'), ...patch }])
+
+    expect(wrapper.get('summary').text()).toBe(expected)
+  })
+
+  it('keeps the bulk load field of a multi selection visible', () => {
+    const wrapper = mountInspector([outlet('a'), outlet('b')])
+
+    wrapper.get('input[aria-label="Bulk load override in watts"]')
+    expect(wrapper.find('details').exists()).toBe(false)
   })
 
   it('applies a typed load override to every device in a multi selection', async () => {
