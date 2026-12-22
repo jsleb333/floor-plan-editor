@@ -276,6 +276,14 @@ Rules, all in headless code:
   whatever wall geometry it lands on, or becomes a **free** point anywhere else;
   Alt snaps freely. One undo step. A body drag or arrow nudge moves only the free
   ends: an anchored end moves with its wall, as an attached device does.
+- **Exact edits.** `engine/dimensionEnds.ts` holds the rules the Inspector
+  (`DimensionEndFields.vue`, one per end) applies: `placeDimensionEnd` puts an
+  end at a point, free unless given an anchor (the end drag uses it too, with
+  the anchor of its snap); `releaseDimensionEnd` frees an end where it is drawn;
+  `slideDimensionEnd` sets the `t` of a `segment` anchor. They refuse a
+  zero-length result and a `t` off the segment, allowing only for the rounding
+  of the displayed length. `dimensionEndHost` reads a clamped end where it is
+  drawn, so typing that position back settles it, like `planAcceptClamp`.
 - **Integrity.** `splitWall` and `joinWalls` re-address every anchor to the
   piece, vertex and segment that holds it (reversal flips `t` and `side`), so the
   drawing is unchanged; a `face_end` on the corner a join dissolves becomes a

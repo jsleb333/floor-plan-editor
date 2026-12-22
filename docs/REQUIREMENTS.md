@@ -397,7 +397,15 @@ follow their devices; only interior control points are absolute.
   hit-testing and exports follow the rotation.
 - **S8 Dimension annotations** — The user can add persistent dimension lines
   between two points; they display the real distance and update live when the
-  geometry moves.
+  geometry moves. The Inspector edits each end exactly:
+  - A **free** end takes a typed X or Y and stays free, even on top of a wall:
+    only a snap anchors an end.
+  - An end **anchored** to a wall shows its coordinates but does not edit them.
+    **Release** makes it a free point where it stands. An end anchored along a
+    segment also takes a typed distance from the segment's start; a distance
+    off the segment is refused, not clamped.
+  - A value that would put both ends on one point is refused with a message.
+    Each edit is one undo step.
 - **S9 Tape measure and custom guides** — One tool (**M**), SketchUp-style:
   it measures by default, and placing a guide is the byproduct of where the
   clicks land. What the first click captures decides the meaning — plan
