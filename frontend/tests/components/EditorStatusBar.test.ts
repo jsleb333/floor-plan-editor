@@ -7,6 +7,7 @@ import EditorStatusBar from '@/components/editor/EditorStatusBar.vue'
 function mountStatusBar(
   warningCount?: number,
   deviceSize = { size: 1, canIncrease: true, canDecrease: true },
+  clampedCount?: number,
 ): VueWrapper {
   return mount(EditorStatusBar, {
     global: { plugins: [createPinia()] },
@@ -23,6 +24,7 @@ function mountStatusBar(
       activeCircuitName: null,
       activeCircuitColor: null,
       warningCount,
+      clampedCount,
       deviceSize: deviceSize.size,
       canIncreaseDeviceSize: deviceSize.canIncrease,
       canDecreaseDeviceSize: deviceSize.canDecrease,
@@ -61,6 +63,25 @@ describe('EditorStatusBar', () => {
     await warningIndicator(wrapper)?.trigger('click')
 
     expect(wrapper.emitted('open-circuits')).toHaveLength(1)
+  })
+
+  it('counts the elements their wall no longer fits, and only then (spec §4.2/§6.1)', async () => {
+    const indicator = (wrapper: VueWrapper) =>
+      wrapper
+        .findAll('button')
+        .find((button) => button.attributes('aria-label')?.includes('wall segment'))
+    expect(indicator(mountStatusBar(1))).toBeUndefined()
+    expect(indicator(mountStatusBar(1, undefined, 0))).toBeUndefined()
+
+    const wrapper = mountStatusBar(0, undefined, 2)
+    expect(indicator(wrapper)?.text()).toBe('2')
+    expect(indicator(wrapper)?.attributes('aria-label')).toBe(
+      '2 elements no longer fit their wall segment',
+    )
+    await indicator(wrapper)?.trigger('click')
+
+    expect(wrapper.emitted('open-clamped')).toHaveLength(1)
+    expect(wrapper.emitted('open-circuits')).toBeUndefined()
   })
 
   it('shows the device symbol size and emits a step or reset for each control', async () => {

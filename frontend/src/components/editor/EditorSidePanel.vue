@@ -35,6 +35,7 @@ import type {
   Guide,
   Label,
   Opening,
+  Point,
   Stairs,
   Underlay,
   Wall,
@@ -229,6 +230,8 @@ const emit = defineEmits<{
   /** Returns to the device picker — the same effect as Esc (spec §6.1). */
   'change-device': []
   recalibrate: []
+  /** A world point to bring into view, from the clamped elements list (spec §4.2). */
+  reveal: [point: Point]
   /** Opens the export options dialog from the Inspector overview (spec X4/§6.1). */
   export: []
   'delete-selection': []
@@ -651,6 +654,7 @@ const showModeOverview = computed(() => props.activeTool === 'select' && !hasIns
           :thickness-presets-in="wallThicknessPresetsIn"
           :underlay-image-size="underlayImageSize"
           @set-thickness-presets="emit('set-thickness-presets', $event)"
+          @reveal="emit('reveal', $event)"
           @recalibrate="emit('recalibrate')"
         />
         <CircuitsPanel v-else-if="activeMode === 'electrical'" />

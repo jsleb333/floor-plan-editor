@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { Grid3x3, Magnet, Minus, Mouse, Plus, Ruler, TriangleAlert } from 'lucide-vue-next'
+import {
+  FoldHorizontal,
+  Grid3x3,
+  Magnet,
+  Minus,
+  Mouse,
+  Plus,
+  Ruler,
+  TriangleAlert,
+} from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import { useDisplayPrecision } from '@/composables/useDisplayPrecision'
@@ -29,6 +38,8 @@ const props = defineProps<{
   activeCircuitColor: string | null
   /** Circuits at or past 80 % of their breaker (spec C4/§6.1); 0 hides the indicator. */
   warningCount?: number
+  /** Elements their shortened wall segment clamps (spec §4.2); 0 hides the indicator. */
+  clampedCount?: number
   /** Device pictogram display size factor (spec D4); 1 is the default size. */
   deviceSize: number
   canIncreaseDeviceSize: boolean
@@ -40,6 +51,8 @@ const emit = defineEmits<{
   'cycle-scroll-mode': []
   'show-shortcuts': []
   'open-circuits': []
+  /** Shows the list of clamped elements (spec §4.2/§6.1). */
+  'open-clamped': []
   'increase-device-size': []
   'decrease-device-size': []
   'reset-device-size': []
@@ -77,6 +90,14 @@ const deviceSizePercent = computed(() => Math.round(props.deviceSize * 100))
 
 const warningLabel = computed(
   () => `${warningCount.value} ${warningCount.value === 1 ? 'circuit' : 'circuits'} over 80%`,
+)
+
+const clampedCount = computed(() => props.clampedCount ?? 0)
+
+const clampedLabel = computed(() =>
+  clampedCount.value === 1
+    ? '1 element no longer fits its wall segment'
+    : `${clampedCount.value} elements no longer fit their wall segment`,
 )
 </script>
 
@@ -133,6 +154,18 @@ const warningLabel = computed(
     >
       <TriangleAlert :size="12" aria-hidden="true" />
       <span class="tabular-nums">{{ warningCount }}</span>
+    </button>
+
+    <button
+      v-if="clampedCount > 0"
+      type="button"
+      class="hover:bg-canvas flex items-center gap-1 rounded px-1.5 py-0.5 text-amber-600 transition-colors"
+      :title="`${clampedLabel} — show the list`"
+      :aria-label="clampedLabel"
+      @click="emit('open-clamped')"
+    >
+      <FoldHorizontal :size="12" aria-hidden="true" />
+      <span class="tabular-nums">{{ clampedCount }}</span>
     </button>
 
     <span v-if="activeCircuitName" class="flex items-center gap-1.5" aria-label="Active circuit">

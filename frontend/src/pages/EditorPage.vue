@@ -727,6 +727,17 @@ function setMode(mode: ModeId): void {
   editorStore.clearIsolation()
 }
 
+/**
+ * Opens the Structure overview, where the clamped elements are listed (spec
+ * §4.2). Unlike a mode switch it also works from within the mode, since an
+ * armed tool or a selection would keep the overview closed.
+ */
+function showClampedAttachments(): void {
+  setMode('structure')
+  activeTool.value = 'select'
+  editorStore.clearSelection()
+}
+
 async function handleOutsideChangeChoice(choice: OutsideChangeChoice): Promise<void> {
   outsideChangeBusy.value = true
   outsideChangeError.value = null
@@ -1114,6 +1125,10 @@ function handleZoomFit(): void {
       : null,
     FIT_CHROME_INSETS,
   )
+}
+
+function handleReveal(point: Point): void {
+  canvas.value?.reveal(point, FIT_CHROME_INSETS)
 }
 
 function handleHistoryKey(event: KeyboardEvent): boolean {
@@ -1781,6 +1796,7 @@ onBeforeUnmount(() => {
         @update-device-draft="handleUpdateDeviceDraft"
         @change-device="handleChangeDevice"
         @recalibrate="handleRecalibrate"
+        @reveal="handleReveal"
         @export="showExportDialog = true"
         @delete-selection="handleDeleteSelection"
         @segment-refusal="reportSegmentEdit"
@@ -1804,6 +1820,7 @@ onBeforeUnmount(() => {
       :active-circuit-name="activeTool === 'wire' ? (activeCircuit?.name ?? null) : null"
       :active-circuit-color="activeTool === 'wire' ? (activeCircuit?.color ?? null) : null"
       :warning-count="warningCount"
+      :clamped-count="editorStore.clampedAttachments.length"
       :device-size="deviceDisplaySize.size.value"
       :can-increase-device-size="deviceDisplaySize.canIncrease.value"
       :can-decrease-device-size="deviceDisplaySize.canDecrease.value"
@@ -1814,6 +1831,7 @@ onBeforeUnmount(() => {
       @cycle-scroll-mode="cycleScrollMode"
       @show-shortcuts="showShortcuts = true"
       @open-circuits="setMode('electrical')"
+      @open-clamped="showClampedAttachments"
     />
 
     <ExportDialog

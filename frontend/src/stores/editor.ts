@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 
+import { findClampedAttachments } from '@/engine/clampedAttachments'
+import type { ClampedAttachment } from '@/engine/clampedAttachments'
 import { applyCommand } from '@/engine/commands'
 import type { DeviceWireDisposition, EditorCommand } from '@/engine/commands'
 import { copyDevice } from '@/engine/deviceCopy'
@@ -210,6 +212,24 @@ export const useEditorStore = defineStore('editor', () => {
       wallNetwork.value,
     )
   })
+
+  // Structural sharing keeps a collection's identity until it is edited, so the
+  // findings below are not recomputed by a pan or zoom, which also replaces the
+  // document on every frame.
+  const hostWalls = computed(() => document.value?.walls ?? [])
+  const hostedOpenings = computed(() => document.value?.openings ?? [])
+  const hostedDevices = computed(() => document.value?.devices ?? [])
+  const hostedDimensions = computed(() => document.value?.dimensions ?? [])
+
+  /** The attachments a too-short segment keeps from their stored position (spec §4.2). */
+  const clampedAttachments = computed<ClampedAttachment[]>(() =>
+    findClampedAttachments({
+      walls: hostWalls.value,
+      openings: hostedOpenings.value,
+      devices: hostedDevices.value,
+      dimensions: hostedDimensions.value,
+    }),
+  )
 
   const selectedWallIds = computed<ReadonlySet<string>>(() => selectedIdsOfKind('wall'))
   const selectedOpeningIds = computed<ReadonlySet<string>>(() => selectedIdsOfKind('opening'))
@@ -828,6 +848,7 @@ export const useEditorStore = defineStore('editor', () => {
     wallNetwork,
     guideLines,
     resolvedDimensions,
+    clampedAttachments,
     selectedWallIds,
     selectedOpeningIds,
     selectedStairsIds,

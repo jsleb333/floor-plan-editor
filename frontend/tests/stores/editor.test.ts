@@ -1932,6 +1932,44 @@ describe('useEditorStore dimension anchors (S8)', () => {
   })
 })
 
+describe('useEditorStore clamped attachments (spec §4.2)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.useFakeTimers()
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('follows edits and undo, and is not recomputed by a pan, zoom or selection (spec E5)', async () => {
+    vi.mocked(getPlan).mockResolvedValue(
+      makePlan({ document: makeDocument({ walls: [makeWall()], devices: [makeDevice()] }) }),
+    )
+    const store = useEditorStore()
+    await store.loadPlan('plan-1')
+    expect(store.clampedAttachments).toEqual([])
+
+    const shortWall = makeWall({
+      vertices: [
+        { x: 0, y: 0 },
+        { x: 40, y: 0 },
+      ],
+    })
+    store.mutate({ type: 'updateWall', wallId: 'wall-1', wall: shortWall })
+    const found = store.clampedAttachments
+    expect(found).toHaveLength(1)
+
+    store.mutate({ type: 'setViewport', viewport: { center: { x: 9, y: 9 }, zoom: 2 } })
+    store.select([{ kind: 'device', id: 'device-1' }])
+    expect(store.clampedAttachments).toBe(found)
+
+    store.undo()
+    expect(store.clampedAttachments).toEqual([])
+  })
+})
+
 describe('useEditorStore outside changes', () => {
   /** What another client (the plan CLI, another tab) saved over revision 3. */
   const outside = makePlan({
