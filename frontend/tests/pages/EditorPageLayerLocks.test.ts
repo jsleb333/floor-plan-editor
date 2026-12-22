@@ -8,7 +8,15 @@ import EditorSidePanel from '@/components/editor/EditorSidePanel.vue'
 import EditorPage from '@/pages/EditorPage.vue'
 import { useEditorStore } from '@/stores/editor'
 import { useLayersStore } from '@/stores/layers'
-import { makeDevice, makeDocument, makeLabel, makePlan, makeWall } from '../helpers/planFactory'
+import {
+  makeCircuit,
+  makeDevice,
+  makeDocument,
+  makeLabel,
+  makePlan,
+  makeWall,
+  makeWire,
+} from '../helpers/planFactory'
 
 vi.mock('@/persistence/plans')
 
@@ -78,6 +86,29 @@ describe('EditorPage layer locks (spec E7)', () => {
       wrapper.unmount()
     },
   )
+
+  it('still asks about the wires of a wall when the devices layer is locked', async () => {
+    vi.mocked(getPlan).mockResolvedValue(
+      makePlan({
+        document: makeDocument({
+          walls: [makeWall({ id: 'wall-1' })],
+          circuits: [makeCircuit()],
+          devices: [makeDevice({ id: 'panel', type: 'panel' }), makeDevice()],
+          wires: [makeWire()],
+        }),
+      }),
+    )
+    const { wrapper, store, layers } = await mountEditor()
+    layers.devicesLocked = true
+    store.select([{ kind: 'wall', id: 'wall-1' }])
+
+    press('Delete')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Deleting 1 wall and 2 devices: 1 wire is connected.')
+    expect(store.document?.walls).toHaveLength(1)
+    wrapper.unmount()
+  })
 
   it('cancels an armed control link when devices are locked', async () => {
     vi.mocked(getPlan).mockResolvedValue(

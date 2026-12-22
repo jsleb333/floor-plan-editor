@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
-defineProps<{
+const props = defineProps<{
+  /** Walls being deleted. */
+  wallCount: number
+  /** Devices being deleted, those on the deleted walls included. */
+  deviceCount: number
+  /** Wires connected to those devices. */
   wireCount: number
 }>()
 
@@ -13,6 +18,19 @@ const emit = defineEmits<{
 
 const reconnectButton = ref<HTMLButtonElement | null>(null)
 
+const message = computed(() => {
+  const deleted = [
+    ...(props.wallCount > 0 ? [counted(props.wallCount, 'wall')] : []),
+    counted(props.deviceCount, 'device'),
+  ].join(' and ')
+  const verb = props.wireCount === 1 ? 'is' : 'are'
+  return `Deleting ${deleted}: ${counted(props.wireCount, 'wire')} ${verb} connected.`
+})
+
+function counted(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
+}
+
 onMounted(() => reconnectButton.value?.focus())
 </script>
 
@@ -22,10 +40,7 @@ onMounted(() => reconnectButton.value?.focus())
     aria-label="Deleted devices have wires"
     class="border-line bg-surface shadow-panel absolute bottom-10 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-lg border px-3 py-2 text-xs"
   >
-    <p class="text-ink">
-      {{ wireCount === 1 ? '1 wire is' : `${wireCount} wires are` }} connected to what you are
-      deleting.
-    </p>
+    <p class="text-ink">{{ message }}</p>
     <button
       ref="reconnectButton"
       type="button"

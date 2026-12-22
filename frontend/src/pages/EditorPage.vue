@@ -1697,6 +1697,8 @@ onBeforeUnmount(() => {
 
         <WireDeleteChoice
           v-if="editorStore.wireChoiceNeeded"
+          :wall-count="editorStore.selectedWallIds.size"
+          :device-count="editorStore.devicesAtRiskCount"
           :wire-count="editorStore.wiresAtRiskCount"
           @reconnect="editorStore.deleteSelection('reconnect')"
           @delete-wires="editorStore.deleteSelection('delete')"

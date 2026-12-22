@@ -6,7 +6,15 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { getPlan } from '@/persistence/plans'
 import EditorPage from '@/pages/EditorPage.vue'
 import { useEditorStore } from '@/stores/editor'
-import { makeDocument, makeLabel, makePlan } from '../helpers/planFactory'
+import {
+  makeCircuit,
+  makeDevice,
+  makeDocument,
+  makeLabel,
+  makePlan,
+  makeWall,
+  makeWire,
+} from '../helpers/planFactory'
 
 vi.mock('@/persistence/plans')
 
@@ -63,6 +71,47 @@ describe('EditorPage Delete key', () => {
       wrapper.unmount()
     },
   )
+
+  it('asks about the wires when the selected wall carries a wired device', async () => {
+    vi.mocked(getPlan).mockResolvedValue(
+      makePlan({
+        document: makeDocument({
+          walls: [makeWall()],
+          circuits: [makeCircuit()],
+          devices: [
+            makeDevice({ id: 'panel', type: 'panel', attachment: null, position: { x: 0, y: 50 } }),
+            makeDevice(),
+          ],
+          wires: [makeWire()],
+        }),
+      }),
+    )
+    const { wrapper, store } = await mountEditor()
+    store.select([{ kind: 'wall', id: 'wall-1' }])
+
+    press('Delete')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Deleting 1 wall and 1 device: 1 wire is connected.')
+    expect(store.document?.walls).toHaveLength(1)
+
+    press('Escape')
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Deleting 1 wall')
+    expect(store.document?.walls).toHaveLength(1)
+
+    press('Delete')
+    await flushPromises()
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Delete wires')
+      ?.trigger('click')
+
+    expect(store.document?.walls).toEqual([])
+    expect(store.document?.wires).toEqual([])
+    wrapper.unmount()
+  })
 
   it('does nothing when nothing is selected', async () => {
     const { wrapper, store } = await mountEditor()

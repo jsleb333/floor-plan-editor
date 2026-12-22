@@ -1890,6 +1890,151 @@ describe('useEditorStore deleting wired devices (W5)', () => {
   })
 })
 
+describe('useEditorStore deleting walls that carry wired devices (W5)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.useFakeTimers()
+    vi.clearAllMocks()
+    vi.mocked(savePlanDocument).mockResolvedValue({ revision: 4 })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** A run a - on-1 - free - on-2 - b, where on-1 and on-2 sit on two walls end to end. */
+  async function wiredWallsStore() {
+    const free = (id: string, x: number) =>
+      makeDevice({ id, attachment: null, position: { x, y: 50 } })
+    const document = makeDocument({
+      circuits: [makeCircuit()],
+      walls: [
+        makeWall({ id: 'wall-1' }),
+        makeWall({
+          id: 'wall-2',
+          vertices: [
+            { x: 120, y: 0 },
+            { x: 240, y: 0 },
+          ],
+        }),
+        makeWall({
+          id: 'bare',
+          vertices: [
+            { x: 0, y: 300 },
+            { x: 120, y: 300 },
+          ],
+        }),
+      ],
+      devices: [
+        free('a', 0),
+        makeDevice({ id: 'on-1' }),
+        free('free', 120),
+        makeDevice({
+          id: 'on-2',
+          attachment: { wall_id: 'wall-2', segment_index: 0, t: 60, side: 'left' },
+        }),
+        free('b', 240),
+      ],
+      wires: [
+        makeWire({ id: 'w1', from_device_id: 'a', to_device_id: 'on-1' }),
+        makeWire({ id: 'w2', from_device_id: 'on-1', to_device_id: 'free' }),
+        makeWire({ id: 'w3', from_device_id: 'free', to_device_id: 'on-2' }),
+        makeWire({ id: 'w4', from_device_id: 'on-2', to_device_id: 'b' }),
+      ],
+    })
+    vi.mocked(getPlan).mockResolvedValue(makePlan({ document }))
+    const store = useEditorStore()
+    await store.loadPlan('plan-1')
+    return store
+  }
+
+  function wirePairs(store: ReturnType<typeof useEditorStore>) {
+    return store.document?.wires.map((w) => [w.from_device_id, w.to_device_id])
+  }
+
+  it('holds the delete back, counting the devices and wires that would go', async () => {
+    const store = await wiredWallsStore()
+    store.select([
+      { kind: 'wall', id: 'wall-1' },
+      { kind: 'device', id: 'on-1' },
+      { kind: 'device', id: 'free' },
+    ])
+
+    store.deleteSelection()
+
+    expect(store.wireChoiceNeeded).toBe(true)
+    expect(store.wiresAtRiskCount).toBe(3)
+    expect(store.devicesAtRiskCount).toBe(2)
+    expect(store.document?.walls).toHaveLength(3)
+    store.cancelWireChoice()
+    expect(store.wireChoiceNeeded).toBe(false)
+    expect(store.document?.walls).toHaveLength(3)
+    expect(store.canUndo).toBe(false)
+  })
+
+  it('drops the pending choice when the selection changes', async () => {
+    const store = await wiredWallsStore()
+    store.select([{ kind: 'wall', id: 'wall-1' }])
+    store.deleteSelection()
+
+    store.select([{ kind: 'wall', id: 'wall-2' }])
+
+    expect(store.wireChoiceNeeded).toBe(false)
+  })
+
+  it('bridges across selected devices and devices of deleted walls as one undo step', async () => {
+    const store = await wiredWallsStore()
+    const before = store.document
+    store.select([
+      { kind: 'wall', id: 'wall-1' },
+      { kind: 'wall', id: 'wall-2' },
+      { kind: 'device', id: 'free' },
+    ])
+
+    store.deleteSelection('reconnect')
+
+    expect(store.document?.walls.map((wall) => wall.id)).toEqual(['bare'])
+    expect(store.document?.devices.map((device) => device.id)).toEqual(['a', 'b'])
+    expect(wirePairs(store)).toEqual([['a', 'b']])
+    store.undo()
+    expect(store.document).toEqual(before)
+    expect(store.canUndo).toBe(false)
+  })
+
+  it('deletes the wires when asked to', async () => {
+    const store = await wiredWallsStore()
+    store.select([{ kind: 'wall', id: 'wall-1' }])
+
+    store.deleteSelection('delete')
+
+    expect(wirePairs(store)).toEqual([
+      ['free', 'on-2'],
+      ['on-2', 'b'],
+    ])
+  })
+
+  it('deletes a wall without wired devices at once', async () => {
+    const store = await wiredWallsStore()
+    store.select([{ kind: 'wall', id: 'bare' }])
+
+    store.deleteSelection()
+
+    expect(store.wireChoiceNeeded).toBe(false)
+    expect(store.document?.walls.map((wall) => wall.id)).toEqual(['wall-1', 'wall-2'])
+  })
+
+  it('joins two walls without asking, keeping their devices and wires', async () => {
+    const store = await wiredWallsStore()
+
+    store.mutate({ type: 'joinWalls', wallId: 'wall-1', otherWallId: 'wall-2' })
+
+    expect(store.document?.walls.map((wall) => wall.id)).toEqual(['wall-1', 'bare'])
+    expect(store.wireChoiceNeeded).toBe(false)
+    expect(store.document?.devices).toHaveLength(5)
+    expect(store.document?.wires.map((wire) => wire.id)).toEqual(['w1', 'w2', 'w3', 'w4'])
+  })
+})
+
 describe('useEditorStore dimension anchors (S8)', () => {
   beforeEach(() => {
     setActivePinia(createPinia())

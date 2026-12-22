@@ -4,8 +4,9 @@ import { computed, ref, shallowRef } from 'vue'
 import { findClampedAttachments } from '@/engine/clampedAttachments'
 import type { ClampedAttachment } from '@/engine/clampedAttachments'
 import { applyCommand } from '@/engine/commands'
-import type { DeviceWireDisposition, EditorCommand } from '@/engine/commands'
+import type { DeviceWireDisposition, DeviceWireOptions, EditorCommand } from '@/engine/commands'
 import { copyDevice } from '@/engine/deviceCopy'
+import { devicesRemovedWith, wiresTouching } from '@/engine/deviceRemoval'
 import { adoptRelations, executeCommand, wallsTouchedBy } from '@/engine/planEngine'
 import type { EngineResult, WireBaselines } from '@/engine/planEngine'
 import { getPlan, getPlanRevision, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
@@ -603,14 +604,19 @@ export const useEditorStore = defineStore('editor', () => {
     return selection.value.has(selectionKeyOf(elementRef))
   }
 
-  /** Wires that deleting the selected devices would take along: touching one, not selected themselves. */
+  /** Devices that deleting the selection would remove: selected, or attached to a selected wall. */
+  const devicesAtRisk = computed<ReadonlySet<string>>(() =>
+    document.value && (selectedDeviceIds.value.size > 0 || selectedWallIds.value.size > 0)
+      ? devicesRemovedWith(document.value, selectedWallIds.value, selectedDeviceIds.value)
+      : new Set(),
+  )
+  const devicesAtRiskCount = computed(() => devicesAtRisk.value.size)
+
+  /** Wires that deleting those devices would take along: touching one, not selected themselves. */
   const wiresAtRiskCount = computed(() => {
-    if (!document.value || selectedDeviceIds.value.size === 0) return 0
-    return document.value.wires.filter(
-      (wire) =>
-        !selectedWireIds.value.has(wire.id) &&
-        (selectedDeviceIds.value.has(wire.from_device_id) ||
-          selectedDeviceIds.value.has(wire.to_device_id)),
+    if (!document.value || devicesAtRisk.value.size === 0) return 0
+    return wiresTouching(document.value, devicesAtRisk.value).filter(
+      (wire) => !selectedWireIds.value.has(wire.id),
     ).length
   })
 
@@ -620,9 +626,11 @@ export const useEditorStore = defineStore('editor', () => {
 
   /**
    * Removes the whole selection from the document as a single undo step (spec E4).
-   * When a selected device has wires the delete is held back, raising
-   * `wireChoiceNeeded`, until the caller passes how to treat them (spec W5):
-   * `reconnect` bridges each circuit around the device, `delete` removes the wires.
+   * When a device it would remove, selected or on a selected wall, has wires the
+   * delete is held back, raising `wireChoiceNeeded`, until the caller passes how
+   * to treat them (spec W5): `reconnect` bridges each circuit around the devices,
+   * `delete` removes the wires. A bridge that lands on a device a later command
+   * removes is bridged again there, so none is left on a deleted device.
    */
   function deleteSelection(wires?: DeviceWireDisposition): void {
     if (selection.value.size === 0) return
@@ -656,24 +664,34 @@ export const useEditorStore = defineStore('editor', () => {
       mutate({
         type: 'removeDevice',
         deviceId,
-        wires,
-        bridgeWireIds:
-          wires === 'reconnect'
-            ? (document.value?.wires ?? [])
-                .filter(
-                  (wire) => wire.from_device_id === deviceId || wire.to_device_id === deviceId,
-                )
-                .map(() => crypto.randomUUID())
-            : undefined,
+        ...deviceWireOptions(wires, new Set(), new Set([deviceId])),
       })
     }
     for (const wallId of selectedWallIds.value) {
-      mutate({ type: 'removeWall', wallId })
+      mutate({
+        type: 'removeWall',
+        wallId,
+        ...deviceWireOptions(wires, new Set([wallId]), new Set()),
+      })
     }
     if (selectedUnderlay.value) {
       mutate({ type: 'setUnderlay', underlay: null })
     }
     commitTransaction()
+  }
+
+  /** The wire options of a command removing these walls and devices, with ids enough for its bridges. */
+  function deviceWireOptions(
+    wires: DeviceWireDisposition | undefined,
+    wallIds: ReadonlySet<string>,
+    deviceIds: ReadonlySet<string>,
+  ): DeviceWireOptions {
+    if (wires !== 'reconnect' || !document.value) return { wires }
+    const removed = devicesRemovedWith(document.value, wallIds, deviceIds)
+    return {
+      wires,
+      bridgeWireIds: wiresTouching(document.value, removed).map(() => crypto.randomUUID()),
+    }
   }
 
   function cancelWireChoice(): void {
@@ -886,6 +904,7 @@ export const useEditorStore = defineStore('editor', () => {
     isSelected,
     deleteSelection,
     wireChoiceNeeded,
+    devicesAtRiskCount,
     wiresAtRiskCount,
     cancelWireChoice,
     copySelection,

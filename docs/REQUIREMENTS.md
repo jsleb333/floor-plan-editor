@@ -599,7 +599,13 @@ floor to the storey below. They carry no load on this plan — their load overri
   Devices wired together but not reaching a source are flagged "floating" in
   the circuits panel. Sources are the roots: they are neither connected nor
   floating, and their own load never joins a circuit sum.
-- **W5** — Deleting a device offers to reconnect or delete its wires.
+- **W5** — Deleting a device offers to reconnect or delete its wires, and so
+  does deleting a wall that carries wired devices, since they go with it.
+  Reconnecting treats every device being deleted, selected or on a deleted
+  wall, as one set: each circuit is bridged across it, and no new wire lands on
+  a device that is going away. The whole deletion is one undo step. With the
+  devices layer locked (E7), deleting a wall still takes its devices and asks
+  the same question. Joining walls keeps their devices, so it does not ask.
 
 ### 5.7 Selection and editing UX
 

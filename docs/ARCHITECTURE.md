@@ -402,8 +402,11 @@ persistence, so they run outside the editor too.
 and attached devices, and frees the guides and dimension ends anchored to it;
 removing a device removes its control links and its wires, or with
 `wires: 'reconnect'` bridges each circuit around it first via
-`planWireBridges` in `utils/wireBridging.ts` (spec W5; the editor store holds a
-delete back until the user picks, see `WireDeleteChoice.vue`);
+`planWireBridges` in `utils/wireBridging.ts`; `removeWall` takes the same option
+and bridges around all the wall's devices as one set. `engine/deviceRemoval.ts`
+says which devices and wires a deletion takes along, and the editor store holds
+the delete back until the user picks when there are any such wires (spec W5, see
+`WireDeleteChoice.vue`);
 removing a circuit removes its wires) and the wall constraint step, and
 returns the primitive commands applied with their inverses. A command that can
 move a device (`updateDevice`, or `updateWall` with its constraint step) also
