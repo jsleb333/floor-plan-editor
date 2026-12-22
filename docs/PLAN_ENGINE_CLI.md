@@ -59,7 +59,8 @@ At the end, we will have:
     `--inverse-out <file>` writes the batch that reverts it
   - shortcut commands for common edits: `wall add`, `opening add`,
     `device add`, `circuit add`, `wire add`, each printing the ids it created
-  - `validate <plan>`: the circuit checks of `utils/circuits.ts`
+  - `validate <plan>`: the circuit checks of `utils/circuits.ts` and the attachments
+    clamped by a short wall (`engine/clampedAttachments.ts`)
   - `render <plan> -o <file.png|file.svg>`: the existing SVG export, rasterised
   - `--json` on every command, for scripts
 - Two **stores**: `rest` (the running backend, the same plans the UI shows) and

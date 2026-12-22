@@ -153,7 +153,10 @@ and limits: [PLAN_ENGINE_CLI.md](PLAN_ENGINE_CLI.md). Run it from `frontend/`;
    edit the file, import.
 2. **Read it.** `show <plan>` lists every element with its id (lengths in
    inches, y growing down), and says which face of each closed wall is left.
-   `validate <plan>` lists the circuit findings the editor shows.
+   `validate <plan>` lists the findings the editor shows: the circuits, and the
+   openings, devices and dimension ends a shortened wall no longer fits. They are
+   information: the exit status stays 0. `--json` adds them as
+   `clampedAttachments`, with the stored and the drawn position of each.
 3. **Edit it.** The shortcut commands build elements the way the editor's
    tools do:
 

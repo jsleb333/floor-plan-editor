@@ -103,7 +103,15 @@ Consequences, by design:
   its position.
 - Shrinking a segment below an attachment's position **clamps** the attachment
   to the segment end and flags it in a validation list — nothing is silently
-  deleted or left floating.
+  deleted or left floating. The clamp only affects what is drawn: the stored
+  position is kept, so lengthening the segment brings the element back and
+  clears the entry, as does moving the element. The list covers openings,
+  wall-mounted devices and dimension ends anchored along a segment (S8), and
+  tells apart an opening wider than its whole segment, which fits nowhere on
+  it. From an entry the user can select the element, or **keep it here**, which
+  stores the clamped position as one undo step. The status bar counts the
+  entries and opens the list (§6.1); an entry of a hidden or locked layer is
+  listed but can be neither selected nor kept (E7).
 - Baseboard heaters are attachments with a `length` along the wall; the
   pictogram stretches with it.
 
@@ -823,8 +831,9 @@ a later tuning pass, gated on the E5 frame budget and a
      Select; the tool's own kind while a placement tool is armed, E8).
   3. **Mode overview** when nothing is armed beyond Select and nothing is
      selected — the mode's home screen:
-     - **Structure** — underlay controls (same block the Calibrate tool
-       shows) and wall thickness presets.
+     - **Structure** — the clamped elements list while there are any (§4.2),
+       underlay controls (same block the Calibrate tool shows) and wall
+       thickness presets.
      - **Electrical** — the circuits list, verbatim the Wire tool's options:
        one component, two entry points, zero duplication.
      - **Inspector** — plan settings (name, description, display
@@ -834,7 +843,9 @@ a later tuning pass, gated on the E5 frame budget and a
        size — §5.9 tier 1), and export.
 - **Bottom status bar**: live snap toggles, wall reference side (during wall
   drawing), the circuit-warning indicator (⚠ + count when any circuit is
-  over 80 %, C4 — clicking it switches to Electrical mode), the active
+  over 80 %, C4 — clicking it switches to Electrical mode), the
+  clamped-elements indicator (icon + count while any element no longer fits its
+  wall segment, §4.2 — clicking it opens the Structure overview), the active
   circuit's swatch and name while wiring (W1), the typed-input echo (what
   you type — `12'5` — appears here before Enter commits it), cursor
   coordinates in feet/inches.
@@ -861,8 +872,8 @@ a later tuning pass, gated on the E5 frame budget and a
   load overrides) behind a "More" expander in the Inspector. New-plan empty
   state offers the two entry paths: "import a photo to trace" or "start
   drawing walls".
-- **Quiet feedback** — autosave state, misclosure reports and load warnings
-  appear as unobtrusive indicators and badges, never interrupting dialogs.
+- **Quiet feedback** — autosave state, misclosure reports, load warnings and
+  clamped elements appear as unobtrusive indicators and badges, never interrupting dialogs.
 
 ---
 

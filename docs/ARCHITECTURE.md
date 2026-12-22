@@ -310,7 +310,8 @@ The canvas suppresses `cursor-move` for the duration of a pan drag — the
 world point under the cursor only moves because the camera does — and
 re-emits once on release so tool previews resync. Zoom-to-fit is driven by
 the host: `EditorPage` measures `planContentBounds` (the same geometry the
-SVG export uses) on demand and calls the canvas's `fitTo(rect)`.
+SVG export uses) on demand and calls the canvas's `fitTo(rect)`. Its `reveal(point)`
+pans to a point that is off screen or under the chrome, keeping the zoom.
 
 The draw stack is composed in `EditorPage.vue`'s template inside the canvas
 slot: `UnderlayLayer`, then `StairsLayer → WallsLayer → OpeningsLayer →
@@ -573,6 +574,25 @@ tool, offset typed), since a live chip moves with the cursor;
 `TempDimensionChips.vue` renders every chip set, tinted by the face it
 measures from (S1a).
 
+### Clamped attachments
+
+An opening, a wall-mounted device or a `segment` dimension anchor whose segment
+became too short is drawn clamped onto it, while its stored `t` stays as it was,
+so nothing is lost if the segment grows back (REQUIREMENTS §4.2).
+`engine/clampedAttachments.ts` lists them from the document alone:
+`findClampedAttachments` compares each stored `t` with the clamp the geometry
+draws (`clampOpeningT`, `clampSegmentT`), ignoring differences under 1/16", and
+marks `does_not_fit` what has no valid position (an opening wider than its
+segment, a device on a segment with no length). `planAcceptClamp` builds the one
+update that stores the drawn position. A few edits store it on their own: a
+split re-addresses what sits on the segment it cuts, and changing a clamped
+opening's width re-clamps it.
+
+The editor store memoizes the list as `clampedAttachments` on the identity of
+the four collections it reads rather than on `documentVersion`, which every pan
+frame bumps. `EditorStatusBar` shows its count, `ClampedAttachmentsPanel` (in the
+Structure overview) the entries, and the plan CLI prints the same findings.
+
 ### Client-side circuit validation
 
 `frontend/src/utils/circuits.ts` mirrors the backend service exactly — same
@@ -655,7 +675,8 @@ pointed at an absolute URL with `setApiBaseUrl`, or a plan file read by
 `parsePlanJson` exactly as the editor imports it), `healJoints` as the editor
 does on open, `applyBatch` as one transaction, then a read-back through
 `readPlanDocument` that refuses any result the reader would have to repair,
-and the save. `render` runs `buildPlanSvg` and rasterises with resvg.
+and the save. `validate`, `show` and the report after an edit list the circuit
+findings and the clamped attachments; neither changes the exit status. `render` runs `buildPlanSvg` and rasterises with resvg.
 
 What makes this possible is that the editing rules live in headless modules:
 `engine/`, `schema/`, `types/`, `utils/`, `devices/` and the SVG export import
@@ -684,7 +705,7 @@ load and save.
 
 | Store | Scope |
 |---|---|
-| `stores/editor.ts` | The open plan: document, history, selection, autosave, circuit session, clipboard; the memoized derived geometry (`wallNetwork`, `guideLines`, `resolvedDimensions`) |
+| `stores/editor.ts` | The open plan: document, history, selection, autosave, circuit session, clipboard; the memoized derived geometry (`wallNetwork`, `guideLines`, `resolvedDimensions`, `clampedAttachments`) |
 | `stores/plans.ts` | Home-page plan list (summaries, CRUD, thumbnail document cache, JSON import) |
 | `stores/layers.ts` | Session-only layer visibility and locks (visible and locked booleans for structure/devices/annotations/guides + the hidden-circuit id set per axis, wires and devices). `utils/planLayers.ts` maps element kinds and tools to these layers; a hidden or locked layer's elements leave the selection and are skipped by the select tool |
 | `stores/preferences.ts` | App-wide preferences (spec §5.9 tier 1): default display precision, grid size, which collapsible sections are open. One `localStorage` key each; a missing or unusable value reads as the default |
