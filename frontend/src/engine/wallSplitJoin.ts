@@ -592,7 +592,7 @@ interface JoinedAttachments {
  *   and the other is not (one segment cannot be half locked);
  * - a dimension end is anchored to the vertex itself;
  * - something is held in place by the segment ending there, and would be drawn
- *   elsewhere on a longer one: an attachment clamped onto it (spec ง4.2), an
+ *   elsewhere on a longer one: an attachment clamped onto it (spec ยง4.2), an
  *   opening wider than it, a baseboard or a pocket door's cavity cut short;
  * - a wall end abuts right at the vertex, attached to neither segment, and the
  *   relation pass would attach it to the longer one.
