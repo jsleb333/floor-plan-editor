@@ -178,6 +178,22 @@ and limits: [PLAN_ENGINE_CLI.md](PLAN_ENGINE_CLI.md). Run it from `frontend/`;
    removes), `apply` lists what changed and saves nothing; show the plan
    again and rewrite the batch. Edits elsewhere are kept. `--force` skips
    the check.
+
+   Default loads per device type (REQUIREMENTS §5.9 tier 2) are set this way.
+   This batch makes 750 W the baseboard default, then gives it to the
+   baseboards that draw 1000 W:
+
+   ```json
+   [
+     { "type": "setDeviceDefaultLoad", "deviceType": "baseboard_heater", "loadW": 750 },
+     { "type": "applyDeviceDefaultLoad", "deviceType": "baseboard_heater", "fromLoadW": 1000 }
+   ]
+   ```
+
+   The first command alone only affects devices placed later: the ones already
+   there keep their load, written as their own `load_w`. `"loadW": null` returns
+   the type to the catalog default. Without `fromLoadW`, the second command
+   replaces every other load of the type, including those set by hand.
 4. **Check it.** `render <plan> --out plan.png` draws the editor's SVG export
    (`.svg` writes it as is).
 

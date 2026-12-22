@@ -417,7 +417,18 @@ drag's stream of `update*` commands collapses to the final one) into one
 undo step; `abortTransaction` replays inverses immediately (used by Esc).
 Viewport changes are saved but never recorded in history — plan-settings
 commands (`setThicknessPresets`, `setDisplayPrecision`, `setPresetList`)
-follow the same pattern.
+follow the same pattern. `setDeviceDefaultLoad` is the exception: it can
+rewrite devices, so it is undoable.
+
+A device with `load_w: null` resolves its type's default live, so writing
+`catalog_defaults` alone would change devices already placed (spec §5.9 tier 2
+forbids it). `engine/deviceDefaults.ts` plans the two commands around that:
+`setDeviceDefaultLoad` first writes the load each such device draws now as its
+own `load_w`, then the default (a value equal to the catalog's is stored as no
+default); `applyDeviceDefaultLoad` clears the `load_w` of the devices drawing
+`fromLoadW`, or of all of them, so they take the default. `devicesAtOtherLoads`
+counts what applying would change, for `DeviceDefaultsPanel.vue`. A kept load is
+an ordinary override: the document does not record where it came from.
 
 `setPresetList` generalizes the wall-thickness-presets idea to any named,
 per-plan option-button list (spec §5.9 tier 2):
@@ -637,8 +648,11 @@ inverse file carries its own) and `checkAgainstBase` (`engine/baseCheck.ts`)
 runs the batch on both the base and the current plan. It refuses the edit
 when an element either run changes (cascades included), or one those name,
 differs between the base and now; edits elsewhere are kept, and the view
-never conflicts. `--force` skips the check. The revision check on save still
-covers the moment between load and save.
+never conflicts. A device whose load changes only through the default it
+follows counts as changed: an inverse file replays `setDeviceDefaultLoad`
+without its rule, and would otherwise alter a device placed since. `--force`
+skips the check. The revision check on save still covers the moment between
+load and save.
 
 ### Stores overview
 

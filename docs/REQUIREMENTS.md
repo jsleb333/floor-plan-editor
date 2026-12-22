@@ -700,9 +700,10 @@ tiers, from global to local:
 **Tier 1 — App preferences** (stored in the browser, apply to all plans):
 display precision (1/8" default), grid size (3" default), default snap toggles,
 panel collapsed states (the creation card's Defaults, the home page's archived
-plans), last-used tool options. Display precision and grid size are edited in
-the Inspector overview's **App preferences** section (§6.1), below the settings
-of the open plan; the others are remembered where they are used.
+plans, the default device loads), last-used tool options. Display precision and
+grid size are edited in the Inspector overview's **App preferences** section
+(§6.1), below the settings of the open plan; the others are remembered where
+they are used.
 
 **Tier 2 — Plan settings** (stored in the plan document, so plans are
 self-contained): plan description, wall thickness presets (default list:
@@ -718,6 +719,16 @@ the rest in the Inspector overview. Door/window/stairs width option buttons are
 also per-plan presets, but grown rather than seeded: each tool starts from a
 built-in default list, and a custom value typed and committed in that
 tool's options is added as a one-click preset for the rest of the plan.
+
+Changing or resetting a default load leaves every placed device, and so every
+circuit total, at its load: a device that was following the default keeps the
+old value as its own load override. "Apply to existing" is offered per load the
+placed devices now draw, with their count ("2 at 1000 W", "1 at 1500 W"), and
+gives those devices the default. A load kept from an earlier default and one
+typed by hand are not told apart, so either is replaced, but only for the load
+picked. Types that draw nothing (sources, switches, vacuum inlets, data jacks)
+take no default. A default is 0 W or more, and each of these actions is one
+undo step.
 
 **Tier 3 — Per-element properties** (the Inspector panel):
 
@@ -794,9 +805,10 @@ a later tuning pass, gated on the E5 frame budget and a
      - **Electrical** — the circuits list, verbatim the Wire tool's options:
        one component, two entry points, zero duplication.
      - **Inspector** — plan settings (name, description, display
-       precision), whole-plan layer visibility (underlay, structure,
-       devices, annotations — E7), app preferences (default display
-       precision, grid size — §5.9 tier 1), and export.
+       precision), default device loads (a collapsible section — §5.9
+       tier 2), whole-plan layer visibility (underlay, structure, devices,
+       annotations — E7), app preferences (default display precision, grid
+       size — §5.9 tier 1), and export.
 - **Bottom status bar**: live snap toggles, wall reference side (during wall
   drawing), the circuit-warning indicator (⚠ + count when any circuit is
   over 80 %, C4 — clicking it switches to Electrical mode), the active
