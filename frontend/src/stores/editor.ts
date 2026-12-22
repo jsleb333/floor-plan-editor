@@ -3,6 +3,7 @@ import { computed, ref, shallowRef } from 'vue'
 
 import { applyCommand } from '@/engine/commands'
 import type { DeviceWireDisposition, EditorCommand } from '@/engine/commands'
+import { copyDevice } from '@/engine/deviceCopy'
 import { adoptRelations, executeCommand, wallsTouchedBy } from '@/engine/planEngine'
 import type { EngineResult, WireBaselines } from '@/engine/planEngine'
 import { getPlan, getPlanRevision, savePlanDocument, updatePlanMetadata } from '@/persistence/plans'
@@ -663,22 +664,19 @@ export const useEditorStore = defineStore('editor', () => {
 
   /** Clones a device with a fresh id, offset by ~12" for paste/duplicate (spec D3). */
   function offsetDeviceCopy(device: Device): Device {
-    const id = crypto.randomUUID()
-    if (device.attachment) {
-      const wall = document.value?.walls.find(
-        (candidate) => candidate.id === device.attachment?.wall_id,
-      )
-      const span = wall ? wallSegmentSpan(wall, device.attachment.segment_index) : null
-      const targetT = device.attachment.t + PASTE_OFFSET_IN
+    const copy = copyDevice(device, crypto.randomUUID())
+    const { attachment, position } = copy
+    if (attachment) {
+      const wall = document.value?.walls.find((candidate) => candidate.id === attachment.wall_id)
+      const span = wall ? wallSegmentSpan(wall, attachment.segment_index) : null
+      const targetT = attachment.t + PASTE_OFFSET_IN
       const t = span ? Math.max(0, Math.min(targetT, span.lengthIn)) : targetT
-      return { ...device, id, attachment: { ...device.attachment, t }, position: null }
+      return { ...copy, attachment: { ...attachment, t }, position: null }
     }
     return {
-      ...device,
-      id,
-      attachment: null,
-      position: device.position
-        ? { x: device.position.x + PASTE_OFFSET_IN, y: device.position.y + PASTE_OFFSET_IN }
+      ...copy,
+      position: position
+        ? { x: position.x + PASTE_OFFSET_IN, y: position.y + PASTE_OFFSET_IN }
         : null,
     }
   }
@@ -687,11 +685,7 @@ export const useEditorStore = defineStore('editor', () => {
   function copySelection(): number {
     const devices = selectedDevices.value
     if (devices.length === 0) return deviceClipboard.value.length
-    deviceClipboard.value = devices.map((device) => ({
-      ...device,
-      attachment: device.attachment ? { ...device.attachment } : null,
-      position: device.position ? { ...device.position } : null,
-    }))
+    deviceClipboard.value = devices.map((device) => copyDevice(device, device.id))
     return deviceClipboard.value.length
   }
 
