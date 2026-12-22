@@ -336,6 +336,14 @@ keeps its colour. `stores/layers.ts` can hide a circuit's devices independently
 of its wires (C6): a device drops out once EVERY circuit it belongs to is
 device-hidden, while devices on no circuit and the sources always render.
 
+Control-link arcs (REQUIREMENTS D6) show for selected devices and for the one
+under the cursor. The layers take no pointer events, so `useControlLinkHover.ts`
+finds that device from the page's `cursorWorld`, with the `deviceAtPoint` hit
+test and glyph scale that clicks use, among the devices actually drawn. It
+yields an id, so `ControlLinksLayer` recomputes its arcs only when the cursor
+enters or leaves a linked device, and it skips the hit test on a plan without
+control links.
+
 ### Export
 
 `frontend/src/export/svgExport.ts` builds the export **as a string** — it
