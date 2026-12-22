@@ -143,6 +143,12 @@ export interface UseSelectToolOptions {
   /** Whether a circuit's wires are visible; hidden wires are not hit-testable (spec C6). */
   isCircuitWiresVisible: (circuitId: string) => boolean
   /**
+   * Whether elements of a kind can be interacted with — their layer is shown
+   * and unlocked (spec E7). Hidden or locked elements are not hit-tested, not
+   * band-selected and not nudged; every kind is interactive when omitted.
+   */
+  isKindEditable?: (kind: string) => boolean
+  /**
    * The custom guides as world lines (spec S9), already resolved —
    * `editor.guideLines`.
    *
@@ -386,6 +392,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     pixelsPerInch,
     snapSettings,
   } = options
+  const isKindEditable = options.isKindEditable ?? (() => true)
   const deviceGlyphScale = options.deviceGlyphScale ?? ref(1)
   const guideLines = options.guideLines ?? shallowRef(NO_GUIDE_LINES)
   const network = options.network
@@ -481,6 +488,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
 
   /** The nearest wire under the cursor within the hit radius; hidden wires are skipped (spec C6). */
   function wireAtPoint(point: Point): Wire | null {
+    if (!isKindEditable('wire')) return null
     const tolerance = thresholdIn(WIRE_HIT_PX)
     let best: Wire | null = null
     let bestDistance = tolerance
@@ -543,6 +551,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
   }
 
   function wallAtPoint(point: Point): Wall | null {
+    if (!isKindEditable('wall')) return null
     const list = walls.value
     for (let i = list.length - 1; i >= 0; i--) {
       if (pointInRings(point, wallOutline(toGeometry(list[i])))) return list[i]
@@ -587,6 +596,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     const radius = thresholdIn(HANDLE_RADIUS_PX)
     let best: GuideLine | null = null
     let bestDistance = Infinity
+    if (!isKindEditable('guide')) return null
     for (const line of guideLines.value) {
       const along = dot(sub(point, line.point), line.dir)
       const gap = distance(point, add(line.point, scale(line.dir, along)))
@@ -607,19 +617,25 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
    * take a click something real could claim (spec S9).
    */
   function elementAtPoint(point: Point): ElementRef | null {
-    const opening = openingAtPoint(point, openings.value, walls.value)
+    const opening = isKindEditable('opening')
+      ? openingAtPoint(point, openings.value, walls.value)
+      : null
     if (opening) return { kind: 'opening', id: opening.id }
-    const dimension = dimensionAtPoint(point, dimensions.value, thresholdIn(HANDLE_RADIUS_PX))
+    const dimension = isKindEditable('dimension')
+      ? dimensionAtPoint(point, dimensions.value, thresholdIn(HANDLE_RADIUS_PX))
+      : null
     if (dimension) return { kind: 'dimension', id: dimension.id }
-    const label = labelAtPoint(point, labels.value)
+    const label = isKindEditable('label') ? labelAtPoint(point, labels.value) : null
     if (label) return { kind: 'label', id: label.id }
-    const device = deviceAtPoint(point, devices.value, walls.value, deviceGlyphScale.value)
+    const device = isKindEditable('device')
+      ? deviceAtPoint(point, devices.value, walls.value, deviceGlyphScale.value)
+      : null
     if (device) return { kind: 'device', id: device.id }
     const wire = wireAtPoint(point)
     if (wire) return { kind: 'wire', id: wire.id }
     const wall = wallAtPoint(point)
     if (wall) return wallRef(wall.id)
-    const stair = stairsAtPoint(point, stairs.value)
+    const stair = isKindEditable('stairs') ? stairsAtPoint(point, stairs.value) : null
     if (stair) return { kind: 'stairs', id: stair.id }
     if (underlayAtPoint(point)) return { kind: 'underlay', id: UNDERLAY_ELEMENT_ID }
     const guide = guideAtPoint(point)
@@ -1461,7 +1477,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       ...wires.value
         .filter((wire) => isCircuitWiresVisible(wire.circuit_id))
         .map((wire): ElementRef => ({ kind: 'wire', id: wire.id })),
-    ]
+    ].filter((candidate) => isKindEditable(candidate.kind))
     for (const candidate of candidates) {
       const bounds = elementBounds(candidate)
       if (bounds && boundsIntersect(band, bounds)) refs.push(candidate)
@@ -1618,19 +1634,25 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
 
   function nudge(dx: number, dy: number, big: boolean): boolean {
     const wallIds = store.selectedWallIds
-    const selectedWalls = walls.value.filter((wall) => wallIds.has(wall.id))
-    const selectedStairs = stairs.value.filter((stair) =>
-      store.isSelected({ kind: 'stairs', id: stair.id }),
+    const selectedWalls = walls.value.filter(
+      (wall) => wallIds.has(wall.id) && isKindEditable('wall'),
     )
-    const selectedLabels = labels.value.filter((label) =>
-      store.isSelected({ kind: 'label', id: label.id }),
+    const selectedStairs = stairs.value.filter(
+      (stair) => isKindEditable('stairs') && store.isSelected({ kind: 'stairs', id: stair.id }),
     )
-    const selectedDimensions = dimensions.value.filter((dimension) =>
-      store.isSelected({ kind: 'dimension', id: dimension.id }),
+    const selectedLabels = labels.value.filter(
+      (label) => isKindEditable('label') && store.isSelected({ kind: 'label', id: label.id }),
+    )
+    const selectedDimensions = dimensions.value.filter(
+      (dimension) =>
+        isKindEditable('dimension') && store.isSelected({ kind: 'dimension', id: dimension.id }),
     )
     // Only positioned devices nudge; attached ones are parametric to their wall.
     const selectedDevices = devices.value.filter(
-      (device) => device.position && store.isSelected({ kind: 'device', id: device.id }),
+      (device) =>
+        device.position &&
+        isKindEditable('device') &&
+        store.isSelected({ kind: 'device', id: device.id }),
     )
     const selectedUnderlay =
       store.isSelected({ kind: 'underlay', id: UNDERLAY_ELEMENT_ID }) &&

@@ -43,6 +43,12 @@ export interface UseToolSelectionOptions {
    * a click hits a device where it is drawn; nominal size (1) when omitted.
    */
   deviceGlyphScale?: Ref<number>
+  /**
+   * Whether elements of a kind can be interacted with — their layer is shown
+   * and unlocked (spec E7); edit-in-tool skips the others. Every kind is
+   * editable when omitted.
+   */
+  isKindEditable?: (kind: string) => boolean
 }
 
 export interface UseToolSelectionReturn {
@@ -82,6 +88,7 @@ export interface UseToolSelectionReturn {
 export function useToolSelection(options: UseToolSelectionOptions): UseToolSelectionReturn {
   const { store, walls, openings, stairs, labels, dimensions, devices, pixelsPerInch } = options
   const deviceGlyphScale = options.deviceGlyphScale ?? ref(1)
+  const isKindEditable = options.isKindEditable ?? (() => true)
 
   function placeThenTweak<T extends { id: string }>(
     kind: ElementKind,
@@ -125,7 +132,7 @@ export function useToolSelection(options: UseToolSelectionOptions): UseToolSelec
 
   function trySelectForEdit(tool: ToolId, world: Point): boolean {
     const hit = editHitFor(tool, world)
-    if (!hit) return false
+    if (!hit || !isKindEditable(hit.kind)) return false
     store.select([hit], 'replace')
     return true
   }

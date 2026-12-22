@@ -47,6 +47,7 @@ describe('useSelectTool', () => {
   async function setupDocument(
     overrides: Partial<PlanDocument>,
     imageSize: ImageSize | null = null,
+    isKindEditable: (kind: string) => boolean = () => true,
   ): Promise<{ store: ReturnType<typeof useEditorStore>; tool: UseSelectToolReturn }> {
     vi.mocked(getPlan).mockResolvedValue(makePlan({ document: makeDocument(overrides) }))
     const store = useEditorStore()
@@ -61,6 +62,7 @@ describe('useSelectTool', () => {
       devices: computed(() => store.document?.devices ?? []),
       wires: computed(() => store.document?.wires ?? []),
       isCircuitWiresVisible: () => true,
+      isKindEditable,
       guideLines: computed(() => store.guideLines),
       network: computed(() => store.wallNetwork),
       underlay: computed(() => store.document?.underlay ?? null),
@@ -90,6 +92,53 @@ describe('useSelectTool', () => {
 
     click(tool, 500, 500)
     expect(store.selectedWallIds.size).toBe(0)
+  })
+
+  describe('layers that are hidden or locked', () => {
+    const structureOff = (kind: string): boolean => !['wall', 'opening', 'stairs'].includes(kind)
+
+    it('does not hit-test their elements, but still hits the other layers', async () => {
+      const { store, tool } = await setupDocument(
+        {
+          walls: [makeWall({ id: 'a' })],
+          labels: [makeLabel({ id: 'l', position: { x: 60, y: 40 } })],
+        },
+        null,
+        structureOff,
+      )
+
+      click(tool, 60, 0.5)
+      expect(store.selectedWallIds.size).toBe(0)
+
+      click(tool, 60, 40)
+      expect(store.isSelected({ kind: 'label', id: 'l' })).toBe(true)
+    })
+
+    it('leaves their elements out of a rubber band', async () => {
+      const { store, tool } = await setupDocument(
+        { walls: [makeWall({ id: 'a' })] },
+        null,
+        structureOff,
+      )
+
+      tool.onPointerDown({ x: -10, y: -10 }, NO_MODIFIERS)
+      tool.onPointerMove({ x: 130, y: 50 })
+      tool.onPointerUp({ x: 130, y: 50 })
+
+      expect(store.selectedWallIds.size).toBe(0)
+    })
+
+    it('does not nudge elements that slipped into the selection', async () => {
+      const { store, tool } = await setupDocument(
+        { walls: [makeWall({ id: 'a' })] },
+        null,
+        structureOff,
+      )
+      store.select([{ kind: 'wall', id: 'a' }])
+
+      expect(tool.nudge(1, 0, false)).toBe(false)
+      expect(store.document?.walls[0].vertices[0].x).toBe(0)
+    })
   })
 
   it('toggles membership on shift-click', async () => {

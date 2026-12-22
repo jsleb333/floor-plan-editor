@@ -6,6 +6,8 @@ import type { ToolDefinition, ToolId } from '@/components/editor/tools'
 const props = defineProps<{
   tools: readonly ToolDefinition[]
   activeTool: ToolId
+  /** Tools refused because the layer they write to is locked (spec E7); shown disabled. */
+  lockedTools?: ReadonlySet<ToolId>
 }>()
 
 const emit = defineEmits<{
@@ -23,9 +25,18 @@ const highlightStyle = computed(() => ({
   transform: `translateY(${activeIndex.value * 100}%)`,
 }))
 
+function isLocked(tool: ToolDefinition): boolean {
+  return props.lockedTools?.has(tool.id) ?? false
+}
+
+function toolTitle(tool: ToolDefinition): string {
+  const label = `${tool.name} (${tool.shortcut.toUpperCase()})`
+  return isLocked(tool) ? `${label} — its layer is locked` : label
+}
+
 function toolClasses(tool: ToolDefinition, activeTool: ToolId): string {
   if (tool.id === activeTool) return 'text-accent'
-  if (!tool.enabled) return 'text-ink-faint opacity-45 cursor-not-allowed'
+  if (!tool.enabled || isLocked(tool)) return 'text-ink-faint opacity-45 cursor-not-allowed'
   return 'text-ink-muted hover:text-ink'
 }
 </script>
@@ -47,8 +58,8 @@ function toolClasses(tool: ToolDefinition, activeTool: ToolId): string {
         v-for="tool in tools"
         :key="tool.id"
         type="button"
-        :disabled="!tool.enabled"
-        :title="`${tool.name} (${tool.shortcut.toUpperCase()})`"
+        :disabled="!tool.enabled || isLocked(tool)"
+        :title="toolTitle(tool)"
         :aria-label="`${tool.name} (${tool.shortcut.toUpperCase()})`"
         :aria-pressed="tool.id === activeTool"
         class="relative flex h-9 w-9 items-center justify-center rounded-full transition-colors"

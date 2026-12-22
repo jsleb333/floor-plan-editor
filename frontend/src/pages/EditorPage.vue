@@ -180,6 +180,11 @@ const planId = computed(() => planIdFromRoute(route))
 const zoomPercent = computed(() => Math.round((currentViewport.value?.zoom ?? 1) * 100))
 /** The tools the rail offers in the active mode (spec E10, §6.1). */
 const railTools = computed(() => toolsForMode(activeMode.value))
+/** Rail tools refused because the layer they write to is locked (spec E7). */
+const lockedToolIds = computed(
+  () =>
+    new Set(railTools.value.filter((tool) => layersStore.isToolLocked(tool.id)).map((t) => t.id)),
+)
 /** Structure fades behind the electrical layout while wiring (spec E10). */
 const structureOpacity = computed(() =>
   activeMode.value === 'electrical' ? STRUCTURE_DIM_OPACITY : 1,
@@ -374,6 +379,7 @@ const selectTool = useSelectTool({
   devices: documentDevices,
   wires: documentWires,
   isCircuitWiresVisible: (circuitId) => layersStore.isCircuitAxisVisible(circuitId, 'wires'),
+  isKindEditable: layersStore.isElementKindEditable,
   guideLines: visibleGuideLines,
   network: computed(() => editorStore.wallNetwork),
   underlay: documentUnderlay,
@@ -436,6 +442,7 @@ const toolSelection = useToolSelection({
   devices: documentDevices,
   pixelsPerInch,
   deviceGlyphScale,
+  isKindEditable: layersStore.isElementKindEditable,
 })
 
 const wireTool = useWireTool({
@@ -1172,6 +1179,10 @@ function handleClipboardKey(event: KeyboardEvent): boolean {
     return true
   }
   if (key === 'v') {
+    if (layersStore.devicesLocked) {
+      showStatusNotice('Devices are locked')
+      return true
+    }
     editorStore.pasteClipboard()
     return true
   }
@@ -1293,6 +1304,44 @@ watch([soleSelectedWallId, activeTool], ([wallId, tool]) => {
   if (splitArmedWallId.value === null) return
   if (tool !== 'select' || wallId !== splitArmedWallId.value) splitPick.disarm()
 })
+
+// Locking a layer (E7) pulls the armed tool back to Select when that tool
+// writes to it, and the same net catches every other way of arming one.
+watch(
+  [activeTool, () => layersStore.isToolLocked(activeTool.value)],
+  ([tool, locked]) => {
+    if (!locked) return
+    const name = TOOLS.find((candidate) => candidate.id === tool)?.name ?? 'This tool'
+    activeTool.value = 'select'
+    showStatusNotice(`${name} is unavailable — its layer is locked`)
+  },
+  { flush: 'sync' },
+)
+
+// A hidden or locked layer's elements are not selectable (spec E7): whatever
+// the layers flags make inert drops out of the selection the moment they flip.
+watch(
+  [
+    () => editorStore.selection,
+    () => layersStore.structureVisible,
+    () => layersStore.devicesVisible,
+    () => layersStore.annotationsVisible,
+    () => layersStore.guidesVisible,
+    () => layersStore.structureLocked,
+    () => layersStore.devicesLocked,
+    () => layersStore.annotationsLocked,
+    () => layersStore.guidesLocked,
+  ],
+  () => {
+    const kept = [...editorStore.selection.values()].filter((entry) =>
+      layersStore.isElementKindEditable(entry.kind),
+    )
+    if (kept.length !== editorStore.selection.size) editorStore.select(kept, 'replace')
+    // An armed control link would otherwise still write to the device layer.
+    if (!layersStore.isElementKindEditable('device')) armedControlLinkSwitchId.value = null
+  },
+  { flush: 'sync' },
+)
 
 watch(activeTool, (tool, previous) => {
   if (tool === 'wall' && previous !== 'wall') wallTool.arm()
@@ -1560,6 +1609,7 @@ onBeforeUnmount(() => {
         class="absolute top-6 left-6 z-10"
         :tools="railTools"
         :active-tool="activeTool"
+        :locked-tools="lockedToolIds"
         @select="activeTool = $event"
       />
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, Eye, EyeOff } from 'lucide-vue-next'
+import { Download, Eye, EyeOff, Lock, LockOpen } from 'lucide-vue-next'
 import { computed } from 'vue'
 
 import PlanSettingsPanel from '@/components/editor/PlanSettingsPanel.vue'
@@ -11,12 +11,18 @@ import type { Underlay } from '@/types/plan'
 const LAYER_ROWS: readonly {
   key: 'structureVisible' | 'devicesVisible' | 'annotationsVisible' | 'guidesVisible'
   label: string
+  lockKey: 'structureLocked' | 'devicesLocked' | 'annotationsLocked' | 'guidesLocked'
   noun: string
 }[] = [
-  { key: 'structureVisible', label: 'Structure', noun: 'structure' },
-  { key: 'devicesVisible', label: 'Devices', noun: 'devices' },
-  { key: 'annotationsVisible', label: 'Annotations', noun: 'annotations' },
-  { key: 'guidesVisible', label: 'Guides', noun: 'guides' },
+  { key: 'structureVisible', lockKey: 'structureLocked', label: 'Structure', noun: 'structure' },
+  { key: 'devicesVisible', lockKey: 'devicesLocked', label: 'Devices', noun: 'devices' },
+  {
+    key: 'annotationsVisible',
+    lockKey: 'annotationsLocked',
+    label: 'Annotations',
+    noun: 'annotations',
+  },
+  { key: 'guidesVisible', lockKey: 'guidesLocked', label: 'Guides', noun: 'guides' },
 ]
 
 defineProps<{
@@ -92,10 +98,26 @@ function toggleUnderlay(): void {
         >
           <component :is="layersStore[row.key] ? Eye : EyeOff" :size="14" aria-hidden="true" />
         </button>
+        <button
+          type="button"
+          :aria-pressed="layersStore[row.lockKey]"
+          :aria-label="`${layersStore[row.lockKey] ? 'Unlock' : 'Lock'} ${row.noun}`"
+          class="hover:bg-canvas rounded p-1 transition-colors"
+          :class="layersStore[row.lockKey] ? 'text-accent' : 'text-ink-muted'"
+          @click="layersStore[row.lockKey] = !layersStore[row.lockKey]"
+        >
+          <component
+            :is="layersStore[row.lockKey] ? Lock : LockOpen"
+            :size="14"
+            aria-hidden="true"
+          />
+        </button>
       </div>
 
       <p class="text-ink-muted leading-relaxed">
-        Per-circuit wire and device visibility lives on each circuit's row, in Electrical mode.
+        Hidden or locked layers can't be selected or edited. Locking one also disables its placement
+        tools but keeps it visible and snappable. Locking Devices covers wires. Per-circuit wire and
+        device visibility lives on each circuit's row, in Electrical mode.
       </p>
     </section>
 

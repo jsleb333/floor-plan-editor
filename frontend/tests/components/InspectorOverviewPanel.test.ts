@@ -50,6 +50,26 @@ describe('InspectorOverviewPanel', () => {
     expect(wrapper.get('[aria-label="Show devices"]').attributes('aria-pressed')).toBe('false')
   })
 
+  it('locks and unlocks each whole-plan layer in the layers store (spec E7)', async () => {
+    const wrapper = mountPanel()
+    const layers = useLayersStore()
+
+    await wrapper.get('[aria-label="Lock structure"]').trigger('click')
+    await wrapper.get('[aria-label="Lock devices"]').trigger('click')
+    await wrapper.get('[aria-label="Lock annotations"]').trigger('click')
+    await wrapper.get('[aria-label="Lock guides"]').trigger('click')
+
+    expect(layers.structureLocked).toBe(true)
+    expect(layers.devicesLocked).toBe(true)
+    expect(layers.annotationsLocked).toBe(true)
+    expect(layers.guidesLocked).toBe(true)
+    const unlock = wrapper.get('[aria-label="Unlock structure"]')
+    expect(unlock.attributes('aria-pressed')).toBe('true')
+
+    await unlock.trigger('click')
+    expect(layers.structureLocked).toBe(false)
+  })
+
   it('offers no underlay row until the plan has one, then drives the document flag', async () => {
     expect(mountPanel().find('[aria-label="Hide underlay"]').exists()).toBe(false)
 

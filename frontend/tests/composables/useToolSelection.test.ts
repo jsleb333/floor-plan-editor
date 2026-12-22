@@ -45,6 +45,7 @@ describe('useToolSelection', () => {
     dimensions?: Dimension[]
     devices?: Device[]
     selection?: ElementRef[]
+    isKindEditable?: (kind: string) => boolean
   }
 
   function setup(options: SetupOptions = {}) {
@@ -59,6 +60,7 @@ describe('useToolSelection', () => {
       dimensions: ref<readonly Dimension[]>(options.dimensions ?? []),
       devices: ref<readonly Device[]>(options.devices ?? []),
       pixelsPerInch: ref(2),
+      isKindEditable: options.isKindEditable,
     })
     return { store, toolSelection, walls }
   }
@@ -91,6 +93,17 @@ describe('useToolSelection', () => {
 
     expect(toolSelection.trySelectForEdit('door', { x: 60, y: 0 })).toBe(true)
     expect(selectedRefs(store)).toEqual([{ kind: 'opening', id: door.id }])
+  })
+
+  it('does not edit-in-tool an element whose layer is hidden or locked (spec E7)', () => {
+    const door = makeOpening()
+    const { store, toolSelection } = setup({
+      openings: [door],
+      isKindEditable: (kind) => kind !== 'opening',
+    })
+
+    expect(toolSelection.trySelectForEdit('door', { x: 60, y: 0 })).toBe(false)
+    expect(store.selection.size).toBe(0)
   })
 
   it('only treats openings of the tool kind as its own (door vs window)', () => {

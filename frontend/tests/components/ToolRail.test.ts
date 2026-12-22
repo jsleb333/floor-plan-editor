@@ -56,4 +56,21 @@ describe('ToolRail', () => {
 
     expect(wrapper.emitted('select')).toEqual([['wall']])
   })
+
+  it('disables the tools whose layer is locked, with a tooltip saying why (spec E7)', async () => {
+    const wrapper = mount(ToolRail, {
+      props: {
+        tools: STRUCTURE_TOOLS,
+        activeTool: 'select',
+        lockedTools: new Set<ToolId>(['wall']),
+      },
+    })
+
+    const wall = wrapper.get('[aria-label="Wall (W)"]')
+    expect(wall.attributes('disabled')).toBeDefined()
+    expect(wall.attributes('title')).toContain('locked')
+    await wall.trigger('click')
+    expect(wrapper.emitted('select')).toBeUndefined()
+    expect(wrapper.get('[aria-label="Select (V)"]').attributes('disabled')).toBeUndefined()
+  })
 })

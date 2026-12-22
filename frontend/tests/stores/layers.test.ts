@@ -67,4 +67,70 @@ describe('useLayersStore', () => {
 
     expect(store.hiddenWireCircuitIds).not.toBe(before)
   })
+
+  it('defaults every layer to unlocked', () => {
+    const store = useLayersStore()
+
+    expect(store.structureLocked).toBe(false)
+    expect(store.devicesLocked).toBe(false)
+    expect(store.annotationsLocked).toBe(false)
+    expect(store.guidesLocked).toBe(false)
+  })
+
+  it('treats a hidden or a locked layer as not editable, per element kind (spec E7)', () => {
+    const store = useLayersStore()
+    expect(store.isElementKindEditable('wall')).toBe(true)
+
+    store.structureLocked = true
+    expect(store.isLayerLocked('structure')).toBe(true)
+    for (const kind of ['wall', 'opening', 'stairs']) {
+      expect(store.isElementKindEditable(kind)).toBe(false)
+    }
+    expect(store.isElementKindEditable('device')).toBe(true)
+
+    store.devicesVisible = false
+    expect(store.isElementKindEditable('device')).toBe(false)
+    expect(store.isElementKindEditable('wire')).toBe(false)
+    expect(store.isLayerLocked('devices')).toBe(false)
+
+    store.annotationsLocked = true
+    store.guidesLocked = true
+    expect(store.isElementKindEditable('label')).toBe(false)
+    expect(store.isElementKindEditable('dimension')).toBe(false)
+    expect(store.isElementKindEditable('guide')).toBe(false)
+  })
+
+  it('never gates the underlay, which keeps its own document flags', () => {
+    const store = useLayersStore()
+    store.structureLocked = true
+    store.structureVisible = false
+
+    expect(store.isElementKindEditable('underlay')).toBe(true)
+  })
+
+  it('refuses a placement tool only when the layer it writes to is locked', () => {
+    const store = useLayersStore()
+    store.structureLocked = true
+    store.devicesLocked = true
+
+    for (const tool of ['wall', 'door', 'window', 'stairs', 'device', 'wire']) {
+      expect(store.isToolLocked(tool)).toBe(true)
+    }
+    for (const tool of ['label', 'dimension', 'measure', 'select', 'calibrate']) {
+      expect(store.isToolLocked(tool)).toBe(false)
+    }
+
+    store.annotationsLocked = true
+    store.guidesLocked = true
+    expect(store.isToolLocked('label')).toBe(true)
+    expect(store.isToolLocked('dimension')).toBe(true)
+    expect(store.isToolLocked('measure')).toBe(true)
+  })
+
+  it('refuses nothing under a merely hidden layer', () => {
+    const store = useLayersStore()
+    store.structureVisible = false
+
+    expect(store.isToolLocked('wall')).toBe(false)
+  })
 })
