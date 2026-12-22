@@ -53,6 +53,7 @@ const groups = computed<ShortcutGroup[]>(() => [
       { keys: ['Ctrl', 'C'], label: 'Copy device' },
       { keys: ['Ctrl', 'V'], label: 'Paste device' },
       { keys: ['Ctrl', 'D'], label: 'Duplicate device' },
+      { keys: ['Ctrl', 'Drag'], label: 'Drag a copy of a device' },
     ],
   },
   {

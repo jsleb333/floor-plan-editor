@@ -72,6 +72,16 @@ describe('ShortcutOverlay', () => {
     wrapper.unmount()
   })
 
+  it('lists Ctrl-drag beside the other ways to copy a device (spec D3)', () => {
+    const wrapper = mount(ShortcutOverlay)
+
+    expect(groupRows('Editing')).toMatchObject({
+      'Duplicate device': 'Ctrl+D',
+      'Drag a copy of a device': 'Ctrl+Drag',
+    })
+    wrapper.unmount()
+  })
+
   it('emits close when Escape is pressed', async () => {
     const wrapper = mount(ShortcutOverlay)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
