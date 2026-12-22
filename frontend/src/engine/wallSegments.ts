@@ -1,5 +1,5 @@
 import type { Wall } from '@/types/plan'
-import { segmentCountOf, setSegmentLength } from '@/utils/geometry'
+import { refoldVertices, segmentCountOf, setSegmentLength, unfoldRing } from '@/utils/geometry'
 import { formatFeetInches, parseFeetInches } from '@/utils/units'
 
 /** Why a segment edit left the wall as it was, worded for the user (specs S3b/S3c). */
@@ -26,6 +26,8 @@ export function lockedSegmentRefusal(segmentIndex: number): SegmentEditRefusal {
 /**
  * Sets one segment of a wall to a typed length (spec S3b), or says why not.
  *
+ * A wall ending where it starts is edited as the closed ring it draws as.
+ *
  * @param wall The wall to edit; never mutated.
  * @param segmentIndex Segment i joins vertices i and i+1, wrapping when closed.
  * @param text The length as typed, e.g. `12'6` or `9'0 1/8`.
@@ -49,16 +51,18 @@ export function editSegmentLength(
     })
   }
   if (wall.locked_segments.includes(segmentIndex)) return refuse(lockedSegmentRefusal(segmentIndex))
+  const ring = unfoldRing(wall)
   const result = setSegmentLength(
-    { vertices: wall.vertices, closed: wall.closed, lockedSegments: wall.locked_segments },
+    { vertices: ring.vertices, closed: ring.closed, lockedSegments: ring.locked_segments },
     segmentIndex,
     targetIn,
   )
   if (result.status === 'ok') {
-    const unchanged = result.vertices.every(
+    const vertices = refoldVertices(wall, result.vertices)
+    const unchanged = vertices.every(
       (vertex, index) => vertex.x === wall.vertices[index].x && vertex.y === wall.vertices[index].y,
     )
-    return { ok: true, wall: unchanged ? wall : { ...wall, vertices: result.vertices } }
+    return { ok: true, wall: unchanged ? wall : { ...wall, vertices } }
   }
   const blockingSegments = result.blockingSegments
   if (result.status === 'misclosure') {

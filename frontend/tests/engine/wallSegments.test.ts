@@ -90,6 +90,48 @@ describe('editSegmentLength (specs S3b/S3c)', () => {
   })
 })
 
+describe('editSegmentLength on a closed wall opened by a split (spec S3)', () => {
+  /** The same ring twice: closed, and as splitting it at its first vertex leaves it. */
+  const closed = (locks: number[] = []): Wall =>
+    makeWall({ vertices: U_VERTICES, closed: true, locked_segments: locks })
+  const opened = (locks: number[] = []): Wall =>
+    makeWall({ vertices: [...U_VERTICES, U_VERTICES[0]], locked_segments: locks })
+
+  it.each([
+    [0, []],
+    [1, []],
+    [2, []],
+    [3, []],
+    [0, [1]],
+    [0, [3]],
+    [3, [0]],
+    [3, [2]],
+  ])('moves what the closed wall would, setting segment %i with locks %j', (segment, locks) => {
+    const expected = edit(closed(locks), segment, "8'4")
+    const result = edit(opened(locks), segment, "8'4")
+
+    if (!expected.ok || !result.ok) throw new Error('expected both edits to apply')
+    const { vertices } = result.wall
+    expect(vertices).toEqual([...expected.wall.vertices, expected.wall.vertices[0]])
+    expect(result.wall.closed).toBe(false)
+  })
+
+  it.each([0, 3])('reports the misclosure when only segment %i is free', (segment) => {
+    const locks = [0, 1, 2, 3].filter((index) => index !== segment)
+
+    const refusal = refusalOf(edit(opened(locks), segment, "8'4"))
+
+    expect(refusal.severity).toBe('info')
+    expect(refusal).toEqual(refusalOf(edit(closed(locks), segment, "8'4")))
+  })
+
+  it('returns the very same wall when the segment already has that length', () => {
+    const wall = opened()
+    const result = edit(wall, 0, "10'")
+    expect(result.ok && result.wall).toBe(wall)
+  })
+})
+
 describe('segment locks (spec S3b)', () => {
   it('locks and unlocks one segment, keeping the list sorted', () => {
     const wall = makeWall({ vertices: U_VERTICES, locked_segments: [2] })

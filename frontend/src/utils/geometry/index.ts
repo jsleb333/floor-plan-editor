@@ -54,6 +54,8 @@ export {
 } from './anchorAlignment'
 export {
   isFoldedRing,
+  refoldVertices,
+  unfoldRing,
   offsetPolyline,
   wallFaceOffsets,
   wallFacePolylines,

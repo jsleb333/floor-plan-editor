@@ -456,6 +456,66 @@ describe('useSelectTool', () => {
       expect(tool.preview.value.lockFlash).not.toBeNull()
     })
 
+    it.each([
+      ['first', { x: 60, y: 80 }, { x: 60, y: 100 }],
+      ['last', { x: 120, y: 40 }, { x: 150, y: 40 }],
+      ['second', { x: 0, y: 40 }, { x: -20, y: 40 }],
+    ])('keeps the ring closed when its %s segment is dragged', async (_name, from, to) => {
+      const { store, tool } = await setup([
+        openedRoom(),
+        makeWall({
+          id: 'closed',
+          closed: true,
+          vertices: openedRoom()
+            .vertices.slice(0, 4)
+            .map(({ x, y }) => ({ x: x + 500, y })),
+        }),
+      ])
+      store.select([{ kind: 'wall', id: 'closed' }])
+      drag(tool, { x: from.x + 500, y: from.y }, { x: to.x + 500, y: to.y })
+      const expected = (store.document?.walls[1].vertices ?? []).map(({ x, y }) => ({
+        x: x - 500,
+        y,
+      }))
+      expect(expected).not.toEqual(openedRoom().vertices.slice(0, 4))
+      store.undo()
+
+      store.select([{ kind: 'wall', id: 'room' }])
+      drag(tool, from, to)
+
+      expect(store.document?.walls[0].vertices).toEqual([...expected, expected[0]])
+      store.undo()
+      expect(store.document?.walls[0].vertices).toEqual(openedRoom().vertices)
+    })
+
+    it.each([
+      ['first', { x: 60, y: 80 }, 3],
+      ['last', { x: 120, y: 40 }, 0],
+    ])(
+      'refuses to drag the %s segment while the one across the corner is locked',
+      async (...row) => {
+        const [, from, lock] = row
+        const { store, tool } = await setup([openedRoom({ locked_segments: [lock] })])
+        store.select([{ kind: 'wall', id: 'room' }])
+
+        drag(tool, from, { x: from.x + 20, y: from.y + 20 })
+
+        expect(store.document?.walls[0].vertices).toEqual(openedRoom().vertices)
+        expect(tool.preview.value.lockFlash?.segments).toEqual([lock])
+      },
+    )
+
+    it('keeps the ring closed when the length of its first segment is typed', async () => {
+      const { store, tool } = await setup([openedRoom()])
+      click(tool, 60, 80)
+      for (const key of ['1', '0', '0', 'Enter']) tool.handleKey(key)
+
+      const { vertices } = store.document?.walls[0] ?? openedRoom()
+      expect(Math.abs(vertices[1].x - vertices[0].x)).toBeCloseTo(100)
+      expect(vertices[4]).toEqual(vertices[0])
+      expect(vertices[3].y).toBeCloseTo(vertices[2].y)
+    })
+
     it('places both ends at an offset typed along a wall the corner stands on', async () => {
       const { store, tool } = await setup([
         openedRoom(),

@@ -310,7 +310,9 @@ follow their devices; only interior control points are absolute.
   does not move while the segment on either side of it is locked.
   **Segment drag** translates a wall segment parallel to itself, stretching
   the two adjacent segments while keeping their directions — the primary way
-  to resize a room without breaking its right angles.
+  to resize a room without breaking its right angles. A wall that ends where it
+  starts counts as closed here too, and when a segment length is set (S3b, S3c):
+  its first and last segments are neighbours, locks included, and it stays closed.
 - **S3a Wall-to-wall snapping** — Starting or ending a wall near an existing
   wall snaps to what is nearest on it: a **surface**, a **visible corner**, a
   wall **end**, or its reference line. Landing on a surface stores the endpoint

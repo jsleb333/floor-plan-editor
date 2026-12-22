@@ -162,6 +162,23 @@ export function isFoldedRing(wall: { vertices: readonly Point[]; closed: boolean
   )
 }
 
+/**
+ * The closed wall a folded ring draws as: same segments under the same indices,
+ * with its repeated last vertex gone, so an edit of its first or last segment
+ * sees the one across the meeting point. Any other wall is returned as is.
+ */
+export function unfoldRing<T extends { vertices: readonly Point[]; closed: boolean }>(wall: T): T {
+  return isFoldedRing(wall) ? { ...wall, vertices: wall.vertices.slice(0, -1), closed: true } : wall
+}
+
+/** Vertices edited on `unfoldRing(wall)`, as `wall` itself stores them: a folded ring ends where it starts. */
+export function refoldVertices(
+  wall: { vertices: readonly Point[]; closed: boolean },
+  vertices: Point[],
+): Point[] {
+  return isFoldedRing(wall) ? [...vertices, { ...vertices[0] }] : vertices
+}
+
 /** Signed offsets `[leftFace, rightFace]` from the reference line (positive = left of travel). */
 export function wallFaceOffsets(reference: WallReference, thickness: number): [number, number] {
   switch (reference) {

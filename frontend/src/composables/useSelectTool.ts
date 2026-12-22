@@ -43,6 +43,8 @@ import {
   hostOffsetGaps,
   hostOffsetT,
   isFoldedRing,
+  refoldVertices,
+  unfoldRing,
   labelBounds,
   lineIntersection,
   nextDimensionAnchor,
@@ -477,13 +479,13 @@ function segmentsAtVertex(wall: Wall, vertexIndex: number): number[] {
   return [...new Set(result)]
 }
 
-/** Segment indices adjacent to segment k (the ones a segment drag stretches). */
+/** Segment indices adjacent to segment k (the ones a segment drag stretches), across a ring's wrap. */
 function segmentsAdjacentTo(wall: Wall, segmentIndex: number): number[] {
-  const n = wall.vertices.length
-  const segmentCount = wall.closed ? n : n - 1
+  const { closed, vertices } = unfoldRing(wall)
+  const segmentCount = segmentCountOf(vertices.length, closed)
   const result: number[] = []
   for (const candidate of [segmentIndex - 1, segmentIndex + 1]) {
-    const wrapped = wall.closed ? (candidate + segmentCount) % segmentCount : candidate
+    const wrapped = closed ? (candidate + segmentCount) % segmentCount : candidate
     if (wrapped >= 0 && wrapped < segmentCount && wrapped !== segmentIndex) result.push(wrapped)
   }
   return [...new Set(result)]
@@ -1491,21 +1493,26 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     current: Extract<PointerState, { mode: 'segmentDrag' }>,
     offset: number,
   ): void {
-    const original = current.original
-    const n = original.vertices.length
+    const { original } = current
+    const ring = unfoldRing(original)
+    const n = ring.vertices.length
     const aIndex = current.segmentIndex
     const bIndex = (current.segmentIndex + 1) % n
-    const a = original.vertices[aIndex]
-    const b = original.vertices[bIndex]
+    const a = ring.vertices[aIndex]
+    const b = ring.vertices[bIndex]
     const u = normalize(sub(b, a))
     const move = scale(perpendicular(u), offset)
 
-    const vertices = original.vertices.map((v) => ({ ...v }))
-    vertices[aIndex] = solveStretchedJoint(original, aIndex, bIndex, move, u, 'before')
-    vertices[bIndex] = solveStretchedJoint(original, aIndex, bIndex, move, u, 'after')
+    const vertices = ring.vertices.map((v) => ({ ...v }))
+    vertices[aIndex] = solveStretchedJoint(ring, aIndex, bIndex, move, u, 'before')
+    vertices[bIndex] = solveStretchedJoint(ring, aIndex, bIndex, move, u, 'after')
 
     state.value = { ...current, offsetIn: offset }
-    store.mutate({ type: 'updateWall', wallId: original.id, wall: { ...original, vertices } })
+    store.mutate({
+      type: 'updateWall',
+      wallId: original.id,
+      wall: { ...original, vertices: refoldVertices(original, vertices) },
+    })
   }
 
   /**

@@ -506,7 +506,8 @@ inserted there; `t` at either end is that end's vertex).
   it draws exactly as before; what changes is that a second split turns it into
   two walls with a corner at each meeting point. No joint relates a wall's own
   two ends (§9), so the select tool keeps them together itself: they share one
-  vertex handle, which moves both (spec S3). Two walls from one click would
+  vertex handle, which moves both, and segment drags and typed lengths edit it as
+  the closed ring it draws as (spec S3, `unfoldRing`). Two walls from one click would
   need a second cut point the user never gave.
 - Openings and devices move to the piece and segment that contain their drawn
   position, with `t` re-measured from the new segment start. A clamped one keeps
