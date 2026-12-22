@@ -14,7 +14,7 @@ describe('useStairsTool', () => {
     window.localStorage.clear()
   })
 
-  function setup(settings?: { grid?: boolean; angle?: boolean }) {
+  function setup(settings?: { grid?: boolean; angle?: boolean; gridSizeIn?: number }) {
     const snapping = useSnapping({
       walls: ref([]),
       pixelsPerInch: ref(2),
@@ -22,6 +22,7 @@ describe('useStairsTool', () => {
         grid: ref(settings?.grid ?? false),
         angle: ref(settings?.angle ?? true),
         walls: ref(false),
+        gridSizeIn: ref(settings?.gridSizeIn ?? 3),
       },
     })
     const commit = vi.fn<(stairs: Stairs) => void>()
@@ -53,6 +54,15 @@ describe('useStairsTool', () => {
     })
     expect(commit.mock.calls[0][0].id).not.toBe('stairs-preview')
     expect(tool.isDrawing.value).toBe(false)
+  })
+
+  it('rounds the dragged length to the chosen grid size', () => {
+    const { tool } = setup({ grid: true, gridSizeIn: 12 })
+
+    tool.onPress({ x: 0, y: 0 })
+    tool.setCursor({ x: 100, y: 0 })
+
+    expect(tool.preview.value?.length_in).toBe(96)
   })
 
   it('shows the run length live while dragging, and nothing while hovering', () => {

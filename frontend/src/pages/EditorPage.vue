@@ -74,6 +74,7 @@ import { useDeviceMruStore } from '@/stores/deviceMru'
 import { useEditorStore } from '@/stores/editor'
 import type { OutsideChangeChoice } from '@/stores/editor'
 import { useLayersStore } from '@/stores/layers'
+import { usePreferencesStore } from '@/stores/preferences'
 import type {
   Circuit,
   ControlLink,
@@ -332,7 +333,8 @@ const circuitMembership = computed<ReadonlyMap<string, readonly Circuit[]>>(() =
   circuitsByDevice(validation.value, documentCircuits.value),
 )
 
-const snapSettings = useSnapSettings()
+const { gridSizeIn } = storeToRefs(usePreferencesStore())
+const snapSettings = { ...useSnapSettings(), gridSizeIn }
 const { grid: snapGrid, angle: snapAngle, walls: snapWalls } = snapSettings
 const scrollMode = useScrollMode()
 const deviceDisplaySize = useDeviceDisplaySize()
@@ -1477,6 +1479,7 @@ onBeforeUnmount(() => {
           ref="canvas"
           :initial-viewport="initialViewport"
           :scroll-mode="scrollMode"
+          :grid-size-in="gridSizeIn"
           @viewport-change="handleViewportChange"
           @cursor-move="handleCursorMove"
           @canvas-press="handleCanvasPress"

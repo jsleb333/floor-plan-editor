@@ -1,6 +1,6 @@
 import { ref, watch } from 'vue'
 
-import type { SnapSettings } from './useSnapping'
+import type { SnapToggles } from './useSnapping'
 
 const STORAGE_KEY = 'floor-plan:snap-settings'
 
@@ -31,7 +31,7 @@ function readStored(): StoredSnapSettings | null {
  * Snap toggles (grid / angle / walls) persisted in localStorage, so the
  * user's preferences survive reloads (spec §5.9 tier 1). All default to on.
  */
-export function useSnapSettings(): SnapSettings {
+export function useSnapSettings(): SnapToggles {
   const stored = readStored()
   const grid = ref(stored?.grid ?? true)
   const angle = ref(stored?.angle ?? true)

@@ -6,11 +6,14 @@ import type { FitInsets, Rect } from '@/composables/useViewport'
 import { useViewportGestures } from '@/composables/useViewportGestures'
 import type { ScrollMode } from '@/composables/useViewportGestures'
 import type { Point, Viewport } from '@/types/plan'
+import { MAJOR_GRID_IN } from '@/utils/grid'
 
 const props = defineProps<{
   initialViewport: Viewport
   /** How an unmodified scroll gesture is interpreted (spec E5). */
   scrollMode: ScrollMode
+  /** Pitch of the grid lines in inches (spec §3), the same one grid snapping uses. */
+  gridSizeIn: number
 }>()
 
 const emit = defineEmits<{
@@ -23,8 +26,6 @@ const emit = defineEmits<{
   'canvas-double-click': []
 }>()
 
-const MINOR_GRID_IN = 3
-const MAJOR_GRID_IN = 12
 /** Extents zoom-to-fit falls back to on an empty plan: a 30' x 30' region. */
 const DEFAULT_EXTENTS: Rect = { x: 0, y: 0, width: 360, height: 360 }
 const FIT_PADDING_PX = 48
@@ -52,7 +53,10 @@ function gridOpacity(spacingIn: number): number {
   return Math.min(1, Math.max(0, (spacingPx - GRID_FADE_START_PX) / GRID_FADE_RANGE_PX))
 }
 
-const minorGridOpacity = computed(() => gridOpacity(MINOR_GRID_IN))
+/** A grid as coarse as the foot lines is already drawn by them. */
+const minorGridOpacity = computed(() =>
+  props.gridSizeIn < MAJOR_GRID_IN ? gridOpacity(props.gridSizeIn) : 0,
+)
 const majorGridOpacity = computed(() => gridOpacity(MAJOR_GRID_IN))
 
 const gridRect = computed<Rect>(() => ({
@@ -272,12 +276,12 @@ onBeforeUnmount(() => {
       <defs>
         <pattern
           id="grid-minor"
-          :width="MINOR_GRID_IN"
-          :height="MINOR_GRID_IN"
+          :width="gridSizeIn"
+          :height="gridSizeIn"
           patternUnits="userSpaceOnUse"
         >
           <path
-            :d="`M ${MINOR_GRID_IN} 0 H 0 V ${MINOR_GRID_IN}`"
+            :d="`M ${gridSizeIn} 0 H 0 V ${gridSizeIn}`"
             fill="none"
             class="stroke-grid-minor"
             :stroke-width="hairline"

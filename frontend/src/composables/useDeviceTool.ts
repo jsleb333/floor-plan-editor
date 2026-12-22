@@ -9,9 +9,10 @@ import {
   wallSegmentSpan,
   type DeviceGaps,
 } from '@/utils/geometry'
+import { roundPointToGrid } from '@/utils/grid'
 import { formatFeetInches, parseFeetInches } from '@/utils/units'
 
-import { GRID_STEP_IN } from './useSnapping'
+import { gridSizeOf } from './useSnapping'
 import type { SnapSettings } from './useSnapping'
 import { isBufferKey } from './useWallTool'
 
@@ -149,10 +150,7 @@ export function useDeviceTool(options: UseDeviceToolOptions): UseDeviceToolRetur
     }
     let point = { ...world }
     if (snapSettings.grid.value) {
-      point = {
-        x: Math.round(point.x / GRID_STEP_IN) * GRID_STEP_IN,
-        y: Math.round(point.y / GRID_STEP_IN) * GRID_STEP_IN,
-      }
+      point = roundPointToGrid(point, gridSizeOf(snapSettings))
     }
     return { ...base, attachment: null, position: point }
   }

@@ -66,6 +66,7 @@ import type {
   HostOffsetGaps,
   ResolvedNetwork,
 } from '@/utils/geometry'
+import { roundPointToGrid, roundToGrid } from '@/utils/grid'
 import {
   deviceAtPoint,
   dimensionAtPoint,
@@ -84,7 +85,7 @@ import {
 import { formatFeetInches, parseFeetInches } from '@/utils/units'
 
 import { dimensionEndFor } from './useDimensionTool'
-import { GRID_STEP_IN, useSnapping } from './useSnapping'
+import { gridSizeOf, useSnapping } from './useSnapping'
 import type { SnapSettings } from './useSnapping'
 import { DIMENSION_ANCHOR_KEY, isBufferKey } from './useWallTool'
 
@@ -994,7 +995,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
       const b = original.vertices[(current.segmentIndex + 1) % n]
       const p = perpendicular(normalize(sub(b, a)))
       let offset = dot(sub(world, current.startWorld), p)
-      if (snapSettings.grid.value) offset = Math.round(offset / GRID_STEP_IN) * GRID_STEP_IN
+      if (snapSettings.grid.value) offset = roundToGrid(offset, gridSizeOf(snapSettings))
       applySegmentOffset(current, offset)
     } else if (current.mode === 'openingSlide') {
       applyOpeningSlide(current, world)
@@ -1009,7 +1010,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     } else if (current.mode === 'dimensionOffset') {
       const original = current.original
       let offset = dimensionOffsetFor(original, world)
-      if (snapSettings.grid.value) offset = Math.round(offset / GRID_STEP_IN) * GRID_STEP_IN
+      if (snapSettings.grid.value) offset = roundToGrid(offset, gridSizeOf(snapSettings))
       store.mutate({
         type: 'updateDimension',
         dimensionId: original.id,
@@ -1020,10 +1021,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     } else if (current.mode === 'bodyDrag') {
       let delta = sub(world, current.startWorld)
       if (snapSettings.grid.value) {
-        delta = {
-          x: Math.round(delta.x / GRID_STEP_IN) * GRID_STEP_IN,
-          y: Math.round(delta.y / GRID_STEP_IN) * GRID_STEP_IN,
-        }
+        delta = roundPointToGrid(delta, gridSizeOf(snapSettings))
       }
       for (const [id, original] of current.originals.walls) {
         store.mutate({ type: 'updateWall', wallId: id, wall: translateWall(original, delta) })
@@ -1155,10 +1153,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     if (!original.position) return
     let delta = sub(world, current.startWorld)
     if (snapSettings.grid.value) {
-      delta = {
-        x: Math.round(delta.x / GRID_STEP_IN) * GRID_STEP_IN,
-        y: Math.round(delta.y / GRID_STEP_IN) * GRID_STEP_IN,
-      }
+      delta = roundPointToGrid(delta, gridSizeOf(snapSettings))
     }
     store.mutate({
       type: 'updateDevice',
@@ -1169,10 +1164,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
 
   function snapToGrid(point: Point): Point {
     if (!snapSettings.grid.value) return point
-    return {
-      x: Math.round(point.x / GRID_STEP_IN) * GRID_STEP_IN,
-      y: Math.round(point.y / GRID_STEP_IN) * GRID_STEP_IN,
-    }
+    return roundPointToGrid(point, gridSizeOf(snapSettings))
   }
 
   /** Drags one control point of the selected wire freely (spec W2), grid-snapped if enabled. */
@@ -1196,10 +1188,7 @@ export function useSelectTool(options: UseSelectToolOptions): UseSelectToolRetur
     const original = current.original
     let delta = sub(world, current.startWorld)
     if (snapSettings.grid.value) {
-      delta = {
-        x: Math.round(delta.x / GRID_STEP_IN) * GRID_STEP_IN,
-        y: Math.round(delta.y / GRID_STEP_IN) * GRID_STEP_IN,
-      }
+      delta = roundPointToGrid(delta, gridSizeOf(snapSettings))
     }
     const controlPoints = original.control_points.map((point_) => add(point_, delta))
     store.mutate({

@@ -7,7 +7,7 @@ import type { UseSelectToolReturn } from '@/composables/useSelectTool'
 import type { SnapSettings } from '@/composables/useSnapping'
 import { getPlan, savePlanDocument } from '@/persistence/plans'
 import { UNDERLAY_ELEMENT_ID, useEditorStore } from '@/stores/editor'
-import type { Guide, PlanDocument, Wall } from '@/types/plan'
+import type { Guide, PlanDocument, Point, Wall } from '@/types/plan'
 import type { ImageSize } from '@/utils/imageSize'
 import { underlayToWorld } from '@/utils/underlay'
 import {
@@ -92,6 +92,58 @@ describe('useSelectTool', () => {
 
     click(tool, 500, 500)
     expect(store.selectedWallIds.size).toBe(0)
+  })
+
+  describe('drags on a custom grid size', () => {
+    const DRAG = { from: { x: 0, y: 200 }, to: { x: 17, y: 208 } }
+
+    function drag(tool: UseSelectToolReturn, from: Point, to: Point): void {
+      tool.onPointerDown(from, NO_MODIFIERS)
+      tool.onPointerMove(to)
+      tool.onPointerUp(to)
+    }
+
+    beforeEach(() => {
+      snapSettings = { ...snapSettings, grid: ref(true), gridSizeIn: ref(12) }
+    })
+
+    it('moves a label by whole grid steps', async () => {
+      const { store, tool } = await setupDocument({
+        labels: [makeLabel({ id: 'l', position: { ...DRAG.from } })],
+      })
+
+      click(tool, DRAG.from.x, DRAG.from.y)
+      drag(tool, DRAG.from, DRAG.to)
+
+      expect(store.document?.labels[0].position).toEqual({ x: 12, y: 212 })
+    })
+
+    it('moves a free device by whole grid steps', async () => {
+      const { store, tool } = await setupDocument({
+        devices: [
+          makeDevice({
+            id: 'd',
+            type: 'ceiling_light',
+            attachment: null,
+            position: { ...DRAG.from },
+          }),
+        ],
+      })
+
+      click(tool, DRAG.from.x, DRAG.from.y)
+      drag(tool, DRAG.from, DRAG.to)
+
+      expect(store.document?.devices[0].position).toEqual({ x: 12, y: 212 })
+    })
+
+    it('offsets a wall segment by whole grid steps', async () => {
+      const { store, tool } = await setup([makeWall({ id: 'a' })])
+
+      click(tool, 60, 0.5)
+      drag(tool, { x: 60, y: 0 }, { x: 60, y: 17 })
+
+      expect(store.document?.walls[0].vertices.map((vertex) => vertex.y)).toEqual([12, 12])
+    })
   })
 
   describe('layers that are hidden or locked', () => {

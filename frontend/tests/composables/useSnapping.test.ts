@@ -11,6 +11,7 @@ import { makeWall } from '../helpers/planFactory'
 
 interface SnappingOverrides {
   grid?: boolean
+  gridSizeIn?: Ref<number>
   angle?: boolean
   walls?: boolean
   pixelsPerInch?: number
@@ -38,6 +39,7 @@ function makeSnapping(
       grid: ref(overrides.grid ?? true),
       angle: ref(overrides.angle ?? true),
       walls: ref(overrides.walls ?? true),
+      gridSizeIn: overrides.gridSizeIn,
     },
   })
 }
@@ -137,6 +139,17 @@ describe('useSnapping resolve', () => {
     const result = snapping.resolve({ x: 50, y: 49 }, null, false)
     expect(result.point).toEqual({ x: 51, y: 48 })
     expect(result.marker).toBeNull()
+  })
+
+  it('snaps free points and segment lengths to the chosen grid size, live', () => {
+    const gridSizeIn = ref(6)
+    const snapping = makeSnapping([], { gridSizeIn })
+    expect(snapping.resolve({ x: 10, y: 20 }, null, false).point).toEqual({ x: 12, y: 18 })
+
+    gridSizeIn.value = 12
+    expect(snapping.resolve({ x: 10, y: 20 }, null, false).point).toEqual({ x: 12, y: 24 })
+    const along = snapping.resolve({ x: 41, y: 1 }, chain([0, 0], [0, 0], 1), false)
+    expect(along.point).toEqual({ x: 36, y: 0 })
   })
 
   it('angle snap constrains the pending segment to a global direction with a guide, grid-rounding the length', () => {

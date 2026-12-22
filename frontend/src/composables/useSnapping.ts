@@ -21,9 +21,8 @@ import {
   sub,
 } from '@/utils/geometry'
 import type { AlignmentAnchor, AlignmentGuide, GuideLine, ResolvedNetwork } from '@/utils/geometry'
+import { DEFAULT_GRID_SIZE_IN, roundPointToGrid, roundToGrid } from '@/utils/grid'
 
-/** Default grid pitch for grid snapping, in inches (spec §3: minor grid 3"). */
-export const GRID_STEP_IN = 3
 /** Snap capture radius on screen; converted to world inches by the current zoom. */
 export const SNAP_THRESHOLD_PX = 10
 /** Anchor capture radius on screen for the S1e alignment guides; scales with zoom like the snap threshold. */
@@ -40,16 +39,27 @@ const NO_ANCHORS: readonly AlignmentAnchor[] = []
 const NO_GUIDE_LINES: readonly GuideLine[] = []
 
 /** Identifier of one snap toggle (status bar buttons). */
-export type SnapToggleId = keyof SnapSettings
+export type SnapToggleId = keyof SnapToggles
 
 /** User-toggleable snap categories (status bar toggles, spec §6.1). */
-export interface SnapSettings {
-  /** Snap free points and segment lengths to the 3" grid. */
+export interface SnapToggles {
+  /** Snap free points and segment lengths to the grid. */
   grid: Ref<boolean>
   /** Constrain pending segments to the eight global 45° directions (spec S1). */
   angle: Ref<boolean>
   /** Snap to existing walls: endpoints, midpoints and projections (spec S3a). */
   walls: Ref<boolean>
+}
+
+/** Everything the snap engine reads from the user: the toggles and the grid's pitch. */
+export interface SnapSettings extends SnapToggles {
+  /** Pitch of the snap grid in inches (spec §5.9 tier 1), the one the canvas draws; 3" when omitted. */
+  gridSizeIn?: Ref<number>
+}
+
+/** The grid pitch in force, for the tools that round lengths and offsets themselves. */
+export function gridSizeOf(settings: SnapSettings): number {
+  return settings.gridSizeIn?.value ?? DEFAULT_GRID_SIZE_IN
 }
 
 /**
@@ -301,7 +311,7 @@ export function useSnapping(options: UseSnappingOptions): UseSnappingReturn {
           }
         }
       }
-      if (gridActive) along = Math.round(along / GRID_STEP_IN) * GRID_STEP_IN
+      if (gridActive) along = roundToGrid(along, gridSizeOf(settings))
       return {
         point: add(chain.last, scale(dir, along)),
         marker: null,
@@ -351,7 +361,7 @@ export function useSnapping(options: UseSnappingOptions): UseSnappingReturn {
 
     if (gridActive) {
       return {
-        point: snapToGrid(cursor),
+        point: roundPointToGrid(cursor, gridSizeOf(settings)),
         marker: null,
         guide: null,
         alignGuide: null,
@@ -697,11 +707,4 @@ function rayCrossing(
     if (d <= threshold && (!best || d < best.distance)) best = { point, distance: d }
   }
   return best
-}
-
-function snapToGrid(point: Point): Point {
-  return {
-    x: Math.round(point.x / GRID_STEP_IN) * GRID_STEP_IN,
-    y: Math.round(point.y / GRID_STEP_IN) * GRID_STEP_IN,
-  }
 }

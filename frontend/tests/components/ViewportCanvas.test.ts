@@ -46,9 +46,13 @@ interface Harness {
 
 let mounted: VueWrapper | null = null
 
-function mountCanvas(): Harness {
+function mountCanvas(gridSizeIn = 3, zoom = INITIAL.zoom): Harness {
   const wrapper = mount(ViewportCanvas, {
-    props: { initialViewport: INITIAL, scrollMode: 'auto' as const },
+    props: {
+      initialViewport: { ...INITIAL, zoom },
+      scrollMode: 'auto' as const,
+      gridSizeIn,
+    },
     attachTo: window.document.body,
   })
   mounted = wrapper
@@ -199,5 +203,31 @@ describe('ViewportCanvas fitTo', () => {
     await nextTick()
 
     expect(lastCenter(wrapper)).toEqual({ x: 180, y: 180 })
+  })
+})
+
+describe('ViewportCanvas grid', () => {
+  function drawnPitches(wrapper: VueWrapper): string[] {
+    return ['grid-minor', 'grid-major']
+      .filter((id) => wrapper.find(`rect[fill="url(#${id})"]`).exists())
+      .map((id) => wrapper.get(`pattern#${id}`).attributes('width') ?? '')
+  }
+
+  it('draws lines at the chosen size, with heavier ones every foot', async () => {
+    const { wrapper } = mountCanvas(6)
+    expect(drawnPitches(wrapper)).toEqual(['6', '12'])
+
+    await wrapper.setProps({ gridSizeIn: 4 })
+    expect(drawnPitches(wrapper)).toEqual(['4', '12'])
+  })
+
+  it('draws a one-foot grid once rather than doubling its lines', () => {
+    expect(drawnPitches(mountCanvas(12).wrapper)).toEqual(['12'])
+  })
+
+  it('fades a fine grid out while its lines would crowd the screen', () => {
+    expect(drawnPitches(mountCanvas(1, 1).wrapper)).toEqual(['12'])
+    mounted?.unmount()
+    expect(drawnPitches(mountCanvas(1, 8).wrapper)).toEqual(['1', '12'])
   })
 })

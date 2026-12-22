@@ -84,6 +84,14 @@ describe('useDeviceTool', () => {
     expect(tool.preview.value?.attachment).toBeNull()
   })
 
+  it('snaps a free device to the chosen grid size', () => {
+    snapSettings = { ...snapSettings, grid: ref(true), gridSizeIn: ref(12) }
+    const tool = setup([], 'ceiling_light')
+    tool.setCursor({ x: 65, y: 41 })
+
+    expect(tool.preview.value?.position).toEqual({ x: 60, y: 36 })
+  })
+
   it('shows temporary dimensions to the segment ends of the host wall (spec S2a)', () => {
     const tool = setup([makeWall({ id: 'w' })])
     tool.setCursor({ x: 40, y: -2 })

@@ -4,9 +4,10 @@ import type { ComputedRef, Ref, ShallowRef } from 'vue'
 import type { Point, Stairs } from '@/types/plan'
 import { angleOf, dot, sub } from '@/utils/geometry'
 import type { AlignmentGuide } from '@/utils/geometry'
+import { roundToGrid } from '@/utils/grid'
 import { formatFeetInches, parseFeetInches } from '@/utils/units'
 
-import { GRID_STEP_IN } from './useSnapping'
+import { gridSizeOf } from './useSnapping'
 import type { SnapResult, UseSnappingReturn } from './useSnapping'
 import { isBufferKey } from './useWallTool'
 
@@ -146,7 +147,7 @@ export function useStairsTool(options: UseStairsToolOptions): UseStairsToolRetur
     if (runDirection.x === 0 && runDirection.y === 0) return null
     let lengthIn = Math.max(dot(sub(world, from), runDirection), 0)
     if (snapping.settings.grid.value) {
-      lengthIn = Math.round(lengthIn / GRID_STEP_IN) * GRID_STEP_IN
+      lengthIn = roundToGrid(lengthIn, gridSizeOf(snapping.settings))
     }
     if (lengthIn <= 0) return null
     return {
