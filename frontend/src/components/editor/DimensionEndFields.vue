@@ -50,16 +50,10 @@ const host = computed(() => dimensionEndHost(props.dimension, props.end, props.w
 
 /** What the end follows (spec S8): the geometry it was snapped to, or nothing. */
 const anchorLabel = computed(() => {
-  switch (anchor.value?.kind) {
-    case undefined:
-      return 'free point'
-    case 'vertex':
-      return 'on a wall vertex'
-    case 'face_end':
-      return 'on a wall corner'
-    case 'segment':
-      return anchor.value.side === null ? 'on a wall line' : 'on a wall face'
-  }
+  if (!anchor.value) return 'free point'
+  if (anchor.value.kind === 'vertex') return 'on a wall vertex'
+  if (anchor.value.kind === 'face_end') return 'on a wall corner'
+  return anchor.value.side === null ? 'on a wall line' : 'on a wall face'
 })
 
 /** The dimension and the geometry its end follows: typed values are meant for these alone. */
