@@ -4,10 +4,12 @@ import { lineIntersection } from '../lines'
 import { sub } from '../vec'
 import { endFrame, wallGeometry } from './endFrame'
 import type { EndFrame, WallGeometry } from './endFrame'
+import { faceCornersOf } from './faceCorners'
+import type { FaceCorner } from './faceCorners'
 import { violations } from './constraintSolver'
 import { emptyResolution, hostSpineSegment, resolveJoint } from './joinResolver'
 import type { EndResolution, JointGap, Resolution } from './joinResolver'
-import { mergeBoundaries } from './mergedBoundary'
+import { buriedPointTest, mergeBoundaries } from './mergedBoundary'
 import { buildWallGraph, endKey } from './wallGraph'
 import type { WallGraph } from './wallGraph'
 
@@ -58,6 +60,11 @@ export interface ResolvedWall {
    */
   closed: boolean
   ends: { start: ResolvedEnd | null; end: ResolvedEnd | null }
+  /**
+   * The corners the surfaces make at the wall's own bends, minus those buried
+   * inside another wall's body. With `ends`, every visible corner of the wall.
+   */
+  corners: readonly FaceCorner[]
 }
 
 /**
@@ -110,7 +117,11 @@ export function resolveWallNetwork(
     if (wall) resolved.set(wall.wallId, wall)
   }
   const strokes = mergeBoundaries(resolved, graph.components)
-  for (const wall of resolved.values()) wall.strokes = strokes.get(wall.wallId) ?? []
+  const isBuried = buriedPointTest(resolved)
+  for (const wall of resolved.values()) {
+    wall.strokes = strokes.get(wall.wallId) ?? []
+    wall.corners = wall.corners.filter((corner) => !isBuried(corner.point, wall.wallId))
+  }
 
   return {
     walls: resolved,
@@ -190,6 +201,7 @@ function assembleWall(
     strokes: [],
     closed,
     ends,
+    corners: faceCornersOf(geometry),
   }
 }
 

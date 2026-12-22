@@ -59,6 +59,24 @@ export function mergeBoundaries(
   return strokes
 }
 
+/**
+ * A test for points hidden inside a wall other than their own, joined to it or
+ * not: the same containment that drops an outline edge, so a corner it reports
+ * is one the canvas does not draw.
+ */
+export function buriedPointTest(
+  walls: ReadonlyMap<string, ResolvedWall>,
+): (point: Point, ownerId: string) => boolean {
+  const boundaries = collectBoundaries(walls, [])
+  return (point, ownerId) =>
+    boundaries.some(
+      (other) =>
+        other.wallId !== ownerId &&
+        withinBounds(point, other.bounds) &&
+        isStrictlyInside(point, other),
+    )
+}
+
 function collectBoundaries(
   walls: ReadonlyMap<string, ResolvedWall>,
   components: readonly (readonly string[])[],
@@ -218,6 +236,15 @@ function stitch(pieces: readonly Segment[]): Point[][] {
     runs.push(run)
   }
   return runs
+}
+
+function withinBounds(point: Point, bounds: Bounds): boolean {
+  return (
+    point.x >= bounds.minX &&
+    point.x <= bounds.maxX &&
+    point.y >= bounds.minY &&
+    point.y <= bounds.maxY
+  )
 }
 
 function grow(bounds: Bounds, margin: number): Bounds {

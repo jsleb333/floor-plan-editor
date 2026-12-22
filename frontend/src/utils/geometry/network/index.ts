@@ -9,6 +9,7 @@
 export { COINCIDENCE_TOLERANCE_IN, deriveJoints } from './coincidence'
 export { solveConstraints, violations, type ConstraintSolution } from './constraintSolver'
 export { cornerJointId, flushJointId, teeJointId } from './jointIdentity'
+export { cornerHostSegment, type FaceCorner } from './faceCorners'
 export {
   flushSpinePoint,
   sharedSide,

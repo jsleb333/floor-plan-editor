@@ -175,7 +175,7 @@ function dedupeConsecutive(vertices: Point[], closed: boolean): Point[] {
 }
 
 /** Unit direction of each segment; for rings the last segment wraps back to the first vertex. */
-function segmentDirections(points: Point[], closed: boolean): Point[] {
+export function segmentDirections(points: Point[], closed: boolean): Point[] {
   const directions: Point[] = []
   const count = closed ? points.length : points.length - 1
   for (let i = 0; i < count; i++) {
@@ -194,7 +194,7 @@ function offsetPoint(vertex: Point, direction: Point, offset: number): Point {
  * point when it exists and is within the mitre limit, otherwise a bevel
  * (both offset endpoints). Collinear continuations keep the single offset point.
  */
-function joinAt(vertex: Point, previous: Point, next: Point, offset: number): Point[] {
+export function joinAt(vertex: Point, previous: Point, next: Point, offset: number): Point[] {
   const fromPrevious = offsetPoint(vertex, previous, offset)
   const fromNext = offsetPoint(vertex, next, offset)
   if (Math.abs(cross(previous, next)) <= EPSILON) {
