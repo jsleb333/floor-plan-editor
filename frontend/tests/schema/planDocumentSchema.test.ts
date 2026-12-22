@@ -398,6 +398,29 @@ describe('readPlanDocument referential cleanup', () => {
     expect(orphanIssuePaths(issues)).toEqual(['dimensions.0.anchor2'])
   })
 
+  it('keeps a dimension end on a bend corner, and frees one whose wall is missing', () => {
+    const corner = { kind: 'face_corner', wall_id: 'w1', vertex_index: 1, side: 'left' }
+    const { document, issues } = readPlanDocument({
+      walls: [{ id: 'w1', vertices: SEGMENT, thickness_in: 4 }],
+      dimensions: [
+        {
+          id: 'dm1',
+          p1: { x: 0, y: 0 },
+          p2: { x: 50, y: 30 },
+          anchor1: corner,
+          anchor2: { ...corner, wall_id: 'w-gone' },
+        },
+      ],
+    })
+
+    expect(document.dimensions[0]).toMatchObject({
+      p2: { x: 50, y: 30 },
+      anchor1: { ...corner, bevel_end: 'arriving' },
+      anchor2: null,
+    })
+    expect(orphanIssuePaths(issues)).toEqual(['dimensions.0.anchor2'])
+  })
+
   it('reads an unreadable dimension anchor as a free end at its stored point', () => {
     const { document } = readPlanDocument({
       dimensions: [

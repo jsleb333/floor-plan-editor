@@ -132,13 +132,48 @@ def _v11_document() -> dict[str, Any]:
     }
 
 
+def _v12_document() -> dict[str, Any]:
+    """Build a raw schema v12 document whose dimension ends use every anchor kind of that version."""
+    v11 = _v11_document()
+    wall_id = v11["walls"][0]["id"]
+    return {
+        **v11,
+        "schema_version": 12,
+        "labels": [{**label, "rotation_deg": 0.0} for label in v11["labels"]],
+        "dimensions": [
+            {
+                "id": "dm-1",
+                "p1": {"x": 0.0, "y": 0.0},
+                "p2": {"x": 120.0, "y": 0.0},
+                "offset_in": 12.0,
+                "anchor1": {"kind": "vertex", "wall_id": wall_id, "vertex_index": 0},
+                "anchor2": {"kind": "face_end", "wall_id": wall_id, "end": "end", "side": "left"},
+            },
+            {
+                "id": "dm-2",
+                "p1": {"x": 30.0, "y": 0.0},
+                "p2": {"x": 30.0, "y": 60.0},
+                "offset_in": 12.0,
+                "anchor1": {
+                    "kind": "segment",
+                    "wall_id": wall_id,
+                    "segment_index": 0,
+                    "t": 30.0,
+                    "side": "right",
+                },
+                "anchor2": None,
+            },
+        ],
+    }
+
+
 class TestPlanMigrator:
     @pytest.fixture
     def migrator(self) -> PlanMigrator:
         """Migrator under test."""
         return PlanMigrator()
 
-    def test_migrate__when_document_is_v1__walks_all_steps_to_v12(
+    def test_migrate__when_document_is_v1__walks_all_steps_to_v13(
         self, migrator: PlanMigrator
     ) -> None:
         """A v1 document gains the empty structure collections, the default thickness presets, the empty underlay slot, the empty device collections, the empty electrical-layout collections, the empty active-tool slot, the unset display precision, the per-wall colour slot and the empty active-mode slot, while keeping its viewport; the result validates as a PlanDocument."""
@@ -147,7 +182,7 @@ class TestPlanMigrator:
         migrated, did_migrate = migrator.migrate(raw)
 
         assert did_migrate is True
-        assert migrated["schema_version"] == 12
+        assert migrated["schema_version"] == 13
         assert migrated["viewport"] == raw["viewport"]
         assert migrated["walls"] == []
         assert migrated["openings"] == []
@@ -165,18 +200,18 @@ class TestPlanMigrator:
         assert migrated["display_precision_in"] is None
         assert migrated["active_mode"] is None
         document = PlanDocument.model_validate(migrated)
-        assert document.schema_version == 12
+        assert document.schema_version == 13
 
     def test_migrate__when_document_is_v2__adds_underlay_device_and_electrical_collections(
         self, migrator: PlanMigrator
     ) -> None:
-        """A v2 document gains the underlay slot, the device and electrical-layout collections, the active-tool slot, the display-precision slot, the active-mode slot and schema version 12, keeping its structure content; the result validates as a PlanDocument."""
+        """A v2 document gains the underlay slot, the device and electrical-layout collections, the active-tool slot, the display-precision slot, the active-mode slot and schema version 13, keeping its structure content; the result validates as a PlanDocument."""
         raw = _v2_document()
 
         migrated, did_migrate = migrator.migrate(raw)
 
         assert did_migrate is True
-        assert migrated["schema_version"] == 12
+        assert migrated["schema_version"] == 13
         assert migrated["underlay"] is None
         assert migrated["devices"] == []
         assert migrated["catalog_defaults"] == {}
@@ -194,13 +229,13 @@ class TestPlanMigrator:
     def test_migrate__when_document_is_v4__adds_electrical_collections_and_later_slots(
         self, migrator: PlanMigrator
     ) -> None:
-        """A v4 document only gains the circuits, wires and control-link collections, the empty active-tool, display-precision and active-mode slots and schema version 12; the result validates as a PlanDocument."""
+        """A v4 document only gains the circuits, wires and control-link collections, the empty active-tool, display-precision and active-mode slots and schema version 13; the result validates as a PlanDocument."""
         raw = _v4_document()
 
         migrated, did_migrate = migrator.migrate(raw)
 
         assert did_migrate is True
-        assert migrated["schema_version"] == 12
+        assert migrated["schema_version"] == 13
         assert migrated["circuits"] == []
         assert migrated["wires"] == []
         assert migrated["control_links"] == []
@@ -217,7 +252,7 @@ class TestPlanMigrator:
     def test_migrate__when_document_is_v5__adds_the_active_tool_display_precision_and_active_mode_slots(
         self, migrator: PlanMigrator
     ) -> None:
-        """A v5 document gains only the empty active-tool, display-precision and active-mode slots and schema version 12, keeping everything else untouched; the result validates as a PlanDocument."""
+        """A v5 document gains only the empty active-tool, display-precision and active-mode slots and schema version 13, keeping everything else untouched; the result validates as a PlanDocument."""
         raw = _v5_document()
 
         migrated, did_migrate = migrator.migrate(raw)
@@ -225,7 +260,7 @@ class TestPlanMigrator:
         assert did_migrate is True
         assert migrated == {
             **raw,
-            "schema_version": 12,
+            "schema_version": 13,
             "active_tool": None,
             "display_precision_in": None,
             "active_mode": None,
@@ -239,7 +274,7 @@ class TestPlanMigrator:
     def test_migrate__when_document_is_v6__adds_the_unset_display_precision_and_active_mode(
         self, migrator: PlanMigrator
     ) -> None:
-        """A v6 document gains only the unset per-plan display precision, the unset active mode and schema version 12, keeping its active tool and everything else untouched; the result validates as a PlanDocument."""
+        """A v6 document gains only the unset per-plan display precision, the unset active mode and schema version 13, keeping its active tool and everything else untouched; the result validates as a PlanDocument."""
         raw = _v6_document()
 
         migrated, did_migrate = migrator.migrate(raw)
@@ -247,7 +282,7 @@ class TestPlanMigrator:
         assert did_migrate is True
         assert migrated == {
             **raw,
-            "schema_version": 12,
+            "schema_version": 13,
             "display_precision_in": None,
             "active_mode": None,
             "joints": [],
@@ -267,7 +302,7 @@ class TestPlanMigrator:
         migrated, did_migrate = migrator.migrate(raw)
 
         assert did_migrate is True
-        assert migrated["schema_version"] == 12
+        assert migrated["schema_version"] == 13
         assert migrated["walls"][0]["color"] is None
         assert "junctions" not in migrated["walls"][0]
         assert migrated["active_mode"] is None
@@ -279,7 +314,7 @@ class TestPlanMigrator:
     def test_migrate__when_document_is_v8__adds_the_unset_active_mode(
         self, migrator: PlanMigrator
     ) -> None:
-        """A v8 document gains only the unset active-mode slot and schema version 12, keeping its active tool and per-wall colour untouched; the result validates as a PlanDocument."""
+        """A v8 document gains only the unset active-mode slot and schema version 13, keeping its active tool and per-wall colour untouched; the result validates as a PlanDocument."""
         raw = _v8_document()
 
         migrated, did_migrate = migrator.migrate(raw)
@@ -288,7 +323,7 @@ class TestPlanMigrator:
         stripped = [{k: v for k, v in wall.items() if k != "junctions"} for wall in raw["walls"]]
         assert migrated == {
             **raw,
-            "schema_version": 12,
+            "schema_version": 13,
             "active_mode": None,
             "walls": stripped,
             "joints": [],
@@ -319,7 +354,7 @@ class TestPlanMigrator:
         migrated, did_migrate = migrator.migrate(raw)
 
         assert did_migrate is True
-        assert migrated["schema_version"] == 12
+        assert migrated["schema_version"] == 13
         assert migrated["joints"] == []
         assert migrated["guides"] == []
         assert all("junctions" not in wall for wall in migrated["walls"])
@@ -337,7 +372,7 @@ class TestPlanMigrator:
         migrated, did_migrate = migrator.migrate(raw)
 
         assert did_migrate is True
-        assert migrated["schema_version"] == 12
+        assert migrated["schema_version"] == 13
         assert migrated["dimensions"] == [
             {**raw["dimensions"][0], "anchor1": None, "anchor2": None}
         ]
@@ -361,12 +396,25 @@ class TestPlanMigrator:
         migrated, did_migrate = migrator.migrate(raw)
 
         assert did_migrate is True
-        assert migrated["schema_version"] == 12
+        assert migrated["schema_version"] == 13
         assert [label["rotation_deg"] for label in migrated["labels"]] == [0, 0, 90.0]
         assert migrated["labels"][0]["text"] == "Chambre 1"
         assert "rotation_deg" not in raw["labels"][0]
         document = PlanDocument.model_validate(migrated)
         assert document.labels[1].rotation_deg == 0
+
+    def test_migrate__when_document_is_v12__changes_only_the_version(
+        self, migrator: PlanMigrator
+    ) -> None:
+        """Version 13 only adds an anchor kind (spec S8), so every anchored and free dimension end arrives as it was stored: none is re-attached to a bend corner by guesswork."""
+        raw = _v12_document()
+
+        migrated, did_migrate = migrator.migrate(raw)
+
+        assert did_migrate is True
+        assert migrated == {**_v12_document(), "schema_version": 13}
+        assert raw == _v12_document()
+        PlanDocument.model_validate(migrated)
 
     def test_migrate__when_schema_version_is_missing__treats_document_as_v1(
         self, migrator: PlanMigrator
@@ -378,7 +426,7 @@ class TestPlanMigrator:
         migrated, did_migrate = migrator.migrate(raw)
 
         assert did_migrate is True
-        assert migrated["schema_version"] == 12
+        assert migrated["schema_version"] == 13
 
     def test_migrate__when_document_is_current__passes_through_untouched(
         self, migrator: PlanMigrator
@@ -402,7 +450,7 @@ class TestPlanMigrator:
         migrated, did_migrate = migrator.migrate(raw)
 
         assert did_migrate is True
-        assert migrated["schema_version"] == 12
+        assert migrated["schema_version"] == 13
 
     def test_migrate__when_version_is_fractional__truncates_to_the_shape_it_claims(
         self, migrator: PlanMigrator
@@ -415,7 +463,7 @@ class TestPlanMigrator:
 
         assert migrated == {
             **_v5_document(),
-            "schema_version": 12,
+            "schema_version": 13,
             "active_tool": None,
             "display_precision_in": None,
             "active_mode": None,

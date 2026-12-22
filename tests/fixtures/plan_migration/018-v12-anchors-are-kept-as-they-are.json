@@ -1,0 +1,202 @@
+{
+  "name": "v12-anchors-are-kept-as-they-are",
+  "description": "v13 only adds the face_corner anchor kind, so a v12 document changes nothing but its version. dm-2 was drawn on the two corners of a bend: the inner end keeps its segment anchor and the outer one stays a free point, since re-attaching either would be guesswork.",
+  "input": {
+    "schema_version": 12,
+    "viewport": {
+      "center": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "zoom": 1.0
+    },
+    "underlay": null,
+    "walls": [
+      {
+        "id": "wall-1",
+        "vertices": [
+          {
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "x": 100.0,
+            "y": 0.0
+          },
+          {
+            "x": 100.0,
+            "y": 80.0
+          }
+        ],
+        "thickness_in": 4.0,
+        "reference": "center",
+        "closed": false,
+        "locked_segments": [],
+        "color": null
+      }
+    ],
+    "joints": [],
+    "guides": [],
+    "openings": [],
+    "stairs": [],
+    "labels": [],
+    "dimensions": [
+      {
+        "id": "dm-1",
+        "p1": {
+          "x": 100.0,
+          "y": 0.0
+        },
+        "p2": {
+          "x": 0.0,
+          "y": -2.0
+        },
+        "offset_in": 12.0,
+        "anchor1": {
+          "kind": "vertex",
+          "wall_id": "wall-1",
+          "vertex_index": 1
+        },
+        "anchor2": {
+          "kind": "face_end",
+          "wall_id": "wall-1",
+          "end": "start",
+          "side": "left"
+        }
+      },
+      {
+        "id": "dm-2",
+        "p1": {
+          "x": 98.0,
+          "y": 2.0
+        },
+        "p2": {
+          "x": 102.0,
+          "y": -2.0
+        },
+        "offset_in": 12.0,
+        "anchor1": {
+          "kind": "segment",
+          "wall_id": "wall-1",
+          "segment_index": 0,
+          "t": 98.0,
+          "side": "right"
+        },
+        "anchor2": null
+      }
+    ],
+    "devices": [],
+    "catalog_defaults": {},
+    "thickness_presets_in": [
+      12.0,
+      4.5,
+      3.5
+    ],
+    "display_precision_in": null,
+    "preset_lists": {},
+    "circuits": [],
+    "wires": [],
+    "control_links": [],
+    "active_tool": "select",
+    "active_mode": "structure"
+  },
+  "expected_document": {
+    "schema_version": 13,
+    "viewport": {
+      "center": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "zoom": 1.0
+    },
+    "underlay": null,
+    "walls": [
+      {
+        "id": "wall-1",
+        "vertices": [
+          {
+            "x": 0.0,
+            "y": 0.0
+          },
+          {
+            "x": 100.0,
+            "y": 0.0
+          },
+          {
+            "x": 100.0,
+            "y": 80.0
+          }
+        ],
+        "thickness_in": 4.0,
+        "reference": "center",
+        "closed": false,
+        "locked_segments": [],
+        "color": null
+      }
+    ],
+    "joints": [],
+    "guides": [],
+    "openings": [],
+    "stairs": [],
+    "labels": [],
+    "dimensions": [
+      {
+        "id": "dm-1",
+        "p1": {
+          "x": 100.0,
+          "y": 0.0
+        },
+        "p2": {
+          "x": 0.0,
+          "y": -2.0
+        },
+        "offset_in": 12.0,
+        "anchor1": {
+          "kind": "vertex",
+          "wall_id": "wall-1",
+          "vertex_index": 1
+        },
+        "anchor2": {
+          "kind": "face_end",
+          "wall_id": "wall-1",
+          "end": "start",
+          "side": "left"
+        }
+      },
+      {
+        "id": "dm-2",
+        "p1": {
+          "x": 98.0,
+          "y": 2.0
+        },
+        "p2": {
+          "x": 102.0,
+          "y": -2.0
+        },
+        "offset_in": 12.0,
+        "anchor1": {
+          "kind": "segment",
+          "wall_id": "wall-1",
+          "segment_index": 0,
+          "t": 98.0,
+          "side": "right"
+        },
+        "anchor2": null
+      }
+    ],
+    "devices": [],
+    "catalog_defaults": {},
+    "thickness_presets_in": [
+      12.0,
+      4.5,
+      3.5
+    ],
+    "display_precision_in": null,
+    "preset_lists": {},
+    "circuits": [],
+    "wires": [],
+    "control_links": [],
+    "active_tool": "select",
+    "active_mode": "structure"
+  }
+}

@@ -71,6 +71,8 @@ export {
   buildWallGraph,
   capOf,
   cornerHostSegment,
+  faceJoinAt,
+  wallEndAt,
   cornerJointId,
   deriveJoints,
   endCornerHost,

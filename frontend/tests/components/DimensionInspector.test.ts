@@ -64,6 +64,23 @@ describe('DimensionInspector', () => {
     expect(group('P2').text()).toContain('free point')
   })
 
+  it('shows an end on the corner of a bend like any wall corner, and releases it (spec S8)', async () => {
+    const { group, updates } = mountInspector({
+      anchor1: {
+        kind: 'face_corner',
+        wall_id: 'wall-1',
+        vertex_index: 1,
+        side: 'left',
+        bevel_end: 'arriving',
+      },
+    })
+    expect(group('P1').text()).toContain('on a wall corner')
+
+    await group('P1').get('button').trigger('click')
+
+    expect(updates).toEqual([makeDimension()])
+  })
+
   describe('free end', () => {
     it('moves to the typed coordinate, in one update that keeps the rest', async () => {
       const { updates, type, field } = mountInspector()

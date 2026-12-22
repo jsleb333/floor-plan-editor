@@ -9,9 +9,10 @@ migration so they cannot drift apart:
 - `frontend/tests/schema/planMigrationCorpus.test.ts` asserts
   `readPlanDocument(input).document` equals the same `expected_document`.
 
-The backend walks ten ordered steps; the frontend reaches the same place in one
-pass, because every step only gives a newly added field its default (which the
-Zod `.default()`s do on read) and the two steps that instead drop data — a
+The backend walks twelve ordered steps; the frontend reaches the same place in one
+pass, because a step either changes nothing but the version, or only gives a
+newly added field its default (which the Zod `.default()`s do on read), and the
+two steps that instead drop data — a
 pre-v10 wall's `junctions` — are covered by `z.object` stripping unknown keys.
 This corpus is what makes that claim testable rather than asserted.
 

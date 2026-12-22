@@ -31,8 +31,8 @@ class PlanMigrator:
         new ``_migrate_vN_to_vN+1`` step and registering it.
 
         The frontend read funnel (``frontend/src/schema/planDocumentSchema.ts``)
-        mirrors this class end to end: every step below gives a newly added
-        field its default, which is what the Zod ``.default()``s there do on
+        mirrors this class end to end: a step below gives a newly added field
+        its default, which is what the Zod ``.default()``s there do on
         read, and the shared corpus in ``tests/fixtures/plan_migration/`` pins
         the two implementations to the same output.
     """
@@ -51,6 +51,7 @@ class PlanMigrator:
             9: self._migrate_v9_to_v10,
             10: self._migrate_v10_to_v11,
             11: self._migrate_v11_to_v12,
+            12: self._migrate_v12_to_v13,
         }
 
     def migrate(self, raw: dict[str, Any]) -> tuple[dict[str, Any], bool]:
@@ -326,4 +327,23 @@ class PlanMigrator:
                 for label in labels
             ]
         document["schema_version"] = 12
+        return document
+
+    @staticmethod
+    def _migrate_v12_to_v13(document: dict[str, Any]) -> dict[str, Any]:
+        """Mark the document as one whose dimension ends may anchor to a bend corner (spec S8).
+
+        Version 13 only adds the ``face_corner`` anchor kind, so nothing stored
+        changes. An end that was drawn on such a corner keeps the ``segment``
+        anchor or the free point it was saved with: attaching it now would be
+        a guess at what the user measured. The version still moves, so that an
+        older build refuses the document instead of losing the new anchors.
+
+        Args:
+            document: A schema v12 document dict.
+
+        Returns:
+            The same dict brought to schema version 13, otherwise unchanged.
+        """
+        document["schema_version"] = 13
         return document

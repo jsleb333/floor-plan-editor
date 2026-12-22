@@ -3,6 +3,7 @@ import type { EditorCommand, WallSplitPoint } from '@/engine/commands'
 import { straightenWall } from '@/engine/wallStraightening'
 import type { StraightenedWall } from '@/engine/wallStraightening'
 import type {
+  BevelEnd,
   CornerJoint,
   Device,
   Dimension,
@@ -44,6 +45,7 @@ import {
   scale,
   sub,
   teeJointId,
+  wallEndAt,
   wallFaceOffsets,
   wallIdsOf,
   wallSegmentSpan,
@@ -113,7 +115,8 @@ interface SplitLocation {
  * ONE open wall that starts and ends at the split point: it still draws as a
  * ring, since its ends coincide, and a second split leaves two walls. Openings and devices move to the piece and segment that contain them
  * (spec §4.2), one drawn clamped staying clamped there, relations, guides and dimension anchors naming the wall to the
- * piece that holds their end, vertex or segment, and wires follow their devices
+ * piece that holds their end, vertex or segment (a face corner at the split
+ * vertex becomes the end corner of the first piece), and wires follow their devices
  * on their own.
  *
  * Refused when the cut would change the drawing: through an opening (a pocket
@@ -203,33 +206,24 @@ export function planSplitWall(document: PlanDocument, command: SplitWallCommand)
     flips: () => false,
   }
 
-  const commands: EditorCommand[] = []
+  const firstPiece: Wall = {
+    ...wall,
+    closed: false,
+    vertices: wall.closed
+      ? [...vertices.slice(k), ...vertices.slice(0, k), vertices[k]]
+      : vertices.slice(0, k + 1),
+    locked_segments: locksOf(wall.id),
+  }
+  const secondPiece: Wall = {
+    ...wall,
+    id: newWallId,
+    vertices: vertices.slice(k),
+    locked_segments: locksOf(newWallId),
+  }
+  const commands: EditorCommand[] = [{ type: 'updateWall', wallId: wall.id, wall: firstPiece }]
   const added: Joint[] = []
-  if (wall.closed) {
-    const ring = [...vertices.slice(k), ...vertices.slice(0, k), vertices[k]]
-    commands.push({
-      type: 'updateWall',
-      wallId: wall.id,
-      wall: { ...wall, closed: false, vertices: ring, locked_segments: locksOf(wall.id) },
-    })
-  } else {
-    commands.push(
-      {
-        type: 'updateWall',
-        wallId: wall.id,
-        wall: { ...wall, vertices: vertices.slice(0, k + 1), locked_segments: locksOf(wall.id) },
-      },
-      {
-        type: 'addWall',
-        wall: {
-          ...wall,
-          id: newWallId,
-          vertices: vertices.slice(k),
-          locked_segments: locksOf(newWallId),
-        },
-        index: wallIndex + 1,
-      },
-    )
+  if (!wall.closed) {
+    commands.push({ type: 'addWall', wall: secondPiece, index: wallIndex + 1 })
     added.push(corner({ wall_id: wall.id, end: 'end' }, { wall_id: newWallId, end: 'start' }))
     if (folded) {
       added.push(corner({ wall_id: newWallId, end: 'end' }, { wall_id: wall.id, end: 'start' }))
@@ -272,18 +266,28 @@ export function planSplitWall(document: PlanDocument, command: SplitWallCommand)
       commands.push({ type: 'updateDevice', deviceId: device.id, device: next })
   }
   commands.push(...guideCommands(document, mapper, new Set()))
+  /** The piece holding a vertex of the wall, and its index there; the split vertex stays on the first. */
+  const placeVertex = (vertex: number): { piece: Wall; index: number } => {
+    const v = vertex + (location.cut !== null && vertex > location.cut.segment ? 1 : 0)
+    if (wall.closed) return { piece: firstPiece, index: (v - k + count) % count }
+    return v <= k ? { piece: firstPiece, index: v } : { piece: secondPiece, index: v - k }
+  }
   commands.push(
     ...dimensionCommands(document, (anchor) => {
       if (anchor.wall_id !== wall.id) return anchor
       switch (anchor.kind) {
         case 'vertex': {
           if (anchor.vertex_index >= wall.vertices.length) return null
-          const cutBefore = location.cut !== null && anchor.vertex_index > location.cut.segment
-          const v = anchor.vertex_index + (cutBefore ? 1 : 0)
-          if (wall.closed) return { ...anchor, vertex_index: (v - k + count) % count }
-          return v <= k
-            ? { ...anchor, vertex_index: v }
-            : { ...anchor, wall_id: newWallId, vertex_index: v - k }
+          const { piece, index } = placeVertex(anchor.vertex_index)
+          return { ...anchor, wall_id: piece.id, vertex_index: index }
+        }
+        case 'face_corner': {
+          if (anchor.vertex_index >= wall.vertices.length) return null
+          const { piece, index } = placeVertex(anchor.vertex_index)
+          const end = wallEndAt(piece, index)
+          return end
+            ? { kind: 'face_end', wall_id: piece.id, end, side: anchor.side }
+            : { ...anchor, wall_id: piece.id, vertex_index: index }
         }
         case 'face_end': {
           const ref = mapper.end({ wall_id: anchor.wall_id, end: anchor.end })
@@ -313,8 +317,7 @@ export function planSplitWall(document: PlanDocument, command: SplitWallCommand)
  * moving anything that is drawn. The first wall (`wallId`) survives with its
  * id, colour and other properties; the second's vertices, locks, openings,
  * devices, relations, guides and dimension anchors move onto it; a dimension
- * end on a face corner where the two met becomes a free point there, since
- * that corner is now inside one wall. A second wall drawn the other way
+ * end on a face corner where the two met stays on it, now a bend of one wall. A second wall drawn the other way
  * is reversed first, which flips what is measured along it (`t` from the other
  * end, left and right swapped, door hinge and swing mirrored). When the far ends
  * meet as well the result is a closed wall. Where the two walls
@@ -440,7 +443,19 @@ export function planJoinWalls(document: PlanDocument, command: JoinWallsCommand)
     t: tOf(attachment.wall_id, attachment.segment_index, attachment.t),
     side: flips(attachment.wall_id) ? oppositeSide(attachment.side) : attachment.side,
   })
-  /** `null` for an anchor naming nothing, or a face corner where the walls met. */
+  /** The bend of the joined wall that the corner at an end where the walls met becomes. */
+  const meetingCorner = (wallId: string, end: WallEnd, side: WallSide): DimensionAnchor => {
+    const lastVertex = (wallId === first.id ? first : second).vertices.length - 1
+    const arrives = (end === 'end') !== flips(wallId)
+    return {
+      kind: 'face_corner',
+      wall_id: first.id,
+      vertex_index: joinedVertex(wallId, end === 'start' ? 0 : lastVertex),
+      side: flips(wallId) ? oppositeSide(side) : side,
+      bevel_end: arrives ? 'arriving' : 'departing',
+    }
+  }
+  /** `null` for an anchor naming nothing. */
   const joinedAnchor = (anchor: DimensionAnchor): DimensionAnchor | null => {
     const source = anchor.wall_id === first.id ? first : second
     const flipped = flips(anchor.wall_id)
@@ -453,13 +468,28 @@ export function planJoinWalls(document: PlanDocument, command: JoinWallsCommand)
           vertex_index: joinedVertex(anchor.wall_id, anchor.vertex_index),
         }
       case 'face_end': {
-        if (consumedEnds.has(endKey(anchor.wall_id, anchor.end))) return null
+        if (consumedEnds.has(endKey(anchor.wall_id, anchor.end))) {
+          return meetingCorner(anchor.wall_id, anchor.end, anchor.side)
+        }
         const ref = farEnd({ wall_id: anchor.wall_id, end: anchor.end })
         return {
           ...anchor,
           wall_id: ref.wall_id,
           end: ref.end,
           side: flipped ? oppositeSide(anchor.side) : anchor.side,
+        }
+      }
+      case 'face_corner': {
+        if (anchor.vertex_index >= source.vertices.length) return null
+        const { wall_id, side } = anchor
+        const end = wallEndAt(source, anchor.vertex_index)
+        if (end) return joinedAnchor({ kind: 'face_end', wall_id, end, side })
+        return {
+          kind: 'face_corner',
+          wall_id: first.id,
+          vertex_index: joinedVertex(wall_id, anchor.vertex_index),
+          side: flipped ? oppositeSide(side) : side,
+          bevel_end: flipped ? oppositeBevelEnd(anchor.bevel_end) : anchor.bevel_end,
         }
       }
       case 'segment': {
@@ -548,25 +578,8 @@ export function planJoinWalls(document: PlanDocument, command: JoinWallsCommand)
   commands.push(
     ...dimensionCommands(document, (anchor) => {
       if (!isJoined(anchor.wall_id)) return anchor
-      if (anchor.kind === 'face_end' && consumedEnds.has(endKey(anchor.wall_id, anchor.end))) {
-        const lastVertex = (anchor.wall_id === first.id ? first : second).vertices.length - 1
-        const vertex = joinedVertex(anchor.wall_id, anchor.end === 'start' ? 0 : lastVertex)
-        if (!merged.dropped.has(vertex)) return null
-        const { segment, t } = merged.place(vertex, 0)
-        return {
-          kind: 'segment',
-          wall_id: first.id,
-          segment_index: segment,
-          t,
-          side: flips(anchor.wall_id) ? oppositeSide(anchor.side) : anchor.side,
-        }
-      }
       const next = joinedAnchor(anchor)
-      if (next?.kind === 'segment') return settled(merged, next)
-      if (next?.kind === 'vertex') {
-        return { ...next, vertex_index: merged.vertexIndex(next.vertex_index) }
-      }
-      return next
+      return next && settledAnchor(merged, next)
     }),
   )
   commands.push(
@@ -686,7 +699,7 @@ function drawsSame(
     ) &&
     anchors.every((anchor) => {
       if (anchor.kind === 'vertex') return !straightened.dropped.has(anchor.vertex_index)
-      if (anchor.kind === 'face_end') return true
+      if (anchor.kind === 'face_end' || anchor.kind === 'face_corner') return true
       return sameSpan(
         anchor.segment_index,
         anchorSpan(wall, anchor),
@@ -703,6 +716,29 @@ function settled<T extends { segment_index: number; t: number }>(
 ): T {
   const { segment, t } = straightened.place(address.segment_index, address.t)
   return { ...address, segment_index: segment, t }
+}
+
+/**
+ * A dimension anchor on a joined wall, moved onto the straightened one. A corner
+ * at a dropped vertex becomes the point of its face beside where the vertex was.
+ */
+function settledAnchor(straightened: StraightenedWall, anchor: DimensionAnchor): DimensionAnchor {
+  switch (anchor.kind) {
+    case 'vertex':
+      return { ...anchor, vertex_index: straightened.vertexIndex(anchor.vertex_index) }
+    case 'face_end':
+      return anchor
+    case 'face_corner': {
+      const { wall_id, vertex_index, side } = anchor
+      if (!straightened.dropped.has(vertex_index)) {
+        return { ...anchor, vertex_index: straightened.vertexIndex(vertex_index) }
+      }
+      const { segment, t } = straightened.place(vertex_index, 0)
+      return { kind: 'segment', wall_id, segment_index: segment, t, side }
+    }
+    case 'segment':
+      return settled(straightened, anchor)
+  }
 }
 
 function refuse(reason: string): WallEditPlan {
@@ -998,8 +1034,8 @@ function guideCommands(
 /**
  * Dimension commands of an edit (spec S8): each anchored end is rewritten by
  * `mapAnchor`, which returns the anchor unchanged for a wall the edit leaves
- * alone, or `null` to free the end at the point it resolves to now (an end on a
- * corner the edit dissolves, or an anchor already naming nothing).
+ * alone, or `null` to free the end at the point it resolves to now (an anchor
+ * already naming nothing).
  */
 function dimensionCommands(
   document: PlanDocument,
@@ -1034,6 +1070,10 @@ function oppositeEnd(end: WallEnd): WallEnd {
 
 function oppositeSide(side: WallSide): WallSide {
   return side === 'left' ? 'right' : 'left'
+}
+
+function oppositeBevelEnd(end: BevelEnd): BevelEnd {
+  return end === 'arriving' ? 'departing' : 'arriving'
 }
 
 /** The reference a wall drawn the other way needs to keep its body where it is. */

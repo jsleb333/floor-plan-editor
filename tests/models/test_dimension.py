@@ -34,6 +34,13 @@ class TestDimension:
             {"kind": "face_end", "wall_id": "wall-1", "end": "end", "side": "right"},
             {"kind": "segment", "wall_id": "wall-1", "segment_index": 1, "t": 30.0, "side": None},
             {"kind": "segment", "wall_id": "wall-1", "segment_index": 0, "t": 6.5, "side": "left"},
+            {
+                "kind": "face_corner",
+                "wall_id": "wall-1",
+                "vertex_index": 1,
+                "side": "right",
+                "bevel_end": "departing",
+            },
         ],
     )
     def test_anchors__when_set_and_dumped__roundtrip_through_validation(
@@ -47,6 +54,14 @@ class TestDimension:
         assert dumped["anchor1"] == anchor
         assert Dimension.model_validate(dumped) == dimension
 
+    def test_anchors__when_a_face_corner_names_no_bevel_end__take_the_arriving_one(self) -> None:
+        """The bevel end only matters past the mitre limit, so leaving it out still names one corner."""
+        corner = {"kind": "face_corner", "wall_id": "w", "vertex_index": 1, "side": "left"}
+
+        dumped = _dimension(anchor1=corner).model_dump(mode="json")
+
+        assert dumped["anchor1"] == {**corner, "bevel_end": "arriving"}
+
     def test_anchors__when_kind_is_unknown__are_rejected(self) -> None:
         """An anchor says which geometry to follow; one the editor cannot resolve is not a dimension end."""
         with pytest.raises(ValidationError):
@@ -56,3 +71,12 @@ class TestDimension:
         """Vertex indices address a wall's reference polyline from its first vertex."""
         with pytest.raises(ValidationError):
             _dimension(anchor2={"kind": "vertex", "wall_id": "wall-1", "vertex_index": -1})
+        with pytest.raises(ValidationError):
+            _dimension(
+                anchor2={
+                    "kind": "face_corner",
+                    "wall_id": "wall-1",
+                    "vertex_index": -1,
+                    "side": "left",
+                }
+            )

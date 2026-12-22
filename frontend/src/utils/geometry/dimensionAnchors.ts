@@ -1,5 +1,6 @@
 import type { Dimension, DimensionAnchor, Point, Wall, WallSide } from '@/types/plan'
 
+import { faceJoinAt, wallEndAt } from './network'
 import type { ResolvedNetwork } from './network'
 import { clampSegmentT, wallSegmentCount, wallSegmentSpan } from './openings'
 import { add, distance, dot, normalize, perpendicular, scale, sub } from './vec'
@@ -11,10 +12,12 @@ import { wallFaceOffsets } from './wallOutline'
  * here on every render, exactly like an opening or a wall-mounted device
  * (spec §4.2): moving, stretching or solving the walls carries it along.
  *
- * Three kinds cover every wall point the snap engine offers:
+ * Four kinds cover every wall point the snap engine offers:
  * - `vertex`: a vertex of the reference polyline (the endpoint snap);
  * - `face_end`: the corner a face makes at a wall end, as the network resolves
  *   it — mitred, butted or teed against whatever the end joins;
+ * - `face_corner`: the corner a face makes at a bend, or at any vertex of a closed
+ *   wall, `bevel_end` telling the two ends of a bevel apart;
  * - `segment`: `t` inches along a segment's reference line, on that line
  *   (`side: null`: midpoint and projection snaps) or on one face (surface snap).
  */
@@ -64,9 +67,13 @@ function pointAlong(
  * when it names a wall, vertex or segment the plan no longer has (or a face
  * end without a resolved `network` to read it from).
  *
+ * A `face_corner` always lands on its face at its vertex, so it never jumps when
+ * the bend is straightened or covered by another wall ({@link faceJoinAt}). If
+ * the vertex has become a free end of the wall, it is the corner that end makes.
+ *
  * @param anchor The anchor to resolve.
  * @param walls The document walls, as a list or keyed by id.
- * @param network The resolved wall network, which is where face ends live.
+ * @param network The resolved wall network, which is where the corners at wall ends live.
  */
 export function resolveDimensionAnchor(
   anchor: DimensionAnchor,
@@ -82,6 +89,12 @@ export function resolveDimensionAnchor(
     }
     case 'face_end': {
       const corner = network?.walls.get(wall.id)?.ends[anchor.end]?.[anchor.side]
+      return corner ? { ...corner } : null
+    }
+    case 'face_corner': {
+      const end = wallEndAt(wall, anchor.vertex_index)
+      if (!end) return faceJoinAt(wall, anchor.vertex_index, anchor.side, anchor.bevel_end)
+      const corner = network?.walls.get(wall.id)?.ends[end]?.[anchor.side]
       return corner ? { ...corner } : null
     }
     case 'segment':

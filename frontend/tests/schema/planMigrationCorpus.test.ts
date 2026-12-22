@@ -79,7 +79,7 @@ describe('readPlanDocument against the shared plan-migration corpus', () => {
   })
 
   it('is pinned to the same schema versions as the backend constants', () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(12)
+    expect(CURRENT_SCHEMA_VERSION).toBe(13)
     expect(LEGACY_SCHEMA_VERSION).toBe(1)
   })
 
@@ -105,10 +105,10 @@ describe('readPlanDocument against the shared plan-migration corpus', () => {
 describe('readPlanDocument on the bundled demo document', () => {
   const raw = JSON.parse(readFileSync(DEMO_DOCUMENT_PATH, 'utf-8')) as RawDemoDocument
 
-  it('reaches the same v12 shape the backend migrator reaches', () => {
+  it('reaches the same v13 shape the backend migrator reaches', () => {
     const expected = {
       ...raw,
-      schema_version: 12,
+      schema_version: 13,
       joints: [],
       guides: [],
       preset_lists: {},

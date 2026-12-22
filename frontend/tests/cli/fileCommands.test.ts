@@ -382,6 +382,41 @@ describe('plan CLI on a plan file', () => {
     expect(outcome.stdout).toContain('span  (0, 40) free -> (150, 0) on wall-1 vertex 1')
   })
 
+  it('accepts dimension ends on the face corners of a bend, and names them (spec S8)', async () => {
+    const corner = { kind: 'face_corner', wall_id: 'wall-1', vertex_index: 1, side: 'left' }
+    const batch = await writeBatch('corner.json', [
+      {
+        type: 'updateWall',
+        wallId: 'wall-1',
+        wall: makeWall({
+          thickness_in: 4,
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 150, y: 0 },
+            { x: 150, y: 80 },
+          ],
+        }),
+      },
+      {
+        type: 'addDimension',
+        dimension: {
+          id: 'span',
+          p1: { x: 0, y: 0 },
+          p2: { x: 1, y: 0 },
+          anchor1: corner,
+          anchor2: { ...corner, side: 'right', bevel_end: 'departing' },
+        },
+      },
+    ])
+
+    expect((await runCli(['apply', planFile, batch, '--force'])).status).toBe(0)
+    const outcome = await runCli(['show', planFile])
+
+    expect(outcome.stdout).toContain(
+      'span  (152, -2) on wall-1 bend 1 left corner -> (148, 2) on wall-1 bend 1 right corner (departing)',
+    )
+  })
+
   it('adds and rotates a label, a bare one staying horizontal, and shows the rotation (spec S7)', async () => {
     const add = await writeBatch('label.json', [
       { type: 'addLabel', label: { id: 'hall', position: { x: 10, y: 20 }, text: 'Hall' } },

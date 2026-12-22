@@ -45,7 +45,7 @@
     "active_mode": "structure"
   },
   "expected_document": {
-    "schema_version": 12,
+    "schema_version": 13,
     "viewport": { "center": { "x": 0.0, "y": 0.0 }, "zoom": 1.0 },
     "underlay": null,
     "walls": [

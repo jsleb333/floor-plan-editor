@@ -23,7 +23,7 @@ class PlanDocument(BaseModel):
     """The versioned JSON document holding everything a plan contains.
 
     Role:
-        Unit of persistence and autosave. Schema version 12 carries the
+        Unit of persistence and autosave. Schema version 13 carries the
         viewport, the optional tracing underlay, the structure element
         collections (walls with their optional colour override — spec S1f —,
         openings, stairs, labels, dimensions), the
@@ -53,7 +53,8 @@ class PlanDocument(BaseModel):
         surface or end, never a bare coordinate. Version 11 lets each
         dimension end anchor to the wall geometry it was snapped to (spec S8),
         so the dimension follows the walls it measures. Version 12 gives each
-        label a rotation about its anchor (spec S7). Older documents are
+        label a rotation about its anchor (spec S7). Version 13 lets a
+        dimension end anchor to a face corner at a wall's bend. Older documents are
         migrated forward on read by
         :class:`backend.core.plan_migrator.PlanMigrator`; incoming documents
         with an older shape still validate because every field added since

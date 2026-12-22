@@ -39,7 +39,7 @@
     "catalog_defaults": { "baseboard_heater": 750.0 }
   },
   "expected_document": {
-    "schema_version": 12,
+    "schema_version": 13,
     "viewport": { "center": { "x": 24.0, "y": -12.0 }, "zoom": 2.0 },
     "underlay": null,
     "walls": [

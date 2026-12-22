@@ -20,7 +20,7 @@ import { CIRCUIT_PALETTE } from '@/utils/circuits'
  */
 
 /** The document shape this module writes; older documents are read and filled in. */
-export const CURRENT_SCHEMA_VERSION = 12
+export const CURRENT_SCHEMA_VERSION = 13
 
 /**
  * The version a document that carries no `schema_version` is read as, mirroring
@@ -274,6 +274,22 @@ export const dimensionFaceEndAnchorSchema = z.object({
   side: wallSideSchema,
 })
 
+/** The end of a bevel on the segment arriving at its vertex, or on the one departing from it. */
+export const bevelEndSchema = z.enum(['arriving', 'departing'])
+
+/**
+ * A dimension end on the corner one face of a wall makes at a bend: an interior
+ * vertex, or any vertex of a closed wall. Past the mitre limit the outer face is
+ * bevelled into two corners and `bevel_end` says which; it has no effect at a mitre.
+ */
+export const dimensionFaceCornerAnchorSchema = z.object({
+  kind: z.literal('face_corner'),
+  wall_id: z.string(),
+  vertex_index: z.number().int().min(0),
+  side: wallSideSchema,
+  bevel_end: bevelEndSchema.default('arriving').catch('arriving'),
+})
+
 /**
  * A dimension end at a point along one wall segment: the §4.2 address, `t`
  * inches from the segment start along the reference line (clamped to the
@@ -290,6 +306,7 @@ export const dimensionSegmentAnchorSchema = z.object({
 export const dimensionAnchorSchema = z.discriminatedUnion('kind', [
   dimensionVertexAnchorSchema,
   dimensionFaceEndAnchorSchema,
+  dimensionFaceCornerAnchorSchema,
   dimensionSegmentAnchorSchema,
 ])
 

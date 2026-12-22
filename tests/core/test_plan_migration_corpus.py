@@ -63,8 +63,8 @@ class TestPlanMigrationCorpus:
     def test_migration_steps__when_registered__cover_every_version_below_the_current_one(
         self, migrator: PlanMigrator
     ) -> None:
-        """Drift guard mirrored in the frontend suite: the step table must be exactly the contiguous versions 1..11, so adding a v13 on one side fails the other until both move."""
-        assert CURRENT_SCHEMA_VERSION == 12
+        """Drift guard mirrored in the frontend suite: the step table must be exactly the contiguous versions 1..12, so adding a v14 on one side fails the other until both move."""
+        assert CURRENT_SCHEMA_VERSION == 13
         assert LEGACY_SCHEMA_VERSION == 1
         assert sorted(migrator._steps) == list(
             range(LEGACY_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION)
@@ -76,7 +76,7 @@ class TestPlanMigrationCorpus:
     def test_migrate__against_shared_corpus__reaches_the_expected_document(
         self, migrator: PlanMigrator, fixture: dict[str, Any]
     ) -> None:
-        """Cross-language contract: every scenario in tests/fixtures/plan_migration/ must reach the same v12 document here and in the frontend `planMigrationCorpus.test.ts` mirror, which reads the same file with `readPlanDocument`."""
+        """Cross-language contract: every scenario in tests/fixtures/plan_migration/ must reach the same v13 document here and in the frontend `planMigrationCorpus.test.ts` mirror, which reads the same file with `readPlanDocument`."""
         migrated, _ = migrator.migrate(fixture["input"])
 
         document = PlanDocument.model_validate(migrated)
@@ -93,14 +93,14 @@ class TestPlanMigrationCorpus:
         with pytest.raises(ERROR_CLASSES_BY_CODE[fixture["expected_error"]]):
             migrator.migrate(fixture["input"])
 
-    def test_migrate__when_given_the_bundled_demo_plan__reaches_the_documented_v12_shape(
+    def test_migrate__when_given_the_bundled_demo_plan__reaches_the_documented_v13_shape(
         self, migrator: PlanMigrator
     ) -> None:
-        """The seeded demo is real v5 content: 9 walls, 9 openings, 49 devices. Its v12 shape is the input plus exactly the six document slots added since, a colour and no junctions on every wall, a door style on every opening, an unset depth on every device two free ends on every dimension and a zero rotation on every label — and the frontend mirror asserts this same expectation, element for element."""
+        """The seeded demo is real v5 content: 9 walls, 9 openings, 49 devices. Its v13 shape is the input plus exactly the six document slots added since, a colour and no junctions on every wall, a door style on every opening, an unset depth on every device two free ends on every dimension and a zero rotation on every label — and the frontend mirror asserts this same expectation, element for element."""
         raw: dict[str, Any] = json.loads(DEMO_DOCUMENT_PATH.read_text())
         expected = {
             **raw,
-            "schema_version": 12,
+            "schema_version": 13,
             "joints": [],
             "guides": [],
             "preset_lists": {},

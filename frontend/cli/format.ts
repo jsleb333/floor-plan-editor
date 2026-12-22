@@ -90,6 +90,10 @@ function anchorPhrase(anchor: DimensionAnchor | null): string {
       return `on ${anchor.wall_id} vertex ${anchor.vertex_index}`
     case 'face_end':
       return `on ${anchor.wall_id} ${anchor.end} ${anchor.side} corner`
+    case 'face_corner': {
+      const bevel = anchor.bevel_end === 'departing' ? ' (departing)' : ''
+      return `on ${anchor.wall_id} bend ${anchor.vertex_index} ${anchor.side} corner${bevel}`
+    }
     case 'segment': {
       const face = anchor.side === null ? '' : ` ${anchor.side}`
       return `on ${anchor.wall_id} segment ${anchor.segment_index} at ${inches(anchor.t)}${face}`

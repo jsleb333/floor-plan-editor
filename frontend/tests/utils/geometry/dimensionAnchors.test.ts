@@ -26,6 +26,36 @@ function cornerPair(): Wall[] {
   ]
 }
 
+/** A 4"-thick wall east then south: outer corner at (102, -2) on the left, inner at (98, 2). */
+function bend(overrides: Partial<Wall> = {}): Wall {
+  return makeWall({
+    id: 'bend',
+    thickness_in: 4,
+    vertices: [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 80 },
+    ],
+    ...overrides,
+  })
+}
+
+/** A bend that doubles back at about 11 degrees: too sharp to mitre on either side. */
+function hairpin(): Wall {
+  return bend({
+    vertices: [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 0, y: 20 },
+    ],
+  })
+}
+
+/** Where `anchor` lies with `walls` as they are now. */
+function pointOf(anchor: DimensionAnchor, ...walls: Wall[]): Point | null {
+  return resolveDimensionAnchor(anchor, walls, networkOf(walls))
+}
+
 function networkOf(walls: Wall[]) {
   return resolveWallNetwork(walls, deriveJoints(walls))
 }
@@ -93,6 +123,123 @@ describe('resolveDimensionAnchor', () => {
     )
 
     expectPointClose(point as Point, { x: 122, y: -2 })
+  })
+
+  describe('on a face corner at a bend', () => {
+    const outer: DimensionAnchor = {
+      kind: 'face_corner',
+      wall_id: 'bend',
+      vertex_index: 1,
+      side: 'left',
+      bevel_end: 'arriving',
+    }
+    const inner: DimensionAnchor = { ...outer, side: 'right' }
+
+    it.each([
+      ['as drawn', bend(), { x: 102, y: -2 }, { x: 98, y: 2 }],
+      ['thickened', bend({ thickness_in: 12 }), { x: 106, y: -6 }, { x: 94, y: 6 }],
+      [
+        'on another reference side',
+        bend({ reference: 'right' }),
+        { x: 104, y: -4 },
+        { x: 100, y: 0 },
+      ],
+      [
+        'moved',
+        bend({
+          vertices: [
+            { x: 10, y: 5 },
+            { x: 150, y: 5 },
+            { x: 150, y: 85 },
+          ],
+        }),
+        { x: 152, y: 3 },
+        { x: 148, y: 7 },
+      ],
+    ])('stays on the outer and inner corner of a wall %s', (_, wall, onOuter, onInner) => {
+      expectPointClose(pointOf(outer, wall) as Point, onOuter)
+      expectPointClose(pointOf(inner, wall) as Point, onInner)
+    })
+
+    it('names the corners at every vertex of a closed wall, the first one included', () => {
+      const room = bend({
+        closed: true,
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+          { x: 100, y: 80 },
+          { x: 0, y: 80 },
+        ],
+      })
+
+      expectPointClose(pointOf({ ...outer, vertex_index: 0 }, room) as Point, { x: -2, y: -2 })
+      expectPointClose(pointOf({ ...inner, vertex_index: 3 }, room) as Point, { x: 2, y: 78 })
+    })
+
+    it('tells the two ends of a bevel apart, and both mean the corner once it mitres again', () => {
+      const departing: DimensionAnchor = { ...outer, bevel_end: 'departing' }
+
+      const arrivingPoint = pointOf(outer, hairpin()) as Point
+      const departingPoint = pointOf(departing, hairpin()) as Point
+
+      expectPointClose(arrivingPoint, { x: 100, y: -2 })
+      expect(departingPoint.y).toBeGreaterThan(0)
+      expectPointClose(pointOf(departing, bend()) as Point, { x: 102, y: -2 })
+    })
+
+    it('rests on the face beside the vertex once the bend is straightened', () => {
+      const straight = bend({
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+          { x: 180, y: 0 },
+        ],
+      })
+
+      expectPointClose(pointOf(outer, straight) as Point, { x: 100, y: -2 })
+      expectPointClose(pointOf(inner, straight) as Point, { x: 100, y: 2 })
+    })
+
+    it('keeps its place when another wall covers the corner', () => {
+      const cover = makeWall({
+        id: 'cover',
+        thickness_in: 30,
+        vertices: [
+          { x: 60, y: 0 },
+          { x: 160, y: 0 },
+        ],
+      })
+      const walls = [bend(), cover]
+      const network = resolveWallNetwork(walls, [])
+      expect(network.walls.get('bend')?.corners).toEqual([])
+
+      expectPointClose(resolveDimensionAnchor(outer, walls, network) as Point, { x: 102, y: -2 })
+    })
+
+    it('takes the corner the wall end makes when its vertex has become a free end', () => {
+      const [a, b] = cornerPair()
+
+      expectPointClose(pointOf({ ...outer, wall_id: 'a' }, a, b) as Point, { x: 122, y: -2 })
+    })
+
+    it('ignores a repeated vertex next to the bend', () => {
+      const doubled = bend({
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+          { x: 100, y: 0 },
+          { x: 100, y: 80 },
+        ],
+      })
+
+      expectPointClose(pointOf(outer, doubled) as Point, { x: 102, y: -2 })
+      expectPointClose(pointOf({ ...outer, vertex_index: 2 }, doubled) as Point, { x: 102, y: -2 })
+    })
+
+    it('resolves nothing once the vertex or the wall is gone', () => {
+      expect(pointOf({ ...outer, vertex_index: 3 }, bend())).toBeNull()
+      expect(pointOf({ ...outer, wall_id: 'gone' }, bend())).toBeNull()
+    })
   })
 
   it('resolves nothing once the wall or the vertex it names is gone', () => {

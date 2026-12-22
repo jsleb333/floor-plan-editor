@@ -11,7 +11,7 @@ export { solveConstraints, violations, type ConstraintSolution } from './constra
 export { cornerJointId, flushJointId, teeJointId } from './jointIdentity'
 export { standingParts, teeOverhangIn } from './standingRelations'
 export { endCornerHost, wallsTurningAt } from './endCorners'
-export { cornerHostSegment, type FaceCorner } from './faceCorners'
+export { cornerHostSegment, faceJoinAt, wallEndAt, type FaceCorner } from './faceCorners'
 export {
   flushSpinePoint,
   sharedSide,

@@ -641,8 +641,9 @@ function guidesFreedBy(document: PlanDocument, wallId: string): Guide[] {
  * dimension was last written — whoever wrote it, the editor or the CLI.
  */
 function withLiveEnds(document: PlanDocument, dimension: Dimension): Dimension {
-  const needsNetwork =
-    dimension.anchor1?.kind === 'face_end' || dimension.anchor2?.kind === 'face_end'
+  const needsNetwork = [dimension.anchor1, dimension.anchor2].some(
+    (anchor) => anchor?.kind === 'face_end' || anchor?.kind === 'face_corner',
+  )
   const network = needsNetwork ? resolveWallNetwork(document.walls, document.joints) : undefined
   return resolveDimension(dimension, document.walls, network)
 }

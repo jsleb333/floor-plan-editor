@@ -7,6 +7,7 @@ import type {
   deviceAttachmentSchema,
   deviceSchema,
   deviceTypeSchema,
+  bevelEndSchema,
   dimensionAnchorSchema,
   dimensionSchema,
   doorStyleSchema,
@@ -152,6 +153,9 @@ export type Dimension = z.output<typeof dimensionSchema>
 
 /** The wall geometry a dimension end follows (spec S8), discriminated by `kind`. */
 export type DimensionAnchor = z.output<typeof dimensionAnchorSchema>
+
+/** Which of the two corners of a bevelled bend: the end of the arriving segment, or the start of the departing one. */
+export type BevelEnd = z.output<typeof bevelEndSchema>
 
 /**
  * Placement of the underlay image in world space: the world position of the

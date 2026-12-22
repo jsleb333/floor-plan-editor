@@ -1181,6 +1181,53 @@ describe('dimension ends anchored to walls (spec S8)', () => {
     expect(revert(result.document, result.applied)).toEqual(document)
   })
 
+  /** East then south, 4" thick, with a dimension across the bend whose stored points are stale. */
+  function bendDocument(): PlanDocument {
+    const corner = { kind: 'face_corner', wall_id: 'wall-1', vertex_index: 1 } as const
+    return makeDocument({
+      walls: [
+        makeWall({
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 100, y: 0 },
+            { x: 100, y: 80 },
+          ],
+          thickness_in: 4,
+        }),
+      ],
+      dimensions: [
+        makeDimension({
+          anchor1: { ...corner, side: 'left', bevel_end: 'arriving' },
+          anchor2: { ...corner, side: 'right', bevel_end: 'arriving' },
+        }),
+      ],
+    })
+  }
+
+  it('frees the ends on the corners of a bend where they were when the wall is deleted', () => {
+    const document = bendDocument()
+
+    const result = executeCommand(document, { type: 'removeWall', wallId: 'wall-1' })
+
+    expect(result.document.dimensions).toEqual([
+      makeDimension({ p1: { x: 102, y: -2 }, p2: { x: 98, y: 2 } }),
+    ])
+    expect(revert(result.document, result.applied)).toEqual(document)
+  })
+
+  it('stores where the corner of a bend is whenever a dimension on it is written', () => {
+    const document = bendDocument()
+    const [dimension] = document.dimensions
+
+    const written = executeCommand(document, {
+      type: 'updateDimension',
+      dimensionId: dimension.id,
+      dimension: { ...dimension, offset_in: 30 },
+    }).document
+
+    expect(written.dimensions[0]).toMatchObject({ p1: { x: 102, y: -2 }, p2: { x: 98, y: 2 } })
+  })
+
   it('stores where an anchored end resolves whenever a dimension is written', () => {
     const document = anchoredDocument()
     const dimension = { ...document.dimensions[0], id: 'added' }

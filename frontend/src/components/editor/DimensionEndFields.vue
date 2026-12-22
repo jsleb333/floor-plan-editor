@@ -52,7 +52,9 @@ const host = computed(() => dimensionEndHost(props.dimension, props.end, props.w
 const anchorLabel = computed(() => {
   if (!anchor.value) return 'free point'
   if (anchor.value.kind === 'vertex') return 'on a wall vertex'
-  if (anchor.value.kind === 'face_end') return 'on a wall corner'
+  if (anchor.value.kind === 'face_end' || anchor.value.kind === 'face_corner') {
+    return 'on a wall corner'
+  }
   return anchor.value.side === null ? 'on a wall line' : 'on a wall face'
 })
 

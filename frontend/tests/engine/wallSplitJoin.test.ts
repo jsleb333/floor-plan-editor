@@ -6,7 +6,15 @@ import type { EditorCommand } from '@/engine/commands'
 import { adoptRelations, executeCommand } from '@/engine/planEngine'
 import type { AppliedCommand } from '@/engine/planEngine'
 import { planJoinWalls, planSplitWall } from '@/engine/wallSplitJoin'
-import type { Dimension, DimensionAnchor, Guide, Joint, PlanDocument, Wall } from '@/types/plan'
+import type {
+  Dimension,
+  DimensionAnchor,
+  Guide,
+  Joint,
+  PlanDocument,
+  Wall,
+  WallSide,
+} from '@/types/plan'
 import {
   cornerJointId,
   deriveJoints,
@@ -1416,6 +1424,21 @@ describe('dimension anchors through a split or a join (spec S8)', () => {
     return document.dimensions.map((dimension) => [dimension.anchor1, dimension.anchor2])
   }
 
+  function cornerOf(
+    wallId: string,
+    vertexIndex: number,
+    side: WallSide,
+    bevelEnd: 'arriving' | 'departing' = 'arriving',
+  ): DimensionAnchor {
+    return {
+      kind: 'face_corner',
+      wall_id: wallId,
+      vertex_index: vertexIndex,
+      side,
+      bevel_end: bevelEnd,
+    }
+  }
+
   function uWithDimensions(): PlanDocument {
     return withDimensions(uDocument(), [
       {
@@ -1554,7 +1577,7 @@ describe('dimension anchors through a split or a join (spec S8)', () => {
 
   const join: EditorCommand = { type: 'joinWalls', wallId: 'east', otherWallId: 'south' }
 
-  it('a join moves anchors onto the merged wall and frees a corner it dissolves', () => {
+  it('a join moves anchors onto the merged wall, one on the corner where they met onto its bend', () => {
     const before = cornerWithDimensions(false)
     const after = run(before, join)
 
@@ -1563,8 +1586,14 @@ describe('dimension anchors through a split or a join (spec S8)', () => {
         { kind: 'vertex', wall_id: 'east', vertex_index: 2 },
         { kind: 'segment', wall_id: 'east', segment_index: 1, t: 20, side: 'left' },
       ],
-      [null, { kind: 'face_end', wall_id: 'east', end: 'end', side: 'right' }],
-      [null, { kind: 'vertex', wall_id: 'east', vertex_index: 0 }],
+      [
+        cornerOf('east', 1, 'right'),
+        { kind: 'face_end', wall_id: 'east', end: 'end', side: 'right' },
+      ],
+      [
+        cornerOf('east', 1, 'left', 'departing'),
+        { kind: 'vertex', wall_id: 'east', vertex_index: 0 },
+      ],
     ])
     expectSameAttachmentDrawing(before, after)
   })
@@ -1578,10 +1607,205 @@ describe('dimension anchors through a split or a join (spec S8)', () => {
         { kind: 'vertex', wall_id: 'east', vertex_index: 2 },
         { kind: 'segment', wall_id: 'east', segment_index: 1, t: 60, side: 'right' },
       ],
-      [null, { kind: 'face_end', wall_id: 'east', end: 'end', side: 'left' }],
-      [null, { kind: 'vertex', wall_id: 'east', vertex_index: 0 }],
+      [
+        cornerOf('east', 1, 'right'),
+        { kind: 'face_end', wall_id: 'east', end: 'end', side: 'left' },
+      ],
+      [
+        cornerOf('east', 1, 'right', 'departing'),
+        { kind: 'vertex', wall_id: 'east', vertex_index: 0 },
+      ],
     ])
     expectSameAttachmentDrawing(before, after)
+  })
+
+  /** The outer and inner corner at every bend of `wallId`, one dimension per vertex. */
+  function acrossBends(wallId: string, vertices: readonly number[]): Partial<Dimension>[] {
+    return vertices.map((vertex) => ({
+      id: `bend-${vertex}`,
+      anchor1: cornerOf(wallId, vertex, 'left'),
+      anchor2: cornerOf(wallId, vertex, 'right'),
+    }))
+  }
+
+  it('a split at a bend turns its corners into the end corners of the first piece', () => {
+    const before = withDimensions(uDocument(), acrossBends('u', [1, 2]))
+    const after = run(before, {
+      type: 'splitWall',
+      wallId: 'u',
+      at: { vertex_index: 1 },
+      newWallId: 'u2',
+    })
+
+    expect(anchorsOf(after)).toEqual([
+      [
+        { kind: 'face_end', wall_id: 'u', end: 'end', side: 'left' },
+        { kind: 'face_end', wall_id: 'u', end: 'end', side: 'right' },
+      ],
+      [cornerOf('u2', 1, 'left'), cornerOf('u2', 1, 'right')],
+    ])
+    expectSameAttachmentDrawing(before, after)
+
+    const back = run(after, { type: 'joinWalls', wallId: 'u', otherWallId: 'u2' })
+    expect(anchorsOf(back)).toEqual(anchorsOf(before))
+    expectSameAttachmentDrawing(before, back)
+  })
+
+  it('a split inside a segment keeps the corners of the bends on either side', () => {
+    const before = withDimensions(uDocument(), acrossBends('u', [1, 2]))
+    const after = run(before, {
+      type: 'splitWall',
+      wallId: 'u',
+      at: { segment_index: 1, t: 10 },
+      newWallId: 'u2',
+    })
+
+    expect(anchorsOf(after)).toEqual([
+      [cornerOf('u', 1, 'left'), cornerOf('u', 1, 'right')],
+      [cornerOf('u2', 1, 'left'), cornerOf('u2', 1, 'right')],
+    ])
+    expectSameAttachmentDrawing(before, after)
+  })
+
+  it('a closed wall keeps its corners when opened, cut in two and closed again', () => {
+    const closed = withDimensions(roomDocument(), acrossBends('room', [0, 1, 2, 3]))
+    const opened = run(closed, {
+      type: 'splitWall',
+      wallId: 'room',
+      at: { vertex_index: 1 },
+      newWallId: 'unused',
+    })
+
+    expect(anchorsOf(opened).map(([left]) => left)).toEqual([
+      cornerOf('room', 3, 'left'),
+      cornerOf('room', 0, 'left'),
+      cornerOf('room', 1, 'left'),
+      cornerOf('room', 2, 'left'),
+    ])
+    expectSameAttachmentDrawing(closed, opened)
+
+    const halves = run(opened, {
+      type: 'splitWall',
+      wallId: 'room',
+      at: { vertex_index: 2 },
+      newWallId: 'half',
+    })
+    expect(anchorsOf(halves).map(([left]) => left)).toEqual([
+      cornerOf('half', 1, 'left'),
+      { kind: 'face_end', wall_id: 'room', end: 'start', side: 'left' },
+      cornerOf('room', 1, 'left'),
+      { kind: 'face_end', wall_id: 'room', end: 'end', side: 'left' },
+    ])
+    expectSameAttachmentDrawing(closed, halves)
+
+    const again = run(halves, { type: 'joinWalls', wallId: 'room', otherWallId: 'half' })
+    expect(wallOf(again, 'room').closed).toBe(true)
+    expect(anchorsOf(again).every(([left]) => left?.kind === 'face_corner')).toBe(true)
+    expectSameAttachmentDrawing(closed, again)
+  })
+
+  it('reversing a wall to join it swaps the faces of its corners and the ends of their bevels', () => {
+    const document = healed(
+      makeDocument({
+        walls: [
+          makeWall({
+            id: 'west',
+            thickness_in: 4,
+            vertices: [
+              { x: -100, y: 60 },
+              { x: 0, y: 0 },
+            ],
+          }),
+          // Doubles back too sharply to mitre, then drawn towards the corner with `west`.
+          makeWall({
+            id: 'zigzag',
+            thickness_in: 4,
+            vertices: [
+              { x: 0, y: 20 },
+              { x: 100, y: 0 },
+              { x: 0, y: 0 },
+            ],
+          }),
+        ],
+      }),
+    )
+    const before = withDimensions(document, [
+      {
+        anchor1: cornerOf('zigzag', 1, 'right'),
+        anchor2: cornerOf('zigzag', 1, 'right', 'departing'),
+      },
+    ])
+    const after = run(before, { type: 'joinWalls', wallId: 'west', otherWallId: 'zigzag' })
+
+    expect(anchorsOf(after)).toEqual([
+      [cornerOf('west', 2, 'left', 'departing'), cornerOf('west', 2, 'left')],
+    ])
+    expectSameAttachmentDrawing(before, after)
+  })
+
+  it('a join at a corner too sharp to mitre keeps every end on its own end of the bevel', () => {
+    const document = healed(
+      makeDocument({
+        walls: [
+          makeWall({ id: 'out', thickness_in: 4 }),
+          makeWall({
+            id: 'back',
+            thickness_in: 4,
+            vertices: [
+              { x: 120, y: 0 },
+              { x: 0, y: 20 },
+            ],
+          }),
+        ],
+      }),
+    )
+    const before = withDimensions(
+      document,
+      (['left', 'right'] as const).map((side) => ({
+        id: side,
+        anchor1: { kind: 'face_end', wall_id: 'out', end: 'end', side },
+        anchor2: { kind: 'face_end', wall_id: 'back', end: 'start', side },
+      })),
+    )
+    const after = run(before, { type: 'joinWalls', wallId: 'out', otherWallId: 'back' })
+
+    expect(anchorsOf(after)).toEqual([
+      [cornerOf('out', 1, 'left'), cornerOf('out', 1, 'left', 'departing')],
+      [cornerOf('out', 1, 'right'), cornerOf('out', 1, 'right', 'departing')],
+    ])
+    expectSameAttachmentDrawing(before, after)
+  })
+
+  it('a join dropping a straight vertex renumbers the corners past it', () => {
+    const split = run(withDimensions(uDocument(), acrossBends('u', [1, 2])), {
+      type: 'splitWall',
+      wallId: 'u',
+      at: { segment_index: 0, t: 80 },
+      newWallId: 'u2',
+    })
+    const after = run(split, { type: 'joinWalls', wallId: 'u', otherWallId: 'u2' })
+
+    expect(wallOf(after, 'u').vertices).toHaveLength(4)
+    expect(anchorsOf(after)).toEqual([
+      [cornerOf('u', 1, 'left'), cornerOf('u', 1, 'right')],
+      [cornerOf('u', 2, 'left'), cornerOf('u', 2, 'right')],
+    ])
+    expectSameAttachmentDrawing(split, after)
+  })
+
+  it('a corner a later edit of the merged wall moves takes the dimension along', () => {
+    const joined = run(cornerWithDimensions(false), join)
+    const wall = wallOf(joined, 'east')
+    const after = run(joined, {
+      type: 'updateWall',
+      wallId: 'east',
+      wall: { ...wall, thickness_in: 8 },
+    })
+    const network = resolveWallNetwork(after.walls, after.joints)
+
+    const inner = resolveDimension(after.dimensions[1], after.walls, network).p1
+    expect(inner.x).toBeCloseTo(92, 9)
+    expect(inner.y).toBeCloseTo(8, 9)
   })
 
   it('a join inverts back to the anchors it rewrote', () => {
