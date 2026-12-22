@@ -33,8 +33,8 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G19 | The tape measure is available in every mode, Electrical included | E10 (D3) | S | done | M works in Electrical mode too |
 | G20 | The wire tool refuses to put a device on a second circuit (data and low-voltage pseudo-circuits keep their exception) | C3 (D7) | M | done | Engine refuses a second circuit of any kind (sources exempt); wire tool shows why before the click |
 | G21 | Delete removes the selection whatever tool is armed | E4 (D8) | S | done | Falls through after the armed tool's own key handling |
-| G22 | Joining walls drops the shared vertex when the two segments are collinear, so split then join round-trips | S3 | S | todo | |
-| G23 | A closed wall opened by a split has its first and last vertices on one point; their drag handles overlap | S3 | S | todo | |
+| G22 | Joining walls drops the shared vertex when the two segments are collinear, so split then join round-trips | S3 | S | done | The vertex stays where something depends on it: one segment locked, a dimension on it, a clamped element |
+| G23 | A closed wall opened by a split has its first and last vertices on one point; their drag handles overlap | S3 | S | done | One handle for both ends, moving them together. See D12 |
 | G24 | Deleting a wall that carries wired devices offers the same reconnect-or-delete choice as deleting a device | W5 | S | todo | |
 | G25 | ARCHITECTURE.md still names `junctions` and `junctionTrim.ts` in the stored-vs-derived table and module map | docs | S | todo | |
 | G26 | Labels can be rotated: a `rotation_deg` field (schema change, after G4), drawn on canvas and in export, editable in the Inspector and the CLI. Requested 2026-12-19 | S7 | M | done | Schema v12; rotates about the label's anchor on canvas and in export; Inspector field with 0°/90° buttons |
@@ -46,6 +46,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G32 | A wall started or ended on the mitred corner between two separate walls is usually left unattached; it records a relation only when square to the mitre line | S3a | S | todo | |
 | G33 | Outer bend corners can't anchor dimensions, and inner ones anchor by distance along the segment, so a thickness change shifts them off the corner. Needs a new anchor kind (schema change) | S8 | M | todo | |
 | G34 | The export legend lists a selected circuit that has no wires on the sheet | X5 | S | todo | |
+| G35 | After a closed wall is opened, dragging its first or last segment, or typing its length, moves only one of the two coincident ends and tears the ring | S3 | S | todo | |
 
 ## Decisions
 
@@ -66,11 +67,13 @@ items.
 | D9 | Delete the loop-close fallback notice from S1c? The nudge step closes every loop first, so it can't happen | Deleted from spec S1c |
 | D10 | Refresh §8 data model and §9 API in the spec (v1 → v10, renamed fields) | Waits on D1 |
 | D11 | Should the creation card also offer default device loads? §5.9 says all plan settings are seeded there, P5 lists only thickness presets and precision | Open |
+| D12 | After splitting a closed wall, should its two ends be separable by dragging? Since G23 they share one handle, so making a gap takes a second split and deleting a piece | Open |
 
 ## Log
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-22 · **G22 and G23 done.** Joining walls on a straight run drops the vertex they met at, so split then join gives the original wall back. A wall ending where it starts, as splitting a closed wall leaves it, has one handle on that corner; before, dragging it moved one end and tore the ring open. Left over: untested in a browser; a closed wall opened by one split can't be closed again by a join, only by undo; segment edits logged as G35.
 - 2026-12-22 · **G19 done.** The tape measure is on the Electrical tool rail, on M like in the other modes. Untested in a browser.
 - 2026-12-22 · **G17 done.** The PNG export takes a typed scale, shows the image size, and refuses an image over 16 megapixels before the click, giving the largest scale that fits. The label Inspector takes a typed size next to the presets. Left over: untested in a browser, a real PNG at a custom scale included; a very long, thin sheet could still pass a browser's limit on one side.
 - 2026-12-22 · **G16 done.** A free dimension end takes a typed X or Y; an end anchored to a wall can be released, and one anchored along a segment takes a distance from its start. Values off the segment or giving a zero length are refused. Left over: untested in a browser; nothing on the canvas shows which end is P1 or P2, or where a segment starts.
