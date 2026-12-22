@@ -53,21 +53,22 @@ export function solveConstraints(
     if (fixedId === undefined) break
     for (const joint of byWall.get(fixedId) ?? []) {
       if (settled.has(joint.id)) continue
-      const freeId = wallIdsOf(joint).find((id) => id !== fixedId)
-      if (freeId === undefined) continue
       settled.add(joint.id)
+      // A corner may join three walls or more; all the others follow this one.
+      for (const freeId of new Set(wallIdsOf(joint))) {
+        if (freeId === fixedId) continue
+        const free = working.get(freeId)
+        const fixed = working.get(fixedId)
+        if (!free || !fixed || free.locked_segments.length > 0) continue
+        const corrected = satisfy(joint, fixed, free)
+        if (!corrected) continue
 
-      const free = working.get(freeId)
-      const fixed = working.get(fixedId)
-      if (!free || !fixed || free.locked_segments.length > 0) continue
-      const corrected = satisfy(joint, fixed, free)
-      if (!corrected) continue
-
-      working.set(freeId, corrected)
-      moved.set(freeId, corrected)
-      if (!seen.has(freeId)) {
-        seen.add(freeId)
-        queue.push(freeId)
+        working.set(freeId, corrected)
+        moved.set(freeId, corrected)
+        if (!seen.has(freeId)) {
+          seen.add(freeId)
+          queue.push(freeId)
+        }
       }
     }
   }

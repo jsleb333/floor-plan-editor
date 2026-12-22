@@ -78,6 +78,35 @@ describe('solveConstraints', () => {
     })
   })
 
+  it('brings every wall of a corner of three along, whichever one moves', () => {
+    const arm = (id: string, far: { x: number; y: number }, node = { x: 0, y: 0 }): Wall =>
+      wall(id, [node, far], 6)
+    const walls = [
+      arm('east', { x: 100, y: 0 }),
+      arm('south', { x: 0, y: 100 }),
+      arm('west', { x: -100, y: 0 }),
+    ]
+    const node: Joint = {
+      id: 'node',
+      kind: 'corner',
+      ends: walls.map((member) => ({ wall_id: member.id, end: 'start' as const })),
+      rule: 'miter',
+    }
+    const target = { x: 5, y: -20 }
+    for (const edited of walls) {
+      const after = walls.map((member) =>
+        member.id === edited.id ? arm(member.id, member.vertices[1], target) : member,
+      )
+
+      const result = solveConstraints(after, [node], [edited.id])
+
+      expect(result.unsatisfiedJointIds).toEqual([])
+      for (const other of walls.filter((member) => member.id !== edited.id)) {
+        expect(result.moved.get(other.id)?.vertices).toEqual([target, other.vertices[1]])
+      }
+    }
+  })
+
   describe('tee', () => {
     /** 12" host running south on x = 0: surfaces at x = +6 and x = -6. */
     const host = wall(
