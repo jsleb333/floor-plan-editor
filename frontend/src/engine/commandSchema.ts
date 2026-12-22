@@ -57,7 +57,12 @@ const commandUnion = z.discriminatedUnion('type', [
   z.object({ type: z.literal('addJoints'), joints: z.array(jointSchema) }),
   z.object({ type: z.literal('removeJoints'), jointIds: z.array(z.string()) }),
   z.object({ type: z.literal('updateWall'), wallId: z.string(), wall: wallSchema }),
-  z.object({ type: z.literal('removeWall'), wallId: z.string() }),
+  z.object({
+    type: z.literal('removeWall'),
+    wallId: z.string(),
+    wires: z.enum(['delete', 'reconnect']).optional(),
+    bridgeWireIds: z.array(z.string()).optional(),
+  }),
   z.object({
     type: z.literal('splitWall'),
     wallId: z.string(),

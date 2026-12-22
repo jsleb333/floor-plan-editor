@@ -3,11 +3,14 @@ import type { Point, Wire } from '@/types/plan'
 import { autoCurveControlPoints } from './geometry/wires'
 
 /**
- * The wires that keep a circuit connected when one of its devices is deleted
- * and the user chose to reconnect (spec W5). Pure: the caller supplies fresh
- * ids and the engine applies the result.
+ * The wires that keep each circuit connected when `removedIds` are deleted
+ * together and the user chose to reconnect (spec W5). Pure: the caller supplies
+ * fresh ids and the engine applies the result. No new wire touches a removed
+ * device, and there are never more new wires than wires touching one.
  *
- * Rule, per circuit, over the wires touching `deviceId` on that circuit:
+ * The devices are bridged around one after the other, so a chain of removed
+ * devices is bridged across. Rule for one device, per circuit, over the wires
+ * touching it on that circuit:
  * - one wire: nothing to bridge, the wire is simply dropped;
  * - two or more: the "hub" is the far end of the first wire arriving at the
  *   device (wires run source to load, so an arriving wire comes from the
@@ -19,17 +22,37 @@ import { autoCurveControlPoints } from './geometry/wires'
  *   the hub on that circuit gets no new wire.
  *
  * Each new wire's curve is built from the old wires' control points nearest
- * those far ends (the hub wire's for the hub end, the other wire's for the
- * other end), so the outer shape of the chain is kept; wires without exactly
- * two control points fall back to the auto-curve between the two devices (a
- * straight wire when a position does not resolve).
+ * its two ends, so the outer shape of the chain is kept; when one of those
+ * wires does not have exactly two control points it falls back to the
+ * auto-curve between the two devices (a straight wire when a position does not
+ * resolve).
  */
 export function planWireBridges(
   wires: readonly Wire[],
-  deviceId: string,
+  removedIds: Iterable<string>,
   newId: () => string,
   positionOf: (deviceId: string) => Point | null = () => null,
 ): Wire[] {
+  const existing = new Set(wires)
+  let remaining = [...wires]
+  for (const deviceId of removedIds) remaining = bridgeAround(remaining, deviceId)
+  return remaining
+    .filter((wire) => !existing.has(wire))
+    .map((bridge) => ({
+      ...bridge,
+      id: newId(),
+      control_points:
+        bridge.control_points.length === 2
+          ? bridge.control_points
+          : autoCurve(positionOf, bridge.from_device_id, bridge.to_device_id),
+    }))
+}
+
+/**
+ * `wires` with those touching `deviceId` replaced by its bridges. The bridges
+ * have no id yet, and no control points when they need the auto-curve.
+ */
+function bridgeAround(wires: readonly Wire[], deviceId: string): Wire[] {
   const touching = wires.filter(
     (wire) => wire.from_device_id === deviceId || wire.to_device_id === deviceId,
   )
@@ -61,16 +84,15 @@ export function planWireBridges(
       const hubPoint = pointNear(hubWire, hubId)
       const otherPoint = pointNear(wire, otherId)
       bridges.push({
-        id: newId(),
+        id: '',
         circuit_id: circuitId,
         from_device_id: hubId,
         to_device_id: otherId,
-        control_points:
-          hubPoint && otherPoint ? [hubPoint, otherPoint] : autoCurve(positionOf, hubId, otherId),
+        control_points: hubPoint && otherPoint ? [hubPoint, otherPoint] : [],
       })
     }
   }
-  return bridges
+  return [...wires.filter((wire) => !touching.includes(wire)), ...bridges]
 }
 
 function autoCurve(

@@ -313,8 +313,9 @@ browser's own PNG export, which needs a browser.
   plan, for one) persists what `healJoints` derives on load, exactly as the
   editor's first autosave does.
 
-- `executeCommand` keeps today's recursion: a `removeWall` cascade routes each
-  hosted device through the device cascade, so its wires and links go too, and
+- `executeCommand` keeps today's recursion: a `removeWall` cascade routes the
+  hosted devices through the device cascade, so their wires and links go too
+  (or, with `wires: 'reconnect'`, their wires are bridged around them), and
   frees the guides and dimension ends anchored to the wall where they are.
 - `addDimension` and `updateDimension` store, for each anchored end, the point
   it resolves to, so a batch may give any `p1`/`p2` for an anchored end (spec

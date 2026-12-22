@@ -244,6 +244,48 @@ describe('plan CLI on a plan file', () => {
     ])
   })
 
+  it.each([
+    [{}, []],
+    [
+      { wires: 'reconnect', bridgeWireIds: ['bridge'] },
+      [{ id: 'bridge', from: 'panel', to: 'end' }],
+    ],
+  ])('removes a wall, treating the wires of its devices as asked (%j)', async (option, left) => {
+    await writePlanFile(
+      planFile,
+      'Wired wall',
+      makeDocument({
+        walls: [makeWall()],
+        devices: [
+          makeDevice({ id: 'panel', type: 'panel', attachment: null, position: { x: 0, y: 40 } }),
+          makeDevice({ id: 'middle' }),
+          makeDevice({ id: 'end', attachment: null, position: { x: 90, y: 40 } }),
+        ],
+        circuits: [makeCircuit()],
+        wires: [
+          makeWire({ id: 'first', from_device_id: 'panel', to_device_id: 'middle' }),
+          makeWire({ id: 'second', from_device_id: 'middle', to_device_id: 'end' }),
+        ],
+      }),
+    )
+    const batch = await writeBatch('remove-wall.json', [
+      { type: 'removeWall', wallId: 'wall-1', ...option },
+    ])
+
+    const outcome = await runCli(['apply', planFile, batch, '--force'])
+
+    expect(outcome.status).toBe(0)
+    const document = await readPlanFileDocument(planFile)
+    expect(document.devices.map((device) => device.id)).toEqual(['panel', 'end'])
+    expect(
+      document.wires.map((wire) => ({
+        id: wire.id,
+        from: wire.from_device_id,
+        to: wire.to_device_id,
+      })),
+    ).toEqual(left)
+  })
+
   it('reads the batch from standard input', async () => {
     const stdin = JSON.stringify({ commands: [{ type: 'removeWire', wireId: 'feed' }] })
 

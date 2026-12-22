@@ -197,6 +197,19 @@ and limits: [PLAN_ENGINE_CLI.md](PLAN_ENGINE_CLI.md). Run it from `frontend/`;
    there keep their load, written as their own `load_w`. `"loadW": null` returns
    the type to the catalog default. Without `fromLoadW`, the second command
    replaces every other load of the type, including those set by hand.
+
+   `removeDevice` and `removeWall` delete the wires of the devices that go,
+   unless the command asks to reconnect them. Each circuit is then bridged
+   around those devices, with the wire ids you give:
+
+   ```json
+   [
+     { "type": "removeWall", "wallId": "partition", "wires": "reconnect", "bridgeWireIds": ["b1", "b2"] }
+   ]
+   ```
+
+   One id per wire touching a deleted device is always enough; unused ids are
+   ignored, and too few refuses the batch.
 4. **Check it.** `render <plan> --out plan.png` draws the editor's SVG export
    (`.svg` writes it as is). `--no-structure`, `--no-devices` and `--no-legend`
    each leave that part out; wires stay without the devices.

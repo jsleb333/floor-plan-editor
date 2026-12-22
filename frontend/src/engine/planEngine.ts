@@ -1,7 +1,8 @@
 import { applyCommand, invertCommand } from '@/engine/commands'
-import type { EditorCommand } from '@/engine/commands'
+import type { DeviceWireOptions, EditorCommand } from '@/engine/commands'
 import { planApplyDeviceDefaultLoad, planSetDeviceDefaultLoad } from '@/engine/deviceDefaults'
 import type { DeviceDefaultPlan } from '@/engine/deviceDefaults'
+import { devicesRemovedWith, wiresTouching } from '@/engine/deviceRemoval'
 import { wireCircuitRefusal } from '@/engine/wireCircuits'
 import { planJoinWalls, planSplitWall } from '@/engine/wallSplitJoin'
 import type { WallEditPlan } from '@/engine/wallSplitJoin'
@@ -180,7 +181,7 @@ function expand(run: Run, command: EditorCommand): boolean {
     case 'removeWall':
       return expandRemoveWall(run, command)
     case 'removeDevice':
-      return expandRemoveDevice(run, command)
+      return removeDevices(run, new Set([command.deviceId]), command)
     case 'removeCircuit':
       return expandRemoveCircuit(run, command)
     case 'updateWall': {
@@ -254,8 +255,9 @@ function applyPlan(run: Run, plan: WallEditPlan | DeviceDefaultPlan): boolean {
 
 /**
  * A wall takes its openings and attached devices with it (spec §4.2: nothing
- * floats); each device goes through its own cascade, so its wires and links go
- * too. Guides and dimension ends anchored to the wall are the exception: they
+ * floats); the devices go together through the device cascade, so their wires
+ * are deleted or, across all of them, reconnected (spec W5).
+ * Guides and dimension ends anchored to the wall are the exception: they
  * degrade instead of dying with it.
  */
 function expandRemoveWall(
@@ -265,55 +267,51 @@ function expandRemoveWall(
   const hostedOpenings = run.document.openings.filter(
     (opening) => opening.wall_id === command.wallId,
   )
-  const hostedDevices = run.document.devices.filter(
-    (device) => device.attachment?.wall_id === command.wallId,
-  )
+  const hostedDeviceIds = devicesRemovedWith(run.document, new Set([command.wallId]), new Set())
   const freedGuides = guidesFreedBy(run.document, command.wallId)
   const freedDimensions = dimensionsFreedBy(run.document, command.wallId)
   const compound =
     hostedOpenings.length > 0 ||
-    hostedDevices.length > 0 ||
+    hostedDeviceIds.size > 0 ||
     freedGuides.length > 0 ||
     freedDimensions.length > 0
   for (const opening of hostedOpenings) {
     applyPrimitive(run, { type: 'removeOpening', openingId: opening.id })
   }
-  for (const device of hostedDevices) {
-    expandRemoveDevice(run, { type: 'removeDevice', deviceId: device.id })
-  }
+  removeDevices(run, hostedDeviceIds, command)
   for (const guide of freedGuides) {
     applyPrimitive(run, { type: 'updateGuide', guideId: guide.id, guide })
   }
   for (const dimension of freedDimensions) {
     applyPrimitive(run, { type: 'updateDimension', dimensionId: dimension.id, dimension })
   }
-  applyPrimitive(run, command)
+  applyPrimitive(run, { type: 'removeWall', wallId: command.wallId })
   return compound
 }
 
 /**
- * A device takes every control link naming it, and its wires unless the command
- * asks to `reconnect` them: then each circuit is bridged around it first (spec W5).
+ * Devices take every control link naming them, and their wires unless the
+ * command asks to `reconnect` them: then each circuit is bridged around the
+ * whole set (spec W5). Returns whether anything beyond the devices went.
  */
-function expandRemoveDevice(
+function removeDevices(
   run: Run,
-  command: Extract<EditorCommand, { type: 'removeDevice' }>,
+  deviceIds: ReadonlySet<string>,
+  command: DeviceWireOptions & { type: 'removeWall' | 'removeDevice' },
 ): boolean {
-  const touchingWires = run.document.wires.filter(
-    (wire) => wire.from_device_id === command.deviceId || wire.to_device_id === command.deviceId,
-  )
+  const touchingWires = wiresTouching(run.document, deviceIds)
   const referencingLinks = run.document.control_links.filter(
-    (link) => link.switch_id === command.deviceId || link.target_id === command.deviceId,
+    (link) => deviceIds.has(link.switch_id) || deviceIds.has(link.target_id),
   )
   const bridgeIds = (command.bridgeWireIds ?? []).values()
   const bridges =
     command.wires === 'reconnect'
       ? planWireBridges(
           run.document.wires,
-          command.deviceId,
+          deviceIds,
           () => {
             const id = bridgeIds.next().value
-            if (id === undefined) throw new Error('removeDevice: not enough bridgeWireIds')
+            if (id === undefined) throw new Error(`${command.type}: not enough bridgeWireIds`)
             return id
           },
           (id) =>
@@ -328,7 +326,7 @@ function expandRemoveDevice(
   for (const link of referencingLinks) {
     applyPrimitive(run, { type: 'removeControlLink', linkId: link.id })
   }
-  applyPrimitive(run, { type: 'removeDevice', deviceId: command.deviceId })
+  for (const deviceId of deviceIds) applyPrimitive(run, { type: 'removeDevice', deviceId })
   return touchingWires.length > 0 || referencingLinks.length > 0
 }
 

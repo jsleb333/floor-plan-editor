@@ -119,7 +119,7 @@ describe('executeCommand wire edits', () => {
       makeWire({ id: 'w1', circuit_id: 'c1', from_device_id: 'a', to_device_id: 'b' }),
       makeWire({ id: 'w2', circuit_id: 'c1', from_device_id: 'b', to_device_id: 'c' }),
     ])
-    const bridges = planWireBridges(doc.wires, 'b', () => 'bridge')
+    const bridges = planWireBridges(doc.wires, ['b'], () => 'bridge')
     expect(bridges.map((wire) => wire.circuit_id)).toEqual(['c1'])
     const result = executeCommand(doc, {
       type: 'removeDevice',

@@ -629,6 +629,85 @@ describe('removing a device with its wires reconnected (W5)', () => {
   })
 })
 
+describe('removing a wall with the wires of its devices reconnected (W5)', () => {
+  /** panel - w1 - w2 - end on one circuit, w1 and w2 on the wall, plus a second circuit from w3. */
+  function wiredWall(): PlanDocument {
+    const onWall = (id: string, t: number) =>
+      makeDevice({ id, attachment: { wall_id: 'wall-1', segment_index: 0, t, side: 'left' } })
+    const free = (id: string, x: number) =>
+      makeDevice({ id, attachment: null, position: { x, y: 50 } })
+    return makeDocument({
+      walls: [makeWall()],
+      circuits: [makeCircuit(), makeCircuit({ id: 'circuit-2' })],
+      devices: [
+        { ...free('panel', 0), type: 'panel' },
+        onWall('w1', 20),
+        onWall('w2', 60),
+        onWall('w3', 100),
+        free('end', 100),
+        free('other', 150),
+      ],
+      wires: [
+        makeWire({ id: '1', from_device_id: 'panel', to_device_id: 'w1' }),
+        makeWire({ id: '2', from_device_id: 'w1', to_device_id: 'w2' }),
+        makeWire({ id: '3', from_device_id: 'w2', to_device_id: 'end' }),
+        makeWire({
+          id: '4',
+          circuit_id: 'circuit-2',
+          from_device_id: 'panel',
+          to_device_id: 'w3',
+        }),
+        makeWire({
+          id: '5',
+          circuit_id: 'circuit-2',
+          from_device_id: 'w3',
+          to_device_id: 'other',
+        }),
+      ],
+      control_links: [makeControlLink({ switch_id: 'w1', target_id: 'end' })],
+    })
+  }
+
+  it('bridges each circuit across all the devices of the wall, and undoes exactly', () => {
+    const document = wiredWall()
+
+    const result = executeCommand(document, {
+      type: 'removeWall',
+      wallId: 'wall-1',
+      wires: 'reconnect',
+      bridgeWireIds: ['n1', 'n2'],
+    })
+
+    expect(result.document.walls).toEqual([])
+    expect(result.document.devices.map((d) => d.id)).toEqual(['panel', 'end', 'other'])
+    expect(
+      result.document.wires.map((w) => [w.id, w.circuit_id, w.from_device_id, w.to_device_id]),
+    ).toEqual([
+      ['n1', 'circuit-1', 'panel', 'end'],
+      ['n2', 'circuit-2', 'panel', 'other'],
+    ])
+    expect(result.document.control_links).toEqual([])
+    expect(revert(result.document, result.applied)).toEqual(document)
+  })
+
+  it('deletes the wires by default', () => {
+    const result = executeCommand(wiredWall(), { type: 'removeWall', wallId: 'wall-1' })
+
+    expect(result.document.wires).toEqual([])
+  })
+
+  it('fails loudly when the bridge ids run short', () => {
+    expect(() =>
+      executeCommand(wiredWall(), {
+        type: 'removeWall',
+        wallId: 'wall-1',
+        wires: 'reconnect',
+        bridgeWireIds: ['n1'],
+      }),
+    ).toThrow('removeWall: not enough bridgeWireIds')
+  })
+})
+
 describe('replayCommands', () => {
   it('undoes a batch exactly when given its inverses in reverse order', () => {
     const document = hostAndLooseDocument()

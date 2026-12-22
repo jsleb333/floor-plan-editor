@@ -19,11 +19,22 @@ import { wallIdsOf } from '@/utils/geometry'
 import type { PresetListName } from '@/utils/presetLists'
 
 /**
- * What deleting a device does with its wires (spec W5): `delete` removes them,
- * `reconnect` bridges each circuit around the device (`planWireBridges`).
- * Control links to the device are removed either way.
+ * What deleting devices does with their wires (spec W5): `delete` removes them,
+ * `reconnect` bridges each circuit around the devices (`planWireBridges`).
+ * Control links to the devices are removed either way.
  */
 export type DeviceWireDisposition = 'delete' | 'reconnect'
+
+/** The wire choice of a command that deletes devices, itself or by cascade. */
+export interface DeviceWireOptions {
+  /** `delete` when absent. */
+  wires?: DeviceWireDisposition
+  /**
+   * Ids for the bridge wires of `reconnect`, used in order; as many as there
+   * are wires touching a deleted device is always enough.
+   */
+  bridgeWireIds?: string[]
+}
 
 /**
  * Where `splitWall` cuts a wall (spec S3): at one of its vertices, or `t`
@@ -56,7 +67,8 @@ export type EditorCommand =
   | { type: 'addJoints'; joints: Joint[] }
   | { type: 'removeJoints'; jointIds: string[] }
   | { type: 'updateWall'; wallId: string; wall: Wall }
-  | { type: 'removeWall'; wallId: string }
+  /** Takes the wall's openings and attached devices along; the options are for those devices' wires. */
+  | ({ type: 'removeWall'; wallId: string } & DeviceWireOptions)
   /**
    * Breaks a wall in two at `at` (spec S3); the second piece gets `newWallId`.
    * A closed wall opens there instead and keeps its id. Expanded by the plan
@@ -88,13 +100,7 @@ export type EditorCommand =
   | { type: 'removeDimension'; dimensionId: string }
   | { type: 'addDevice'; device: Device; index?: number }
   | { type: 'updateDevice'; deviceId: string; device: Device }
-  | {
-      type: 'removeDevice'
-      deviceId: string
-      wires?: DeviceWireDisposition
-      /** Ids for the bridge wires of `reconnect`, used in order; the touching-wire count is enough. */
-      bridgeWireIds?: string[]
-    }
+  | ({ type: 'removeDevice'; deviceId: string } & DeviceWireOptions)
   | { type: 'addCircuit'; circuit: Circuit; index?: number }
   | { type: 'updateCircuit'; circuitId: string; circuit: Circuit }
   | { type: 'removeCircuit'; circuitId: string }
