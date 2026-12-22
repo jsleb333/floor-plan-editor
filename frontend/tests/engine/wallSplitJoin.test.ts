@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { findClampedAttachments } from '@/engine/clampedAttachments'
 import { applyCommand } from '@/engine/commands'
 import type { EditorCommand } from '@/engine/commands'
 import { adoptRelations, executeCommand } from '@/engine/planEngine'
@@ -816,6 +817,446 @@ describe('joinWalls', () => {
       expect(
         refusal(document, { type: 'joinWalls', wallId: 'room', otherWallId: 'other' }),
       ).toMatch(/closed/i)
+    })
+  })
+})
+
+describe('joining across a straight run (spec S3)', () => {
+  /** Joins `u` and `u2`, the two pieces every split of this block leaves. */
+  const joinBack: EditorCommand = { type: 'joinWalls', wallId: 'u', otherWallId: 'u2' }
+
+  function splitAt(document: PlanDocument, segment: number, t: number, wallId = 'u'): PlanDocument {
+    return run(document, {
+      type: 'splitWall',
+      wallId,
+      at: { segment_index: segment, t },
+      newWallId: 'u2',
+    })
+  }
+
+  /** The document with one wall redrawn from its other end, everything on it flipped to match. */
+  function redrawnBackwards(document: PlanDocument, wallId: string): PlanDocument {
+    const wall = wallOf(document, wallId)
+    const last = wall.vertices.length - 2
+    const lengthOf = (segment: number): number =>
+      Math.hypot(
+        wall.vertices[segment + 1].x - wall.vertices[segment].x,
+        wall.vertices[segment + 1].y - wall.vertices[segment].y,
+      )
+    const mirrored = { left: 'right', right: 'left', center: 'center' } as const
+    return healed({
+      ...document,
+      walls: document.walls.map((candidate) =>
+        candidate.id === wallId
+          ? {
+              ...wall,
+              vertices: [...wall.vertices].reverse(),
+              reference: mirrored[wall.reference],
+              locked_segments: wall.locked_segments.map((segment) => last - segment).reverse(),
+            }
+          : candidate,
+      ),
+      openings: document.openings.map((opening) =>
+        opening.wall_id === wallId
+          ? {
+              ...opening,
+              segment_index: last - opening.segment_index,
+              t: lengthOf(opening.segment_index) - opening.t,
+              hinge: mirrored[opening.hinge] as 'left' | 'right',
+              swing: opening.swing === 'in' ? 'out' : 'in',
+            }
+          : opening,
+      ),
+      devices: document.devices.map((device) =>
+        device.attachment?.wall_id === wallId
+          ? {
+              ...device,
+              attachment: {
+                ...device.attachment,
+                segment_index: last - device.attachment.segment_index,
+                t: lengthOf(device.attachment.segment_index) - device.attachment.t,
+                side: mirrored[device.attachment.side] as 'left' | 'right',
+              },
+            }
+          : device,
+      ),
+    })
+  }
+
+  /** The same walls and attachments, positions compared within rounding. */
+  function expectSameRecords(actual: PlanDocument, expected: PlanDocument): void {
+    expect(actual.walls).toEqual(expected.walls)
+    expect(actual.joints).toEqual(expected.joints)
+    expect(actual.openings).toEqual(
+      expected.openings.map((opening) => ({ ...opening, t: expect.closeTo(opening.t, 9) })),
+    )
+    expect(actual.devices).toEqual(
+      expected.devices.map((device) =>
+        device.attachment
+          ? {
+              ...device,
+              attachment: { ...device.attachment, t: expect.closeTo(device.attachment.t, 9) },
+            }
+          : device,
+      ),
+    )
+  }
+
+  /** The U with every wall record renamed, as a join keeping the second piece's id leaves it. */
+  function renamed(document: PlanDocument, id: string): PlanDocument {
+    return {
+      ...document,
+      walls: document.walls.map((wall) => ({ ...wall, id })),
+      openings: document.openings.map((opening) => ({ ...opening, wall_id: id })),
+      devices: document.devices.map((device) => ({
+        ...device,
+        attachment: device.attachment && { ...device.attachment, wall_id: id },
+      })),
+    }
+  }
+
+  /** Cuts of the U on each side of what sits on it: plain, locked and hosting segments. */
+  const cuts: [number, number][] = [
+    [0, 80],
+    [0, 20],
+    [1, 20],
+    [1, 80],
+    [2, 10],
+  ]
+
+  it.each(cuts)('gives back the wall split inside segment %i at %i"', (segment, t) => {
+    const before = uDocument()
+
+    expectSameRecords(run(splitAt(before, segment, t), joinBack), before)
+  })
+
+  it.each(cuts)('does so with the pieces picked in the other order (%i, %i")', (segment, t) => {
+    const before = uDocument()
+    const after = run(splitAt(before, segment, t), {
+      type: 'joinWalls',
+      wallId: 'u2',
+      otherWallId: 'u',
+    })
+
+    expectSameRecords(after, renamed(before, 'u2'))
+  })
+
+  it.each(cuts)('does so when the second piece was redrawn backwards (%i, %i")', (segment, t) => {
+    const before = uDocument()
+
+    expectSameRecords(run(redrawnBackwards(splitAt(before, segment, t), 'u2'), joinBack), before)
+  })
+
+  it('gives back a slanted wall cut where its coordinates round', () => {
+    const before = makeDocument({
+      walls: [
+        makeWall({
+          id: 'u',
+          vertices: [
+            { x: 3.1, y: 7.7 },
+            { x: 250.3, y: 133.9 },
+          ],
+        }),
+      ],
+    })
+
+    expect(run(splitAt(before, 0, 100 / 3), joinBack).walls).toEqual(before.walls)
+  })
+
+  it('gives back a closed wall opened inside a segment, split again and joined', () => {
+    const before = roomDocument()
+    const opened = splitAt(before, 3, 80, 'room')
+    const halves = run(opened, {
+      type: 'splitWall',
+      wallId: 'room',
+      at: { segment_index: 2, t: 50 },
+      newWallId: 'u2',
+    })
+    const after = run(halves, { type: 'joinWalls', wallId: 'room', otherWallId: 'u2' })
+
+    expectSameRecords(after, before)
+    expectSameWallDrawing(before, after)
+  })
+
+  it('merges a side of a closed wall cut twice back into one segment', () => {
+    const before = roomDocument()
+    const opened = splitAt(before, 3, 80, 'room')
+    // The opened wall runs (0, 40), (0, 0), ... , (0, 120), (0, 40): cut its last segment too.
+    const halves = run(opened, {
+      type: 'splitWall',
+      wallId: 'room',
+      at: { segment_index: 4, t: 50 },
+      newWallId: 'u2',
+    })
+
+    for (const [wallId, otherWallId] of [
+      ['room', 'u2'],
+      ['u2', 'room'],
+    ]) {
+      const after = run(halves, { type: 'joinWalls', wallId, otherWallId })
+      expect(after.walls).toHaveLength(1)
+      expect(after.walls[0]).toMatchObject({ closed: true })
+      expect(after.walls[0].vertices).toHaveLength(4)
+      expect(after.walls[0].locked_segments).toHaveLength(1)
+      expectSameWallDrawing(before, after)
+      expectSameAttachmentDrawing(before, after)
+    }
+  })
+
+  it('leaves the other vertices of a straight run alone', () => {
+    const before = makeDocument({
+      walls: [
+        makeWall({
+          id: 'u',
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 40, y: 0 },
+            { x: 120, y: 0 },
+          ],
+        }),
+      ],
+    })
+
+    expect(run(splitAt(before, 1, 30), joinBack).walls).toEqual(before.walls)
+  })
+
+  it('is undone by its inverses', () => {
+    const split = splitAt(uDocument(), 0, 20)
+    const result = executeCommand(split, joinBack)
+
+    expect(canonical(revert(result.document, result.applied))).toEqual(canonical(split))
+  })
+
+  it('carries a T on either piece, and a guide and a dimension along them', () => {
+    const base = uDocument()
+    base.walls[0] = { ...base.walls[0], reference: 'center', locked_segments: [] }
+    for (const [id, x] of [
+      ['west', 30],
+      ['east', 90],
+    ] as const) {
+      base.walls.push(
+        makeWall({
+          id,
+          vertices: [
+            { x, y: 2.25 },
+            { x, y: 60 },
+          ],
+        }),
+      )
+    }
+    const before: PlanDocument = {
+      ...healed(base),
+      guides: [
+        {
+          id: 'face',
+          kind: 'surface',
+          wall_id: 'u',
+          segment_index: 0,
+          side: 'left',
+          offset_in: 6,
+        },
+      ],
+      dimensions: [
+        makeDimension({
+          id: 'along',
+          anchor1: { kind: 'segment', wall_id: 'u', segment_index: 0, t: 50, side: 'right' },
+          anchor2: { kind: 'segment', wall_id: 'u', segment_index: 0, t: 110, side: null },
+        }),
+      ],
+    }
+    const after = run(splitAt(before, 0, 60), joinBack)
+
+    expect(canonical(after)).toEqual(canonical(before))
+    expect(adoptRelations(after, ['u']).applied).toEqual([])
+  })
+
+  it('keeps a dimension on the wall when it measured the corner the join dissolves', () => {
+    const split = splitAt(uDocument(), 0, 80)
+    split.dimensions = [
+      makeDimension({
+        anchor1: { kind: 'face_end', wall_id: 'u', end: 'end', side: 'right' },
+        anchor2: { kind: 'face_end', wall_id: 'u2', end: 'start', side: 'left' },
+      }),
+    ]
+    const after = run(split, joinBack)
+
+    expect(after.dimensions[0]).toMatchObject({
+      anchor1: { kind: 'segment', wall_id: 'u', segment_index: 0, t: 80, side: 'right' },
+      anchor2: { kind: 'segment', wall_id: 'u', segment_index: 0, t: 80, side: 'left' },
+    })
+    expectSameAttachmentDrawing(split, after)
+  })
+
+  it('frees a point guide through the vertex on the line it draws', () => {
+    const split = splitAt(uDocument(), 0, 80)
+    split.guides = [{ id: 'g', kind: 'point', anchor: { wall_id: 'u', end: 'end' }, angle_deg: 30 }]
+    const after = run(split, joinBack)
+
+    expect(wallOf(after, 'u').vertices).toHaveLength(4)
+    expect(after.guides).toEqual([
+      { id: 'g', kind: 'free', origin: { x: 80, y: 0 }, angle_deg: 30 },
+    ])
+  })
+
+  describe('keeps the vertex', () => {
+    /** Joins the pieces and asserts the vertex at (80, 0) stayed and nothing drawn moved. */
+    function expectVertexKept(split: PlanDocument): PlanDocument {
+      const after = run(split, joinBack)
+      expect(after.walls.some((wall) => wall.id === 'u2')).toBe(false)
+      expect(wallOf(after, 'u').vertices[1]).toEqual({ x: 80, y: 0 })
+      expectSameWallDrawing(split, after)
+      expectSameAttachmentDrawing(split, after)
+      return after
+    }
+
+    function editWall(document: PlanDocument, id: string, edit: Partial<Wall>): PlanDocument {
+      return {
+        ...document,
+        walls: document.walls.map((wall) => (wall.id === id ? { ...wall, ...edit } : wall)),
+      }
+    }
+
+    it('between a locked and an unlocked segment, each keeping its own state', () => {
+      const split = editWall(splitAt(uDocument(), 0, 80), 'u', { locked_segments: [] })
+
+      expect(wallOf(expectVertexKept(split), 'u').locked_segments).toEqual([1, 3])
+    })
+
+    it('where the walls turn, however slightly', () => {
+      const split = splitAt(uDocument(), 0, 80)
+      const turned = editWall(split, 'u2', {
+        vertices: [
+          { x: 80, y: 0 },
+          { x: 120, y: 0.01 },
+          { x: 120, y: 96 },
+          { x: 0, y: 96 },
+        ],
+      })
+
+      expectVertexKept(turned)
+    })
+
+    it('where the second wall doubles back over the first', () => {
+      const document = healed(
+        makeDocument({
+          walls: [
+            makeWall({
+              id: 'u',
+              vertices: [
+                { x: 0, y: 0 },
+                { x: 80, y: 0 },
+              ],
+            }),
+            makeWall({
+              id: 'u2',
+              vertices: [
+                { x: 80, y: 0 },
+                { x: 30, y: 0 },
+              ],
+            }),
+          ],
+        }),
+      )
+
+      // Its far end also lands on the first wall's body; only the corner matters here.
+      document.joints = document.joints.filter((joint) => joint.kind === 'corner')
+
+      expect(wallOf(run(document, joinBack), 'u').vertices).toHaveLength(3)
+    })
+
+    it('when a dimension is anchored to it', () => {
+      const split = splitAt(uDocument(), 0, 80)
+      split.dimensions = [
+        makeDimension({
+          p1: { x: 80, y: 0 },
+          anchor1: { kind: 'vertex', wall_id: 'u2', vertex_index: 0 },
+          p2: { x: 0, y: 0 },
+        }),
+      ]
+
+      expect(expectVertexKept(split).dimensions[0].anchor1).toEqual({
+        kind: 'vertex',
+        wall_id: 'u',
+        vertex_index: 1,
+      })
+    })
+
+    it('when an outlet is drawn clamped at it, which a longer segment would release', () => {
+      const split = splitAt(uDocument(), 0, 80)
+      split.devices[0] = {
+        ...split.devices[0],
+        attachment: { wall_id: 'u', segment_index: 0, t: 100, side: 'right' },
+      }
+
+      const after = expectVertexKept(split)
+      expect(after.devices[0].attachment?.t).toBe(100)
+      expect(findClampedAttachments(after)).toHaveLength(1)
+    })
+
+    it('when an opening is wider than its own segment', () => {
+      const split = splitAt(uDocument(), 0, 80)
+      split.openings.push(
+        makeOpening({ id: 'wide', wall_id: 'u2', segment_index: 0, t: 20, width_in: 60 }),
+      )
+
+      expectVertexKept(split)
+    })
+
+    it('when a baseboard heater is cut short by it', () => {
+      const split = splitAt(uDocument(), 0, 80)
+      split.devices.push(
+        makeDevice({
+          id: 'short',
+          type: 'baseboard_heater',
+          attachment: { wall_id: 'u', segment_index: 0, t: 75, side: 'left' },
+        }),
+      )
+
+      expectVertexKept(split)
+    })
+
+    it('when the cavity of a pocket door stops at it', () => {
+      const split = splitAt(uDocument(), 0, 80)
+      split.openings.push(
+        makeOpening({
+          id: 'pocket',
+          wall_id: 'u',
+          segment_index: 0,
+          t: 60,
+          width_in: 30,
+          style: 'pocket',
+          hinge: 'right',
+        }),
+      )
+
+      expectVertexKept(split)
+    })
+
+    it('when a dimension end along a segment is drawn clamped at it', () => {
+      const split = splitAt(uDocument(), 0, 80)
+      split.dimensions = [
+        makeDimension({
+          p2: { x: 0, y: -40 },
+          anchor1: { kind: 'segment', wall_id: 'u', segment_index: 0, t: 95, side: null },
+        }),
+      ]
+
+      expectVertexKept(split)
+    })
+
+    it('when a wall abuts right at it unattached, which one long segment would attach', () => {
+      const split = splitAt(uDocument(), 0, 80)
+      split.walls.push(
+        makeWall({
+          id: 'spur',
+          vertices: [
+            { x: 80, y: 4.5 },
+            { x: 80, y: 60 },
+          ],
+        }),
+      )
+
+      expect(adoptRelations(expectVertexKept(split), ['u']).applied).toEqual([])
     })
   })
 })

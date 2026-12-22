@@ -1,5 +1,7 @@
 import { DEVICE_CATALOG, effectiveDeviceFootprint } from '@/devices/catalog'
 import type { EditorCommand, WallSplitPoint } from '@/engine/commands'
+import { straightenWall } from '@/engine/wallStraightening'
+import type { StraightenedWall } from '@/engine/wallStraightening'
 import type {
   CornerJoint,
   Device,
@@ -25,6 +27,7 @@ import {
   clampSegmentT,
   cornerJointId,
   cross,
+  deriveJoints,
   distance,
   dot,
   endKey,
@@ -52,6 +55,9 @@ const VERTEX_SNAP_IN = 1e-6
 /** How far an attachment may reach past the cut, in inches, and still not count as cut through. */
 const STRADDLE_TOLERANCE_IN = 1e-6
 
+/** Two positions along a wall closer than this, in inches, are drawn at the same place. */
+const DRAWN_TOLERANCE_IN = 1e-6
+
 /** Thicknesses closer than this, in inches, are the same thickness. */
 const THICKNESS_TOLERANCE_IN = 1e-9
 
@@ -70,6 +76,7 @@ export type WallEditPlan = { ok: true; commands: EditorCommand[] } | { ok: false
 
 type SplitWallCommand = Extract<EditorCommand, { type: 'splitWall' }>
 type JoinWallsCommand = Extract<EditorCommand, { type: 'joinWalls' }>
+type DeviceAttachment = NonNullable<Device['attachment']>
 
 /** A segment of the walls an edit produces, and an attachment's position along it. */
 interface Placement {
@@ -308,9 +315,9 @@ export function planSplitWall(document: PlanDocument, command: SplitWallCommand)
  * that corner is now inside one wall. A second wall drawn the other way
  * is reversed first, which flips what is measured along it (`t` from the other
  * end, left and right swapped, door hinge and swing mirrored). When the far ends
- * meet as well the result is a closed wall. The shared vertex stays, even where
- * the two walls run straight on, so no segment changes length and no lock or
- * address has to merge.
+ * meet as well the result is a closed wall. Where the two walls
+ * run straight on, the shared vertex goes and its two segments become one, so
+ * joining undoes a split; see {@link dropMeetingVertices} for when it stays.
  *
  * Refused unless the walls are open, meet in a mitred corner of their own (no
  * third wall at it, nothing else holding those ends), and agree on thickness
@@ -396,24 +403,8 @@ export function planJoinWalls(document: PlanDocument, command: JoinWallsCommand)
   const firstFar = oppositeEnd(primary.first)
   const secondFar = oppositeEnd(primary.second)
 
-  const mapper: RefMapper = {
-    end: (ref) => {
-      if (ref.wall_id === first.id && ref.end === firstFar) {
-        return { wall_id: first.id, end: firstLeads ? 'start' : 'end' }
-      }
-      if (ref.wall_id === second.id && ref.end === secondFar) {
-        return { wall_id: first.id, end: firstLeads ? 'end' : 'start' }
-      }
-      return ref
-    },
-    body: (ref) =>
-      ref.wall_id === first.id || ref.wall_id === second.id
-        ? { wall_id: first.id, segment_index: segmentOf(ref.wall_id, ref.segment_index) }
-        : ref,
-    flips,
-  }
-
-  const merged: Wall = {
+  /** The chain with every vertex kept, and what sits on the two walls addressed along it. */
+  const joined: Wall = {
     ...first,
     vertices: loop ? chain.slice(0, -1) : chain,
     closed: loop,
@@ -421,6 +412,112 @@ export function planJoinWalls(document: PlanDocument, command: JoinWallsCommand)
       ...first.locked_segments.map((segment) => segmentOf(first.id, segment)),
       ...second.locked_segments.map((segment) => segmentOf(second.id, segment)),
     ]),
+  }
+  const joinedVertex = (wallId: string, vertex: number): number => {
+    const index =
+      wallId === first.id
+        ? vertex + firstOffset
+        : (reversed ? secondSegments - vertex : vertex) + secondOffset
+    return loop && index === chain.length - 1 ? 0 : index
+  }
+  const isJoined = (wallId: string): boolean => wallId === first.id || wallId === second.id
+  const joinedOpening = (opening: Opening): Opening => {
+    const flipped = flips(opening.wall_id)
+    return {
+      ...opening,
+      wall_id: first.id,
+      segment_index: segmentOf(opening.wall_id, opening.segment_index),
+      t: tOf(opening.wall_id, opening.segment_index, opening.t),
+      hinge: flipped ? oppositeSide(opening.hinge) : opening.hinge,
+      swing: flipped ? (opening.swing === 'in' ? 'out' : 'in') : opening.swing,
+    }
+  }
+  const joinedAttachment = (attachment: DeviceAttachment): DeviceAttachment => ({
+    wall_id: first.id,
+    segment_index: segmentOf(attachment.wall_id, attachment.segment_index),
+    t: tOf(attachment.wall_id, attachment.segment_index, attachment.t),
+    side: flips(attachment.wall_id) ? oppositeSide(attachment.side) : attachment.side,
+  })
+  /** `null` for an anchor naming nothing, or a face corner where the walls met. */
+  const joinedAnchor = (anchor: DimensionAnchor): DimensionAnchor | null => {
+    const source = anchor.wall_id === first.id ? first : second
+    const flipped = flips(anchor.wall_id)
+    switch (anchor.kind) {
+      case 'vertex':
+        if (anchor.vertex_index >= source.vertices.length) return null
+        return {
+          kind: 'vertex',
+          wall_id: first.id,
+          vertex_index: joinedVertex(anchor.wall_id, anchor.vertex_index),
+        }
+      case 'face_end': {
+        if (consumedEnds.has(endKey(anchor.wall_id, anchor.end))) return null
+        const ref = farEnd({ wall_id: anchor.wall_id, end: anchor.end })
+        return {
+          ...anchor,
+          wall_id: ref.wall_id,
+          end: ref.end,
+          side: flipped ? oppositeSide(anchor.side) : anchor.side,
+        }
+      }
+      case 'segment': {
+        const span = wallSegmentSpan(source, anchor.segment_index)
+        if (!span) return null
+        const t = flipped ? clampSegmentT(anchor.t, span.lengthIn) : anchor.t
+        return {
+          ...anchor,
+          wall_id: first.id,
+          segment_index: segmentOf(anchor.wall_id, anchor.segment_index),
+          t: tOf(anchor.wall_id, anchor.segment_index, t),
+          side: flipped && anchor.side ? oppositeSide(anchor.side) : anchor.side,
+        }
+      }
+    }
+  }
+  const farEnd = (ref: WallEndRef): WallEndRef => {
+    if (ref.wall_id === first.id && ref.end === firstFar) {
+      return { wall_id: first.id, end: firstLeads ? 'start' : 'end' }
+    }
+    if (ref.wall_id === second.id && ref.end === secondFar) {
+      return { wall_id: first.id, end: firstLeads ? 'end' : 'start' }
+    }
+    return ref
+  }
+
+  const meetingVertex = firstLeads ? firstSegments : secondSegments
+  const merged = dropMeetingVertices(
+    document,
+    joined,
+    second.id,
+    loop ? [meetingVertex, 0] : [meetingVertex],
+    {
+      openings: document.openings
+        .filter((opening) => isJoined(opening.wall_id))
+        .map((opening) => joinedOpening(opening)),
+      devices: document.devices.flatMap((device) =>
+        device.attachment && isJoined(device.attachment.wall_id)
+          ? [{ ...device, attachment: joinedAttachment(device.attachment) }]
+          : [],
+      ),
+      anchors: document.dimensions
+        .flatMap((dimension) => [dimension.anchor1, dimension.anchor2])
+        .filter((anchor) => anchor !== null)
+        .filter((anchor) => isJoined(anchor.wall_id))
+        .map((anchor) => joinedAnchor(anchor))
+        .filter((anchor) => anchor !== null),
+    },
+  )
+
+  const mapper: RefMapper = {
+    end: farEnd,
+    body: (ref) =>
+      isJoined(ref.wall_id)
+        ? {
+            wall_id: first.id,
+            segment_index: merged.place(segmentOf(ref.wall_id, ref.segment_index), 0).segment,
+          }
+        : ref,
+    flips,
   }
 
   const joints = jointCommands(
@@ -432,89 +529,180 @@ export function planJoinWalls(document: PlanDocument, command: JoinWallsCommand)
   )
   const commands: EditorCommand[] = [...joints.removals]
   for (const opening of document.openings) {
-    if (opening.wall_id !== first.id && opening.wall_id !== second.id) continue
-    const flipped = flips(opening.wall_id)
-    const next: Opening = {
-      ...opening,
-      wall_id: first.id,
-      segment_index: segmentOf(opening.wall_id, opening.segment_index),
-      t: tOf(opening.wall_id, opening.segment_index, opening.t),
-      hinge: flipped ? oppositeSide(opening.hinge) : opening.hinge,
-      swing: flipped ? (opening.swing === 'in' ? 'out' : 'in') : opening.swing,
-    }
+    if (!isJoined(opening.wall_id)) continue
+    const next = settled(merged, joinedOpening(opening))
     if (!sameJson(next, opening)) {
       commands.push({ type: 'updateOpening', openingId: opening.id, opening: next })
     }
   }
   for (const device of document.devices) {
-    const attachment = device.attachment
-    if (!attachment || (attachment.wall_id !== first.id && attachment.wall_id !== second.id)) {
-      continue
-    }
+    if (!device.attachment || !isJoined(device.attachment.wall_id)) continue
     const next: Device = {
       ...device,
-      attachment: {
-        wall_id: first.id,
-        segment_index: segmentOf(attachment.wall_id, attachment.segment_index),
-        t: tOf(attachment.wall_id, attachment.segment_index, attachment.t),
-        side: flips(attachment.wall_id) ? oppositeSide(attachment.side) : attachment.side,
-      },
+      attachment: settled(merged, joinedAttachment(device.attachment)),
     }
     if (!sameJson(next, device))
       commands.push({ type: 'updateDevice', deviceId: device.id, device: next })
   }
   commands.push(...guideCommands(document, mapper, consumedEnds))
-  const lastIndex = chain.length - 1
   commands.push(
     ...dimensionCommands(document, (anchor) => {
-      if (anchor.wall_id !== first.id && anchor.wall_id !== second.id) return anchor
-      const source = anchor.wall_id === first.id ? first : second
-      const flipped = flips(anchor.wall_id)
-      switch (anchor.kind) {
-        case 'vertex': {
-          const v = anchor.vertex_index
-          if (v >= source.vertices.length) return null
-          const index =
-            source === first
-              ? v + (firstLeads ? 0 : secondSegments)
-              : (reversed ? secondSegments - v : v) + (firstLeads ? firstSegments : 0)
-          return {
-            kind: 'vertex',
-            wall_id: first.id,
-            vertex_index: loop && index === lastIndex ? 0 : index,
-          }
-        }
-        case 'face_end': {
-          if (consumedEnds.has(endKey(anchor.wall_id, anchor.end))) return null
-          const ref = mapper.end({ wall_id: anchor.wall_id, end: anchor.end })
-          return {
-            ...anchor,
-            wall_id: ref.wall_id,
-            end: ref.end,
-            side: flipped ? oppositeSide(anchor.side) : anchor.side,
-          }
-        }
-        case 'segment': {
-          const span = wallSegmentSpan(source, anchor.segment_index)
-          if (!span) return null
-          const t = flipped ? clampSegmentT(anchor.t, span.lengthIn) : anchor.t
-          return {
-            ...anchor,
-            wall_id: first.id,
-            segment_index: segmentOf(anchor.wall_id, anchor.segment_index),
-            t: tOf(anchor.wall_id, anchor.segment_index, t),
-            side: flipped && anchor.side ? oppositeSide(anchor.side) : anchor.side,
-          }
+      if (!isJoined(anchor.wall_id)) return anchor
+      if (anchor.kind === 'face_end' && consumedEnds.has(endKey(anchor.wall_id, anchor.end))) {
+        const lastVertex = (anchor.wall_id === first.id ? first : second).vertices.length - 1
+        const vertex = joinedVertex(anchor.wall_id, anchor.end === 'start' ? 0 : lastVertex)
+        if (!merged.dropped.has(vertex)) return null
+        const { segment, t } = merged.place(vertex, 0)
+        return {
+          kind: 'segment',
+          wall_id: first.id,
+          segment_index: segment,
+          t,
+          side: flips(anchor.wall_id) ? oppositeSide(anchor.side) : anchor.side,
         }
       }
+      const next = joinedAnchor(anchor)
+      if (next?.kind === 'segment') return settled(merged, next)
+      if (next?.kind === 'vertex') {
+        return { ...next, vertex_index: merged.vertexIndex(next.vertex_index) }
+      }
+      return next
     }),
   )
   commands.push(
-    { type: 'updateWall', wallId: first.id, wall: merged },
+    { type: 'updateWall', wallId: first.id, wall: merged.wall },
     { type: 'removeWall', wallId: second.id },
     ...joints.additions,
   )
   return { ok: true, commands }
+}
+
+/** What sits on a joined wall, addressed along it with every vertex kept. */
+interface JoinedAttachments {
+  openings: readonly Opening[]
+  devices: readonly Device[]
+  anchors: readonly DimensionAnchor[]
+}
+
+/**
+ * The joined wall without the vertices where the two walls met, wherever they
+ * ran straight on and nothing depends on the vertex. One stays when
+ *
+ * - the walls turn or double back there, or one of its two segments is locked
+ *   and the other is not (one segment cannot be half locked);
+ * - a dimension end is anchored to the vertex itself;
+ * - something is held in place by the segment ending there, and would be drawn
+ *   elsewhere on a longer one: an attachment clamped onto it (spec §4.2), an
+ *   opening wider than it, a baseboard or a pocket door's cavity cut short;
+ * - a wall end abuts right at the vertex, attached to neither segment, and the
+ *   relation pass would attach it to the longer one.
+ *
+ * @param joined The joined wall with every vertex kept; it has the first wall's id.
+ * @param secondId The wall the join removes.
+ * @param meetings The vertices of `joined` where the two walls met.
+ */
+function dropMeetingVertices(
+  document: PlanDocument,
+  joined: Wall,
+  secondId: string,
+  meetings: readonly number[],
+  attachments: JoinedAttachments,
+): StraightenedWall {
+  const others = document.walls.filter((wall) => wall.id !== joined.id && wall.id !== secondId)
+  const newTee = (candidate: StraightenedWall): boolean => {
+    const known = new Set([
+      ...teesOnto(document.joints, [joined.id, secondId]),
+      ...teesOnto(deriveJoints([...others, joined]), [joined.id]),
+    ])
+    return teesOnto(deriveJoints([...others, candidate.wall]), [joined.id]).some(
+      (end) => !known.has(end),
+    )
+  }
+
+  let result = identityStraightening(joined)
+  for (const vertex of meetings) {
+    const candidate = straightenWall(joined, new Set([...result.dropped, vertex]))
+    if (candidate && drawsSame(joined, candidate, attachments) && !newTee(candidate)) {
+      result = candidate
+    }
+  }
+  return result
+}
+
+function identityStraightening(wall: Wall): StraightenedWall {
+  return {
+    wall,
+    dropped: new Set(),
+    place: (segment, t) => ({ segment, t }),
+    vertexIndex: (vertex) => vertex,
+  }
+}
+
+/** The wall ends the given joints attach to the body of one of `hostIds`. */
+function teesOnto(joints: readonly Joint[], hostIds: readonly string[]): string[] {
+  return joints.flatMap((joint) =>
+    joint.kind === 'tee' && hostIds.includes(joint.host.wall_id)
+      ? [endKey(joint.end.wall_id, joint.end.end)]
+      : [],
+  )
+}
+
+/** Whether everything on `wall` draws at the same place once it is straightened. */
+function drawsSame(
+  wall: Wall,
+  straightened: StraightenedWall,
+  { openings, devices, anchors }: JoinedAttachments,
+): boolean {
+  const sameSpan = (
+    segment: number,
+    before: { lo: number; hi: number },
+    after: { lo: number; hi: number },
+  ): boolean => {
+    const offset = straightened.place(segment, 0).t
+    return (
+      Math.abs(before.lo + offset - after.lo) <= DRAWN_TOLERANCE_IN &&
+      Math.abs(before.hi + offset - after.hi) <= DRAWN_TOLERANCE_IN
+    )
+  }
+  return (
+    openings.every((opening) =>
+      sameSpan(
+        opening.segment_index,
+        openingSpan(wall, opening),
+        openingSpan(straightened.wall, settled(straightened, opening)),
+      ),
+    ) &&
+    devices.every(
+      (device) =>
+        !device.attachment ||
+        sameSpan(
+          device.attachment.segment_index,
+          deviceSpan(wall, device),
+          deviceSpan(straightened.wall, {
+            ...device,
+            attachment: settled(straightened, device.attachment),
+          }),
+        ),
+    ) &&
+    anchors.every((anchor) => {
+      if (anchor.kind === 'vertex') return !straightened.dropped.has(anchor.vertex_index)
+      if (anchor.kind === 'face_end') return true
+      return sameSpan(
+        anchor.segment_index,
+        anchorSpan(wall, anchor),
+        anchorSpan(straightened.wall, settled(straightened, anchor)),
+      )
+    })
+  )
+}
+
+/** An address along a joined wall, moved onto the straightened one. */
+function settled<T extends { segment_index: number; t: number }>(
+  straightened: StraightenedWall,
+  address: T,
+): T {
+  const { segment, t } = straightened.place(address.segment_index, address.t)
+  return { ...address, segment_index: segment, t }
 }
 
 function refuse(reason: string): WallEditPlan {
@@ -604,6 +792,15 @@ function deviceSpan(wall: Wall, device: Device): { lo: number; hi: number } {
   if (!footprint) return { lo: t, hi: t }
   const half = footprint.along_in / 2
   return { lo: clampSegmentT(t - half, lengthIn), hi: clampSegmentT(t + half, lengthIn) }
+}
+
+/** The point of its segment a dimension anchor draws at, as a stretch of no length. */
+function anchorSpan(
+  wall: Wall,
+  anchor: { segment_index: number; t: number },
+): { lo: number; hi: number } {
+  const t = clampSegmentT(anchor.t, segmentLength(wall, anchor.segment_index))
+  return { lo: t, hi: t }
 }
 
 /** An opening's centre as drawn: clamped so the whole opening stays on its segment. */

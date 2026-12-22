@@ -482,13 +482,27 @@ first; the second is removed.
 - The merged wall keeps the first wall's id and **colour**, even when the second
   had a different override; the Inspector says so before the join. Refusing
   would only make the user recolour one wall first.
-- The shared vertex stays, even on a straight run, so no segment changes length
-  and no lock or address needs merging. Splitting there later is free.
+- On a straight run the shared vertex goes and its two segments become one, so
+  joining undoes a split (`engine/wallStraightening.ts`): the vertex lies within
+  1e-6" of the line through its neighbours and the walls run on in the same
+  direction. Positions are re-measured from the start of the longer segment;
+  two locked segments leave a locked one. A loop closed by the join drops either
+  or both of its meeting points this way. Other vertices are never touched, even
+  on a straight run.
+- The vertex **stays** where one segment could not stand in for two: one of them
+  is locked and the other is not; a dimension end is anchored to the vertex; an
+  attachment is held in place by the segment ending there and would be drawn
+  elsewhere on a longer one (clamped, wider than its segment, a baseboard or a
+  pocket door's cavity cut short); or an unattached wall end abuts right at the
+  vertex, where adoption would now find a tee.
+- Opening a closed wall renumbers it from the cut, so splitting it again and
+  joining gives back the same ring, but possibly starting at another vertex.
 - When the far ends meet too, the result is a closed wall.
 - A point guide anchored at an end that disappears becomes a free guide on the
   same line, as deleting its wall would leave it. A dimension end anchored to a
   face corner where the two walls met becomes a free point at that corner, for
-  the same reason; every other dimension anchor moves onto the merged wall,
+  the same reason, or on a straight run a point along the merged segment, still
+  on the wall; every other dimension anchor moves onto the merged wall,
   flipped with the second wall when it was reversed.
 - Refused: different thickness or reference side; no shared corner; a third wall
   at that corner; a `square` corner (a single chain always mitres); another
