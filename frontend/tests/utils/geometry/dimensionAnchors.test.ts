@@ -328,6 +328,59 @@ describe('dimensionAnchorAt', () => {
     })
   })
 
+  it('records the vertex and the face for a point on a corner at a bend', () => {
+    const bent = [bend()]
+    const at = (point: Point) => dimensionAnchorAt(point, bent, networkOf(bent))
+    const corner = { kind: 'face_corner', wall_id: 'bend', vertex_index: 1, bevel_end: 'arriving' }
+
+    expect(at({ x: 102, y: -2 })).toEqual({ ...corner, side: 'left' })
+    expect(at({ x: 98, y: 2 })).toEqual({ ...corner, side: 'right' })
+  })
+
+  it('records which end of a bevel a point is on', () => {
+    const sharp = [hairpin()]
+    const bevelled = networkOf(sharp)
+    const corners = bevelled.walls.get('bend')?.corners ?? []
+
+    const anchors = corners.map(({ point }) => dimensionAnchorAt(point, sharp, bevelled))
+
+    expect(anchors).toMatchObject([
+      { kind: 'face_corner', vertex_index: 1, side: 'left', bevel_end: 'arriving' },
+      { kind: 'face_corner', vertex_index: 1, side: 'left', bevel_end: 'departing' },
+    ])
+    anchors.forEach((anchor, index) => {
+      expectPointClose(pointOf(anchor as DimensionAnchor, ...sharp) as Point, corners[index].point)
+    })
+  })
+
+  it('names the stored vertex of a corner past a repeated one', () => {
+    const doubled = [
+      bend({
+        vertices: [
+          { x: 0, y: 0 },
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+          { x: 100, y: 80 },
+        ],
+      }),
+    ]
+
+    expect(dimensionAnchorAt({ x: 102, y: -2 }, doubled, networkOf(doubled))).toMatchObject({
+      kind: 'face_corner',
+      vertex_index: 2,
+    })
+  })
+
+  it('prefers the vertex where a face on the reference line puts its corner on it', () => {
+    const bent = [bend({ reference: 'left' })]
+
+    expect(dimensionAnchorAt({ x: 100, y: 0 }, bent, networkOf(bent))).toEqual({
+      kind: 'vertex',
+      wall_id: 'bend',
+      vertex_index: 1,
+    })
+  })
+
   it('records a point along the reference line, e.g. a segment midpoint', () => {
     expect(roundTrip({ x: 60, y: 0 })).toEqual({
       kind: 'segment',

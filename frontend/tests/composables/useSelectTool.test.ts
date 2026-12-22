@@ -1083,6 +1083,34 @@ describe('useSelectTool', () => {
     expect(store.canUndo).toBe(false)
   })
 
+  it('drags an end onto the outer corner of a bend and anchors it there (spec S8)', async () => {
+    snapSettings.walls.value = true
+    const { store, tool } = await setupDocument({
+      walls: [
+        makeWall({
+          thickness_in: 4,
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 120, y: 0 },
+            { x: 120, y: 90 },
+          ],
+        }),
+      ],
+      dimensions: [makeDimension({ id: 'd1', p1: { x: 0, y: 200 }, p2: { x: 60, y: 200 } })],
+    })
+    store.select([{ kind: 'dimension', id: 'd1' }])
+
+    tool.onPointerDown({ x: 60, y: 201 }, NO_MODIFIERS)
+    tool.onPointerMove({ x: 90, y: 100 })
+    tool.onPointerMove({ x: 122.3, y: -2.2 })
+    tool.onPointerUp({ x: 122.3, y: -2.2 })
+
+    expect(store.document?.dimensions[0]).toMatchObject({
+      p2: { x: 122, y: -2 },
+      anchor2: { kind: 'face_corner', wall_id: 'wall-1', vertex_index: 1, side: 'left' },
+    })
+  })
+
   it('frees an anchored dimension end dragged off every wall', async () => {
     snapSettings.walls.value = true
     const { store, tool } = await setupDocument({

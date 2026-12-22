@@ -131,13 +131,14 @@ export function resolveDimensions(
 /**
  * The anchor a dimension end placed at `point` records (spec S8): the most
  * specific wall feature lying exactly there — a reference-line vertex, then a
- * face corner at a wall end, then a point along a segment's reference line,
- * then a point on one of its faces — or `null` for a point on no wall, which
- * stays free.
+ * face corner at a wall end, then a visible one at a bend, then a point along a
+ * segment's reference line, then a point on one of its faces — or `null` for a
+ * point on no wall, which stays free. So where a face on the reference line puts
+ * its corner on the bend's vertex, the end follows the vertex.
  *
  * Only an anchor that resolves back onto `point` is returned, so anchoring
  * never moves what the user clicked: a face point past the end of its segment
- * (the overhang of an outer mitre) has no address and stays free.
+ * (the overhang of an outer mitre, short of its corner) has no address and stays free.
  *
  * @param point The snapped world point of the end.
  * @param walls The document walls, as a list or keyed by id.
@@ -164,6 +165,18 @@ export function dimensionAnchorAt(
           return { kind: 'face_end', wall_id: wall.id, end, side }
         }
       }
+    }
+  }
+  for (const wall of list) {
+    for (const corner of network?.walls.get(wall.id)?.corners ?? []) {
+      const anchor: DimensionAnchor = {
+        kind: 'face_corner',
+        wall_id: wall.id,
+        vertex_index: corner.vertexIndex,
+        side: corner.side,
+        bevel_end: corner.bevelEnd,
+      }
+      if (near(corner.point) && near(resolveDimensionAnchor(anchor, walls, network))) return anchor
     }
   }
   for (const side of [null, 'left', 'right'] as const) {

@@ -81,7 +81,7 @@ describe('useDimensionTool', () => {
     })
   })
 
-  it('lands on the face corners of a bend: the inner one anchors, the outer one stays free', () => {
+  it('anchors to both face corners of a bend, which it then follows (spec S8)', () => {
     // East then south, 12" thick: inner corner at (194, 6), outer at (206, -6).
     const bend = makeWall({
       id: 'bend',
@@ -101,14 +101,18 @@ describe('useDimensionTool', () => {
     expect(dimension).toMatchObject({
       p1: { x: 194, y: 6 },
       p2: { x: 206, y: -6 },
-      anchor1: { kind: 'segment', wall_id: 'bend', segment_index: 0, t: 194, side: 'right' },
-      anchor2: null,
+      anchor1: { kind: 'face_corner', wall_id: 'bend', vertex_index: 1, side: 'right' },
+      anchor2: { kind: 'face_corner', wall_id: 'bend', vertex_index: 1, side: 'left' },
     })
     const moved = {
       ...bend,
+      thickness_in: 4,
       vertices: bend.vertices.map((vertex) => ({ x: vertex.x + 10, y: vertex.y + 20 })),
     }
-    expect(resolveDimension(dimension, [moved]).p1).toEqual({ x: 204, y: 26 })
+    expect(resolveDimension(dimension, [moved])).toMatchObject({
+      p1: { x: 208, y: 22 },
+      p2: { x: 212, y: 18 },
+    })
   })
 
   it('snaps clicks to the grid when grid snapping is on', () => {
