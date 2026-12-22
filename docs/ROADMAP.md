@@ -19,7 +19,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G5 | Temporary dimensions while drawing walls and dragging wall vertices; click a chip to cycle its anchor | S2a | L | partial | Wall tool's first vertex and vertex drags; A or a chip click cycles the anchor. See log |
 | G6 | Layer locks for structure, devices and annotations; hidden or locked layers can't be selected | E7 | M | done | Lock buttons beside the eyes in the overview, guides included; locks last for the session |
 | G7 | App-wide preferences: display precision, grid size, panel collapsed states; the creation card seeds from them | §5.9 tier 1, P5 | M | done | App preferences section in the Inspector overview; a new plan follows the precision preference unless one is picked |
-| G8 | Per-plan device catalog defaults: edit default load per type, with "apply to existing" | §5.9 tier 2 | M | todo | |
+| G8 | Per-plan device catalog defaults: edit default load per type, with "apply to existing" | §5.9 tier 2 | M | done | "Default device loads" in the Inspector overview; placed devices keep their load until the default is applied to them |
 | G9 | Duplicate by dragging with a modifier held | D3 | S | todo | |
 | G10 | Control-link arcs show on hover, not only on selection | D6 | S | todo | |
 | G11 | Exact-length typing on the canvas for a selected segment; a context menu with the segment padlock | S3b | M | todo | |
@@ -61,11 +61,13 @@ items.
 | D8 | Should Delete and arrow nudge work in every tool, not only Select? | Delete in every tool, arrows stay in Select. Spec E4 updated; build item G21 |
 | D9 | Delete the loop-close fallback notice from S1c? The nudge step closes every loop first, so it can't happen | Deleted from spec S1c |
 | D10 | Refresh §8 data model and §9 API in the spec (v1 → v10, renamed fields) | Waits on D1 |
+| D11 | Should the creation card also offer default device loads? §5.9 says all plan settings are seeded there, P5 lists only thickness presets and precision | Open |
 
 ## Log
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-21 · **G8 done.** A plan's default load per device type can be changed or reset. Placed devices that followed the old default keep it as their own load, so circuit totals don't move; "Apply to existing" is offered per load now in use, with counts. Each action is one undo step, shared with the CLI. Left over: untested in a browser; a load kept this way can't be told apart from one typed by hand; a locked Devices layer doesn't disable the apply buttons; the creation card is unchanged (D11).
 - 2026-12-21 · **G7 done.** Display precision and grid size (1 to 12 inches, drawn and snapped alike) are browser-wide preferences, and the "Defaults" and "Archived plans" sections remember whether they are open. Plans without their own precision follow the preference, exports included; existing documents are unchanged. Left over: untested in a browser; editable only with a plan open; the plan CLI can't see the preference and renders those plans at 1/8"; other open tabs pick up a change on reload.
 - 2026-12-21 · **G6 done.** Structure, devices (wires included), annotations and guides can be locked. Hidden or locked elements can't be clicked, band-selected, nudged, dragged or deleted, and leave the selection; a lock also disables the layer's placement tools. Left over: untested in a browser; a lock doesn't stop indirect changes (deleting a wall removes its devices, circuit edits, undo); per-circuit hidden devices logged as G30.
 - 2026-12-21 · **G5 partial.** Along-host temporary dimensions: the wall tool's first vertex on a host wall can be placed by a typed offset (once the chain has started, typing stays the segment length), vertex drags on a host get the same chips, and A or a chip click cycles near face / reference line / far face. Device chips now measure the same way. Gaps logged as G27 to G29. Untested in a browser.
