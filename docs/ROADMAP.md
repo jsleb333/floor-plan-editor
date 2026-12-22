@@ -16,7 +16,7 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G2 | Deleting a device offers to reconnect or delete its wires, not a silent cascade | W5 | M | done | A non-modal bar offers Reconnect, Delete or Cancel; one undo step |
 | G3 | Split and join walls, reassigning openings and devices to the right piece | S3, §4.2 | L | done | Inspector actions plus K (split) and J (join); refused with a reason when the drawing would change |
 | G4 | Dimension annotations attach to geometry and update when it moves | S8 | L | done | Ends anchor to a wall vertex, face corner or segment point (schema v11); free otherwise |
-| G5 | Temporary dimensions while drawing walls and dragging wall vertices; click a chip to cycle its anchor | S2a | L | partial | Wall tool's first vertex and vertex drags; A or a chip click cycles the anchor. See log |
+| G5 | Temporary dimensions while drawing walls and dragging wall vertices; click a chip to cycle its anchor | S2a | L | done | Wall tool's first vertex and vertex drags; A or a chip click cycles the anchor. Its gaps were G27 to G29 |
 | G6 | Layer locks for structure, devices and annotations; hidden or locked layers can't be selected | E7 | M | done | Lock buttons beside the eyes in the overview, guides included; locks last for the session |
 | G7 | App-wide preferences: display precision, grid size, panel collapsed states; the creation card seeds from them | §5.9 tier 1, P5 | M | done | App preferences section in the Inspector overview; a new plan follows the precision preference unless one is picked |
 | G8 | Per-plan device catalog defaults: edit default load per type, with "apply to existing" | §5.9 tier 2 | M | done | "Default device loads" in the Inspector overview; placed devices keep their load until the default is applied to them |
@@ -48,8 +48,9 @@ Status: `todo` · `in progress` · `done` · `partial` · `blocked`
 | G34 | The export legend lists a selected circuit that has no wires on the sheet | X5 | S | done | A circuit is listed only when one of its wires is drawn |
 | G35 | After a closed wall is opened, dragging its first or last segment, or typing its length, moves only one of the two coincident ends and tears the ring | S3 | S | done | Edited as the closed ring it draws as, locks and misclosure included |
 | G36 | Dragging a joined wall end off its host keeps the old joint, so a later edit of the host pulls the end back | S3, S3a | M | done | A joint goes when an edit of one of its walls ends with the walls apart; undo restores it. See D13 |
-| G37 | Moving several joined walls together can shift a partition slightly (0.6" in a test), depending on the order the walls are updated | S3 | M | todo | |
-| G38 | Deleting one wall of a corner of three or more removes the whole joint, so the walls that stay may lose their link. Read in the code, not reproduced | S3 | S | todo | |
+| G37 | Moving several joined walls together can shift a partition slightly (0.6" in a test), depending on the order the walls are updated | S3 | M | done | `updateWalls` moves them as one edit; the shift could reach several feet, not 0.6" |
+| G38 | Deleting one wall of a corner of three or more removes the whole joint, so the walls that stay may lose their link. Read in the code, not reproduced | S3 | S | done | The walls that still meet keep a smaller corner |
+| G39 | A wall standing on a neighbour of the dragged wall can end up elsewhere along it depending on the cursor's route (up to 22" in a random test) | S3 | M | todo | |
 
 ## Decisions
 
@@ -77,6 +78,7 @@ items.
 
 Newest first. One line per finished item: what landed, and anything left over.
 
+- 2026-12-22 · **G37 and G38 done, G5 closed.** Walls moved together by a drag or the arrow keys all move by exactly the same distance; before, one still waiting for its turn was tilted, and what stood on it slid along. Deleting one wall of a corner of three or more leaves the others joined. Left over: untested in a browser; a CLI batch must use `updateWalls` to get this; path-dependent drags logged as G39.
 - 2026-12-22 · **G33 done.** Schema v13: a dimension end placed on the inside or outside corner of a bend stays on it when the wall moves, changes thickness, or is split, joined or reversed. The migration only bumps the version, so dimensions saved before keep the anchor they had. Left over: untested in a browser; a corner on the reference line anchors to the vertex, so changing the reference side takes the end off the face.
 - 2026-12-22 · **G32, G35 and G36 done.** Dragging a joined wall end off its host now detaches it, so later edits no longer pull it back; an end dragged off and back in one go stays attached, and a neighbour that can't follow because it is locked is detached. Two solver bugs fixed on the way: only one neighbour followed at a corner of three or more walls, and moving a wall joined to an opened ring tore the ring. An opened ring now survives segment drags and typed lengths. Walls ending on the corner between two walls are attached. Left over: untested in a browser; a corner can't be pulled apart by dragging, since the neighbour follows; follow-ups logged as G37, G38 and D13.
 - 2026-12-22 · **G30, G31 and G34 done.** Devices hidden through their circuit, or with the whole layer, can't be picked by any tool, wires and control links included. Splitting, joining and resizing an opening keep a clamped element's stored position, and a door widened past what fits is now listed. The export legend lists only circuits with a wire on the sheet, so a device can carry a colour the legend doesn't explain. Left over: untested in a browser; after a join that reverses a wall, lengthening it may not bring a clamped element back.
