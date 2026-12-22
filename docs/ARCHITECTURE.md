@@ -436,9 +436,11 @@ rewrites the control points of every wire whose endpoint moved, by the
 similarity transform taking the old endpoint pair to the new one (spec W3,
 `followEndpoints` in `utils/geometry/wires.ts`), in the same undo step. The
 caller opens one `EditGesture` (`beginGesture`) per transaction and passes it to
-every command: it holds the document at the transaction's start and each wire's
-shape then, which makes a drag path-independent; `applyBatch` uses one for its
-whole batch. When the transaction closes, `settleRelations` drops the joints the
+every command: it holds the document at the transaction's start, each wire's
+shape then, and the walls as they were before the current run of edits of the same
+walls, which makes a drag path-independent
+([WALL_NETWORK.md](WALL_NETWORK.md#5-constraint-solver-document-level));
+`applyBatch` uses one for its whole batch. When the transaction closes, `settleRelations` drops the joints the
 gesture's own wall edits pulled apart and records those its final geometry
 implies ([WALL_NETWORK.md](WALL_NETWORK.md#10a-breaking-a-relation)). The store
 wraps a compound edit in a single transaction and calls `settleRelations` when
@@ -487,7 +489,8 @@ snapshots): each history entry stores the applied commands and their
 inverses; undo replays inverses in reverse. History is capped at 100 entries
 (spec E3). `beginTransaction`/`commitTransaction` coalesce a gesture (e.g. a
 drag's stream of `update*` commands collapses to the final one) into one
-undo step; `abortTransaction` replays inverses immediately (used by Esc).
+undo step, without the walls and wires that followed and came back;
+`abortTransaction` replays inverses immediately (used by Esc).
 Viewport changes are saved but never recorded in history — plan-settings
 commands (`setThicknessPresets`, `setDisplayPrecision`, `setPresetList`)
 follow the same pattern. `setDeviceDefaultLoad` is the exception: it can

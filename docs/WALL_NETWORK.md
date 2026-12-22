@@ -185,6 +185,18 @@ Invoked by edit commands in the editor store, never by render.
   spine offset for `flush`, endpoint move for `corner`/`tee`. A corner of three
   walls or more brings all the others along. A tee's host never moves to suit
   the end that butts against it, so pulling that end off breaks the tee (§10a).
+- **Repeated edits**: a drag issues one edit per pointer move. Consecutive edits
+  of the same set of walls in one gesture replace one another: each is solved from
+  the walls as the first of them found them, with the edited walls at their latest
+  edit, and a follower that no longer has to move gets its wall from back then, as
+  is. The result thus depends on where the drag starts and ends, not on its route.
+  Solving from the previous frame instead lets a T's end slide along a host that
+  tilts on the way, for good. The run ends as soon as the set of edited walls
+  differs or anything else changes a wall or a joint (a split, a deletion, an edit
+  of a wall that had followed); the next edit starts from the walls as they are
+  then. So a CLI batch editing A, then B, then A applies them one after the other,
+  and no wall goes back past an edit in between (`RepeatedWallEdit` in
+  `planEngine.ts`).
 - **Relations already apart** when the edit's gesture starts are left out: they
   pull nothing (§10a).
 - **Termination**: each joint is satisfied at most once per pass; at most two
